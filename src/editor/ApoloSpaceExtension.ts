@@ -906,7 +906,7 @@ export class ApoloSpaceSyncController {
                     break;
                 }
             }
-            if (!matchesBoxSvg && /^\.?[^/\\]+\.c_[a-z0-9]{4,}\.svg$/i.test(filename)) {
+            if (!matchesBoxSvg && (/^n_[a-z0-9_-]{6,32}\.[a-z0-9_-]+\.svg$/i.test(filename) || /^\.?[^/\\]+\.c_[a-z0-9]{4,}\.svg$/i.test(filename))) {
                 matchesBoxSvg = true;
             }
             if (!matchesBoxSvg) continue;

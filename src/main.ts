@@ -156,6 +156,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             getController: () => this.controller,
             getMountedFilePath: () => this.mountedFilePath,
             setMountedFilePath: (path) => { this.mountedFilePath = path; },
+            getCentralAssetsDir: () => this.settings.centralAssetsDir,
             destroyController: () => this.destroyController(),
             mountActiveEditor: () => this.mountActiveEditor(),
             onLayoutReadyMount: () => {
@@ -211,10 +212,13 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         // Register Reading mode section info post-processor for precise paragraph anchoring
         this.registerMarkdownPostProcessor((el, ctx) => {
-            // Suppress native fallback satellite embeds (`![[<BaseName>.<boxId>.svg]]`) while plugin is active
+            // Suppress native fallback satellite embeds (v2 `![[_apolo_assets/<noteId>.<boxId>.svg]]` and v1 `![[<BaseName>.<boxId>.svg]]`) while plugin is active
             const sourceBaseName = ctx?.sourcePath ? splitNotePath(ctx.sourcePath).baseName : '';
             const isFallbackSvgFilename = (filename: string): boolean => {
                 const lowerFile = filename.toLowerCase();
+                if (/^n_[a-z0-9_-]{6,32}\.[a-z0-9_-]+\.svg$/i.test(filename)) {
+                    return true;
+                }
                 const lowerBase = sourceBaseName.toLowerCase();
                 return sourceBaseName
                     ? (lowerFile.startsWith(`${lowerBase}.`) || lowerFile.startsWith(`.${lowerBase}.`)) && lowerFile.endsWith('.svg')
