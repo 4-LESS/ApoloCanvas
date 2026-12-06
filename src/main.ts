@@ -23,7 +23,13 @@ import {
 } from './ui/favorites/FavoritesStore.ts';
 import { CanvasController } from './engine/CanvasController.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from './io/PersistenceQueue.ts';
-import { splitNotePath } from './io/ApnoteBundle.ts';
+import {
+    DEFAULT_CENTRAL_ASSETS_DIR,
+    ensureCentralAssetsNoMedia,
+    normalizeCentralAssetsDir,
+    splitNotePath,
+    syncVaultUserIgnoreFilter,
+} from './io/ApnoteBundle.ts';
 import { ApnoteWorkspaceCoordinator } from './io/ApnoteWorkspace.ts';
 import { createDotsIcon, DEFAULT_FAVORITES } from './ui/theme.ts';
 import { openLocalGraph } from './ui/LinkSuggestModal.ts';
@@ -52,6 +58,8 @@ export interface ApoloCanvasSettings {
     defaultBoxBgTheme: BoxBgTheme;
     defaultBoxCustomBgColor: string;
     defaultBoxAccentColor: BoxAccentColor;
+    centralAssetsDir: string;
+    excludeCentralAssetsFromSearch: boolean;
     showSpenDebugHud?: boolean;
 }
 
@@ -96,6 +104,8 @@ export const DEFAULT_SETTINGS: ApoloCanvasSettings = {
     defaultBoxBgTheme: 'default',
     defaultBoxCustomBgColor: '',
     defaultBoxAccentColor: 'purple',
+    centralAssetsDir: DEFAULT_CENTRAL_ASSETS_DIR,
+    excludeCentralAssetsFromSearch: true,
 };
 
 export default class ApoloCanvasPlugin extends Plugin {
@@ -114,6 +124,19 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     async onload(): Promise<void> {
         await this.loadSettings();
+        this.settings.centralAssetsDir = normalizeCentralAssetsDir(this.settings.centralAssetsDir);
+        if (typeof this.settings.excludeCentralAssetsFromSearch !== 'boolean') {
+            this.settings.excludeCentralAssetsFromSearch = true;
+        }
+        syncVaultUserIgnoreFilter(
+            this.app.vault,
+            this.settings.centralAssetsDir,
+            this.settings.excludeCentralAssetsFromSearch,
+        );
+        void ensureCentralAssetsNoMedia(this.app.vault, this.settings.centralAssetsDir).catch((err) => {
+            console.warn('[ApoloCanvas] Could not ensure central assets .nomedia:', err);
+        });
+
         this.persistence = new PersistenceQueue(
             this.app,
             this.settings.autoSaveDebounceMs,
@@ -1530,6 +1553,54 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
                 .onChange(async value => {
                     this.plugin.setSpenDebugHud(value);
                     await this.plugin.saveSettings();
+                }));
+
+        containerEl.createEl('h3', { text: 'Almacenamiento y Compatibilidad (v2)' });
+
+        let pendingAssetsDir = this.plugin.settings.centralAssetsDir || DEFAULT_CENTRAL_ASSETS_DIR;
+        new Setting(containerEl)
+            .setName('Carpeta central de SVGs')
+            .setDesc('Carpeta única en la raíz del vault donde se guardan los SVGs de respaldo de las cajas de dibujo (por defecto: _apolo_assets).')
+            .addText(text => {
+                text.setPlaceholder(DEFAULT_CENTRAL_ASSETS_DIR)
+                    .setValue(pendingAssetsDir)
+                    .onChange(value => {
+                        pendingAssetsDir = value;
+                    });
+                text.inputEl.addEventListener('blur', () => {
+                    void (async () => {
+                        const prevDir = this.plugin.settings.centralAssetsDir;
+                        const nextDir = normalizeCentralAssetsDir(pendingAssetsDir);
+                        if (nextDir !== pendingAssetsDir) {
+                            text.setValue(nextDir);
+                        }
+                        if (nextDir === prevDir) return;
+                        this.plugin.settings.centralAssetsDir = nextDir;
+                        await this.plugin.saveSettings();
+                        syncVaultUserIgnoreFilter(
+                            this.plugin.app.vault,
+                            nextDir,
+                            this.plugin.settings.excludeCentralAssetsFromSearch,
+                            prevDir,
+                        );
+                        await ensureCentralAssetsNoMedia(this.plugin.app.vault, nextDir);
+                    })();
+                });
+            });
+
+        new Setting(containerEl)
+            .setName('Excluir carpeta de SVGs de búsqueda y grafo')
+            .setDesc('Añade automáticamente la carpeta central de SVGs a "Archivos excluidos" (userIgnoreFilters) de Obsidian para que no aparezcan en el buscador, Quick Switcher, grafo ni autocompletado [[, manteniendo el renderizado nativo de embeds.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.excludeCentralAssetsFromSearch ?? true)
+                .onChange(async value => {
+                    this.plugin.settings.excludeCentralAssetsFromSearch = value;
+                    await this.plugin.saveSettings();
+                    syncVaultUserIgnoreFilter(
+                        this.plugin.app.vault,
+                        this.plugin.settings.centralAssetsDir,
+                        value,
+                    );
                 }));
     }
 }

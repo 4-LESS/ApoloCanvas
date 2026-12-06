@@ -18,6 +18,10 @@ export function cleanBoxId(id: string): string {
 
 const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const STRICT_SAFE_BOX_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const VALID_NOTE_ID_RE = /^n_[a-zA-Z0-9_-]{6,32}$/;
+
+export const DEFAULT_CENTRAL_ASSETS_DIR = '_apolo_assets';
+export const LOCAL_APOLO_DIR_NAME = '.apolo';
 
 /** Minimal adapter interface compatible with Obsidian DataAdapter and test mocks. */
 export interface VaultAdapterLike {
@@ -39,6 +43,8 @@ export interface VaultLike {
     getAbstractFileByPath?(path: string): unknown;
     getFileByPath?(path: string): unknown;
     getFiles?(): Array<{ path: string; extension?: string }>;
+    getConfig?(key: string): unknown;
+    setConfig?(key: string, value: unknown): void;
     read?(file: any): Promise<string>;
     readBinary?(file: any): Promise<ArrayBuffer>;
     modify?(file: any, data: string): Promise<void>;
@@ -52,6 +58,22 @@ export interface ApnoteManifest {
     markdown: string;
     globalInk: string;
     canvases: string[];
+}
+
+export interface ApoloManifestV2 {
+    format: 'apolo';
+    version: 2;
+    noteId: string;
+    markdown: string;
+    globalInk: string;
+    assetsDir: string;
+    canvases: string[];
+}
+
+export interface ParsedCentralBoxSvg {
+    assetsDir: string;
+    noteId: string;
+    boxId: string;
 }
 
 export interface SplitNotePath {
@@ -215,11 +237,95 @@ export function getGlobalInkPath(mdPath: string): string {
     return `${dir ? `${dir}/` : ''}.${baseName}.global.json`;
 }
 
-/** Resolves `<dir>/<BaseName>.<safeBoxId>.svg` for a note at `<dir>/<BaseName>.md`. */
+/** Resolves `<dir>/<BaseName>.<safeBoxId>.svg` for a note at `<dir>/<BaseName>.md` (legacy v1). */
 export function getBoxSvgPath(mdPath: string, boxId: string): string {
     const { dir, baseName } = splitNotePath(mdPath);
     const safeBoxId = sanitizeBoxId(boxId);
     return `${dir ? `${dir}/` : ''}${baseName}.${safeBoxId}.svg`;
+}
+
+/** Normalizes the vault-relative central SVG assets folder (defaults to `_apolo_assets`). */
+export function normalizeCentralAssetsDir(rawDir?: string): string {
+    const cleaned = normalizeVaultNotePath(rawDir ?? '');
+    if (!cleaned) return DEFAULT_CENTRAL_ASSETS_DIR;
+    const safeSegments = cleaned
+        .split('/')
+        .map(seg => sanitizePathSegment(seg, ''))
+        .filter(seg => seg.length > 0 && !seg.startsWith('.'));
+    return safeSegments.length > 0 ? safeSegments.join('/') : DEFAULT_CENTRAL_ASSETS_DIR;
+}
+
+/** Validates a stable v2 note identifier (`n_<hex/alnum>`). */
+export function isValidNoteId(value: string): boolean {
+    return VALID_NOTE_ID_RE.test((value ?? '').trim());
+}
+
+/** Generates a compact, filesystem-safe stable note ID for v2 central SVG naming. */
+export function generateNoteId(): string {
+    try {
+        const cryptoObj = globalThis.crypto;
+        if (cryptoObj && typeof cryptoObj.randomUUID === 'function') {
+            return `n_${cryptoObj.randomUUID().replace(/-/g, '').slice(0, 10)}`;
+        }
+        if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+            const bytes = new Uint8Array(6);
+            cryptoObj.getRandomValues(bytes);
+            const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            return `n_${hex.slice(0, 10)}`;
+        }
+    } catch {
+        // Fallback below
+    }
+    const rand = Math.random().toString(36).slice(2, 8);
+    const time = Date.now().toString(36).slice(-4);
+    return `n_${time}${rand}`;
+}
+
+/** Resolves `<dir>/.apolo` (or `.apolo` at vault root) for a note at `<dir>/<BaseName>.md` (v2). */
+export function getLocalApoloDir(mdPath: string): string {
+    const { dir } = splitNotePath(mdPath);
+    return dir ? `${dir}/${LOCAL_APOLO_DIR_NAME}` : LOCAL_APOLO_DIR_NAME;
+}
+
+/** Resolves `<dir>/.apolo/<BaseName>.global.json` for a note at `<dir>/<BaseName>.md` (v2). */
+export function getV2GlobalInkPath(mdPath: string): string {
+    const { baseName } = splitNotePath(mdPath);
+    return `${getLocalApoloDir(mdPath)}/${baseName}.global.json`;
+}
+
+/** Resolves `<dir>/.apolo/<BaseName>.manifest.json` for a note at `<dir>/<BaseName>.md` (v2). */
+export function getV2ManifestPath(mdPath: string): string {
+    const { baseName } = splitNotePath(mdPath);
+    return `${getLocalApoloDir(mdPath)}/${baseName}.manifest.json`;
+}
+
+/** Resolves `<assetsDir>/<noteId>.<safeBoxId>.svg` in the central SVG assets folder (v2). */
+export function getCentralBoxSvgPath(assetsDir: string, noteId: string, boxId: string): string {
+    const cleanDir = normalizeCentralAssetsDir(assetsDir);
+    const safeNoteId = isValidNoteId(noteId) ? noteId.trim() : sanitizeBoxId(noteId);
+    const safeBoxId = sanitizeBoxId(boxId);
+    return `${cleanDir}/${safeNoteId}.${safeBoxId}.svg`;
+}
+
+/** Parses `<assetsDir>/<noteId>.<boxId>.svg` into its components, or returns `null` if non-matching. */
+export function parseCentralBoxSvgFilename(filePath: string, expectedAssetsDir?: string): ParsedCentralBoxSvg | null {
+    const normalized = normalizeVaultNotePath(filePath);
+    if (!normalized) return null;
+    const lastSlash = normalized.lastIndexOf('/');
+    if (lastSlash <= 0) return null;
+    const dir = normalized.slice(0, lastSlash);
+    const fileName = normalized.slice(lastSlash + 1);
+    if (expectedAssetsDir !== undefined && dir !== normalizeCentralAssetsDir(expectedAssetsDir)) {
+        return null;
+    }
+    if (!fileName.toLowerCase().endsWith('.svg')) return null;
+    const stem = fileName.slice(0, -'.svg'.length);
+    const dotIdx = stem.indexOf('.');
+    if (dotIdx <= 0 || dotIdx === stem.length - 1) return null;
+    const noteId = stem.slice(0, dotIdx);
+    const boxId = stem.slice(dotIdx + 1);
+    if (!isValidNoteId(noteId) || !boxId || boxId.includes('.')) return null;
+    return { assetsDir: dir, noteId, boxId };
 }
 
 /** Resolves `<dir>/<BaseName>.md` from a trigger path `<dir>/<BaseName>.apnote`. */
@@ -410,6 +516,65 @@ export function serializeApnoteManifest(manifest: ApnoteManifest): string {
     return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+/** Builds a lightweight JSON manifest for `<dir>/.apolo/<BaseName>.manifest.json` (v2). */
+export function createApoloManifestV2(
+    mdPath: string,
+    noteId: string,
+    canvases: Iterable<string>,
+    assetsDir: string = DEFAULT_CENTRAL_ASSETS_DIR,
+): ApoloManifestV2 {
+    const { baseName } = splitNotePath(mdPath);
+    const seen = new Set<string>();
+    const safeCanvases: string[] = [];
+    for (const rawId of canvases) {
+        const clean = cleanBoxId(rawId) || rawId;
+        if (clean && !seen.has(clean)) {
+            seen.add(clean);
+            safeCanvases.push(clean);
+        }
+    }
+    return {
+        format: 'apolo',
+        version: 2,
+        noteId: isValidNoteId(noteId) ? noteId.trim() : generateNoteId(),
+        markdown: `${baseName}.md`,
+        globalInk: `${baseName}.global.json`,
+        assetsDir: normalizeCentralAssetsDir(assetsDir),
+        canvases: safeCanvases,
+    };
+}
+
+/** Serializes a v2 `.manifest.json` to formatted JSON. */
+export function serializeApoloManifestV2(manifest: ApoloManifestV2): string {
+    return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/** Parses a v2 `.manifest.json`, returning `null` if invalid. */
+export function parseApoloManifestV2(raw: string): ApoloManifestV2 | null {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed.startsWith('{')) return null;
+    try {
+        const parsed = JSON.parse(trimmed) as Partial<ApoloManifestV2>;
+        if (!parsed || parsed.format !== 'apolo' || parsed.version !== 2) return null;
+        if (typeof parsed.noteId !== 'string' || !isValidNoteId(parsed.noteId)) return null;
+        if (typeof parsed.markdown !== 'string' || typeof parsed.globalInk !== 'string') return null;
+        const canvases = Array.isArray(parsed.canvases)
+            ? parsed.canvases.filter((id): id is string => typeof id === 'string' && id.length > 0)
+            : [];
+        return {
+            format: 'apolo',
+            version: 2,
+            noteId: parsed.noteId.trim(),
+            markdown: parsed.markdown,
+            globalInk: parsed.globalInk,
+            assetsDir: normalizeCentralAssetsDir(parsed.assetsDir),
+            canvases,
+        };
+    } catch {
+        return null;
+    }
+}
+
 /** Parses an uncompressed `.apnote` JSON manifest, returning `null` if invalid. */
 export function parseApnoteManifest(raw: string): ApnoteManifest | null {
     const trimmed = (raw ?? '').trim();
@@ -497,6 +662,63 @@ export async function ensureNoMediaFile(vault: VaultLike, dirPath: string): Prom
     return noMediaPath;
 }
 
+/**
+ * Ensures `<assetsDir>/.nomedia` exists in the central SVG folder so Android/iOS media
+ * scanners never index Apolo SVG fallbacks into the photo gallery.
+ */
+export async function ensureCentralAssetsNoMedia(
+    vault: VaultLike,
+    assetsDir: string = DEFAULT_CENTRAL_ASSETS_DIR,
+): Promise<string> {
+    return ensureNoMediaFile(vault, normalizeCentralAssetsDir(assetsDir));
+}
+
+/** Builds the exact Obsidian `userIgnoreFilters` regex for a central assets directory. */
+export function buildUserIgnoreFilterPattern(assetsDir: string = DEFAULT_CENTRAL_ASSETS_DIR): string {
+    const cleanDir = normalizeCentralAssetsDir(assetsDir);
+    return `^${escapeRegexLiteral(cleanDir)}/`;
+}
+
+/**
+ * Idempotently adds or removes `^<assetsDir>/` from Obsidian's `userIgnoreFilters` config
+ * without overwriting any existing user filters. Returns `true` if the config was updated.
+ */
+export function syncVaultUserIgnoreFilter(
+    vault: VaultLike,
+    assetsDir: string = DEFAULT_CENTRAL_ASSETS_DIR,
+    enabled = true,
+    previousAssetsDir?: string,
+): boolean {
+    if (typeof vault.getConfig !== 'function' || typeof vault.setConfig !== 'function') {
+        return false;
+    }
+    const rawCurrent = vault.getConfig('userIgnoreFilters');
+    const current: string[] = Array.isArray(rawCurrent)
+        ? rawCurrent.filter((item): item is string => typeof item === 'string')
+        : [];
+    const targetPattern = buildUserIgnoreFilterPattern(assetsDir);
+    const prevPattern = previousAssetsDir ? buildUserIgnoreFilterPattern(previousAssetsDir) : null;
+
+    let next = current.slice();
+    if (prevPattern && prevPattern !== targetPattern) {
+        next = next.filter(p => p !== prevPattern);
+    }
+
+    if (enabled) {
+        if (!next.includes(targetPattern)) {
+            next.push(targetPattern);
+        }
+    } else {
+        next = next.filter(p => p !== targetPattern);
+    }
+
+    const changed = next.length !== current.length || next.some((val, idx) => val !== current[idx]);
+    if (changed) {
+        vault.setConfig('userIgnoreFilters', next);
+    }
+    return changed;
+}
+
 function escapeRegexLiteral(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -544,6 +766,11 @@ export function extractReferencedBoxIds(markdown: string, baseName?: string): st
         while ((m = embedRegex.exec(markdown)) !== null) {
             addId(m[1]);
         }
+    }
+
+    const centralEmbedRegex = /!\[\[[^\]\r\n/]+(?:\/[^\]\r\n/]+)*\/n_[A-Za-z0-9_-]{6,32}\.([A-Za-z0-9_-]+)\.svg(?:\|[^\]]*)?\]\]/g;
+    while ((m = centralEmbedRegex.exec(markdown)) !== null) {
+        addId(m[1]);
     }
 
     return ids;
