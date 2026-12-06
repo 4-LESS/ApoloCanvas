@@ -24,8 +24,10 @@ import {
 import { CanvasController } from './engine/CanvasController.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from './io/PersistenceQueue.ts';
 import {
+    cleanOrphanAssets,
     DEFAULT_CENTRAL_ASSETS_DIR,
     ensureCentralAssetsNoMedia,
+    migrateLegacyBundlesToV2,
     normalizeCentralAssetsDir,
     splitNotePath,
     syncVaultUserIgnoreFilter,
@@ -142,7 +144,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             this.settings.autoSaveDebounceMs,
             () => new Notice('Apolo Canvas: El guardado falló; revisa la consola para más detalles.'),
         );
-        this.persistence.setAutoBundleNoteFolder(true);
+        this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
         this.persistence.setOnPersistComplete(() => this.apnoteWorkspace?.scheduleCloaking());
         BoxRegistry.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
 
@@ -884,6 +886,22 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.addCommand({
+            id: 'apolo-migrate-legacy-bundles-v2',
+            name: 'Apolo: Migrar bundles antiguos (.apnote) a estructura v2',
+            callback: () => {
+                void this.runLegacyBundleMigration();
+            },
+        });
+
+        this.addCommand({
+            id: 'apolo-clean-orphan-assets',
+            name: 'Apolo: Limpiar assets huérfanos',
+            callback: () => {
+                void this.runOrphanAssetCleanup();
+            },
+        });
+
+        this.addCommand({
             id: 'apolo-open-local-graph',
             name: 'Apolo Canvas: Abrir grafo local',
             callback: () => openLocalGraph(this.app),
@@ -1247,6 +1265,55 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.controller?.setSpenDebugHud(enabled);
     }
 
+    updateCentralAssetsDir(nextDir: string, prevDir?: string): void {
+        const cleanNext = normalizeCentralAssetsDir(nextDir);
+        this.settings.centralAssetsDir = cleanNext;
+        this.persistence?.setCentralAssetsDir(cleanNext);
+        syncVaultUserIgnoreFilter(
+            this.app.vault,
+            cleanNext,
+            this.settings.excludeCentralAssetsFromSearch,
+            prevDir,
+        );
+        this.apnoteWorkspace?.scheduleCloaking();
+    }
+
+    async runLegacyBundleMigration(): Promise<void> {
+        try {
+            this.controller?.commitActiveStroke();
+            await this.persistence?.flush();
+            const report = await migrateLegacyBundlesToV2(this.app.vault, this.settings.centralAssetsDir);
+            this.apnoteWorkspace?.scheduleCloaking();
+            const summary = `Apolo Canvas: ${report.migrated.length} nota(s) migrada(s) a v2` +
+                (report.skipped.length ? `, ${report.skipped.length} omitida(s)` : '') +
+                (report.errors.length ? `, ${report.errors.length} error(es)` : '') + '.';
+            new Notice(summary, 6000);
+        } catch (err) {
+            console.error('[ApoloCanvas] Legacy v2 migration failed:', err);
+            new Notice('Apolo Canvas: Error al migrar bundles antiguos a v2.');
+        }
+    }
+
+    async runOrphanAssetCleanup(): Promise<void> {
+        try {
+            this.controller?.commitActiveStroke();
+            await this.persistence?.flush();
+            const report = await cleanOrphanAssets(this.app.vault, this.settings.centralAssetsDir);
+            const total = report.removedSvgs.length + report.removedLocalFiles.length;
+            if (total === 0) {
+                new Notice('Apolo Canvas: No se encontraron assets huérfanos.');
+            } else {
+                new Notice(
+                    `Apolo Canvas: Limpieza completada (${report.removedSvgs.length} SVG(s) y ${report.removedLocalFiles.length} archivo(s) locales eliminados).`,
+                    6000,
+                );
+            }
+        } catch (err) {
+            console.error('[ApoloCanvas] Orphan asset cleanup failed:', err);
+            new Notice('Apolo Canvas: Error al limpiar assets huérfanos.');
+        }
+    }
+
     private async flushAndDestroy(): Promise<void> {
         if (this.isShuttingDown) return;
         this.isShuttingDown = true;
@@ -1576,13 +1643,8 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
                         }
                         if (nextDir === prevDir) return;
                         this.plugin.settings.centralAssetsDir = nextDir;
+                        this.plugin.updateCentralAssetsDir(nextDir, prevDir);
                         await this.plugin.saveSettings();
-                        syncVaultUserIgnoreFilter(
-                            this.plugin.app.vault,
-                            nextDir,
-                            this.plugin.settings.excludeCentralAssetsFromSearch,
-                            prevDir,
-                        );
                         await ensureCentralAssetsNoMedia(this.plugin.app.vault, nextDir);
                     })();
                 });

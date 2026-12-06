@@ -1,22 +1,32 @@
 import {
     type ApnoteManifest,
     createApnoteManifest,
+    createApoloManifestV2,
+    DEFAULT_CENTRAL_ASSETS_DIR,
     discoverBoxSvgPaths,
-    ensureNoMediaFile,
-    getBoxSvgPath,
+    ensureCentralAssetsNoMedia,
+    ensureDirectory,
+    generateNoteId,
+    getCentralBoxSvgPath,
     getGlobalInkPath,
+    getLocalApoloDir,
+    getV2GlobalInkPath,
+    getV2ManifestPath,
     isZipApnote,
+    normalizeCentralAssetsDir,
     normalizeVaultNotePath,
     parseApnoteManifest,
+    parseApoloManifestV2,
     parseSatelliteFilename,
-    registerKnownApnote,
-    rewriteSatelliteEmbedLinks,
+    sanitizeBoxId,
     sanitizePathSegment,
     serializeApnoteManifest,
+    serializeApoloManifestV2,
     splitNotePath,
     toUint8Array,
     type VaultLike,
 } from './ApnotePaths.ts';
+import { rewriteLegacyEmbedsToCentral } from './ApnoteSync.ts';
 
 const CRC32_TABLE = (() => {
     const table = new Uint32Array(256);
@@ -274,11 +284,17 @@ async function decodeZipEntries(archiveBuffer: ArrayBuffer | Uint8Array): Promis
 }
 
 /**
- * Packs `<BaseName>.md`, `.<BaseName>.global.json`, all `<BaseName>.*.svg` files, and the
- * `.apnote` manifest into a single portable ZIP `ArrayBuffer` (starting with `PK\x03\x04`).
+ * Packs `<BaseName>.md`, global ink (v2 `.apolo/` or legacy v1), all box SVGs (from central
+ * `<assetsDir>/<noteId>.*.svg` or legacy sibling `<BaseName>.*.svg`), and a portable `.apnote`
+ * manifest into a single ZIP `ArrayBuffer` (starting with `PK\x03\x04`).
  */
-export async function exportAsPortableApnote(vault: VaultLike, mdPath: string): Promise<ArrayBuffer> {
+export async function exportAsPortableApnote(
+    vault: VaultLike,
+    mdPath: string,
+    assetsDir: string = DEFAULT_CENTRAL_ASSETS_DIR,
+): Promise<ArrayBuffer> {
     const split = splitNotePath(mdPath);
+    const cleanAssetsDir = normalizeCentralAssetsDir(assetsDir);
     const encoder = new TextEncoder();
     const entries: Array<{ name: string; data: Uint8Array }> = [];
 
@@ -293,29 +309,78 @@ export async function exportAsPortableApnote(vault: VaultLike, mdPath: string): 
             throw new Error(`Cannot export portable .apnote: markdown file "${split.mdPath}" not found.`);
         }
     }
-    entries.push({ name: `${split.baseName}.md`, data: encoder.encode(mdContent) });
 
-    const globalPath = getGlobalInkPath(split.mdPath);
+    // Resolve v2 manifest if present
+    let v2Manifest = null;
+    const v2ManifestPath = getV2ManifestPath(split.mdPath);
+    if (await vault.adapter.exists(v2ManifestPath)) {
+        try {
+            v2Manifest = parseApoloManifestV2(await vault.adapter.read(v2ManifestPath));
+        } catch {
+            v2Manifest = null;
+        }
+    }
+
+    // Global ink: prefer v2 local `.apolo/<BaseName>.global.json`, fallback to legacy v1
+    const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
+    const legacyGlobalPath = getGlobalInkPath(split.mdPath);
     const globalFileName = `.${split.baseName}.global.json`;
-    if (await vault.adapter.exists(globalPath)) {
-        const globalRaw = await vault.adapter.read(globalPath);
+    if (await vault.adapter.exists(v2GlobalPath)) {
+        const globalRaw = await vault.adapter.read(v2GlobalPath);
+        entries.push({ name: globalFileName, data: encoder.encode(globalRaw) });
+    } else if (await vault.adapter.exists(legacyGlobalPath)) {
+        const globalRaw = await vault.adapter.read(legacyGlobalPath);
         entries.push({ name: globalFileName, data: encoder.encode(globalRaw) });
     } else {
         const emptyGlobal = JSON.stringify({ notePath: split.mdPath, updatedAt: Date.now(), elements: [] });
         entries.push({ name: globalFileName, data: encoder.encode(emptyGlobal) });
     }
 
-    const svgPaths = await discoverBoxSvgPaths(vault, split.mdPath);
+    // Box SVGs: collect from v2 central assetsDir first, fallback to legacy v1 sibling SVGs
     const canvasIds: string[] = [];
-    for (const svgPath of svgPaths) {
-        const svgContent = await vault.adapter.read(svgPath);
-        const fileName = svgPath.slice(svgPath.lastIndexOf('/') + 1);
-        entries.push({ name: fileName, data: encoder.encode(svgContent) });
-        const parsed = parseSatelliteFilename(svgPath);
-        if (parsed?.boxId) {
-            canvasIds.push(parsed.boxId);
+    const seenBoxIds = new Set<string>();
+
+    if (v2Manifest) {
+        const manifestAssetsDir = normalizeCentralAssetsDir(v2Manifest.assetsDir || cleanAssetsDir);
+        const candidateDirs = manifestAssetsDir === cleanAssetsDir
+            ? [manifestAssetsDir]
+            : [manifestAssetsDir, cleanAssetsDir];
+        for (const boxId of v2Manifest.canvases) {
+            const safeBoxId = sanitizeBoxId(boxId);
+            if (seenBoxIds.has(safeBoxId)) continue;
+            for (const dir of candidateDirs) {
+                const candidatePath = getCentralBoxSvgPath(dir, v2Manifest.noteId, boxId);
+                if (await vault.adapter.exists(candidatePath)) {
+                    const svgContent = await vault.adapter.read(candidatePath);
+                    entries.push({ name: `${split.baseName}.${safeBoxId}.svg`, data: encoder.encode(svgContent) });
+                    seenBoxIds.add(safeBoxId);
+                    canvasIds.push(safeBoxId);
+                    break;
+                }
+            }
         }
+        // Normalize central embeds in exported markdown to portable `![[<BaseName>.<boxId>.svg]]`
+        const escapedNoteId = v2Manifest.noteId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const centralEmbedRe = new RegExp(
+            `!\\[\\[[^\\]\\r\\n/]+(?:/[^\\]\\r\\n/]+)*/${escapedNoteId}\\.([A-Za-z0-9_-]+)\\.svg(\\|[^\\]]*)?\\]\\]`,
+            'g',
+        );
+        mdContent = mdContent.replace(centralEmbedRe, (_full, boxId: string, alias?: string) => {
+            return `![[${split.baseName}.${sanitizeBoxId(boxId)}.svg${alias ?? ''}]]`;
+        });
     }
+
+    const legacySvgPaths = await discoverBoxSvgPaths(vault, split.mdPath);
+    for (const svgPath of legacySvgPaths) {
+        const parsed = parseSatelliteFilename(svgPath);
+        if (!parsed?.boxId || seenBoxIds.has(parsed.boxId)) continue;
+        const svgContent = await vault.adapter.read(svgPath);
+        entries.push({ name: `${split.baseName}.${parsed.boxId}.svg`, data: encoder.encode(svgContent) });
+        seenBoxIds.add(parsed.boxId);
+        canvasIds.push(parsed.boxId);
+    }
+
+    entries.unshift({ name: `${split.baseName}.md`, data: encoder.encode(mdContent) });
 
     const manifest = createApnoteManifest(split.mdPath, canvasIds);
     entries.push({ name: `${split.baseName}.apnote`, data: encoder.encode(serializeApnoteManifest(manifest)) });
@@ -325,17 +390,22 @@ export async function exportAsPortableApnote(vault: VaultLike, mdPath: string): 
 
 export interface ImportPortableApnoteOptions {
     /**
-     * Collision policy when a note bundle already exists at the target path:
-     * - `'error'` (default): throw an error instead of overwriting an existing note bundle.
-     * - `'replace'`: remove stale existing satellites (`<BaseName>.*.svg`, `.<BaseName>.global.json`) before unpacking.
+     * Collision policy when a note already exists at the target path:
+     * - `'error'` (default): throw an error instead of overwriting an existing note.
+     * - `'replace'`: remove stale existing v2/v1 satellites before unpacking.
      */
     onCollision?: 'error' | 'replace';
+    /** Vault-relative central SVG assets folder (defaults to `_apolo_assets`). */
+    assetsDir?: string;
 }
 
 /**
- * Unpacks a portable `.apnote` ZIP archive into `targetDir`, writes `<targetDir>/.nomedia`,
- * unpacks `<BaseName>.md`, `.<BaseName>.global.json`, and all `<BaseName>.*.svg` satellites,
- * writes the uncompressed JSON `<BaseName>.apnote` trigger manifest, and returns `<targetDir>/<BaseName>.md`.
+ * Unpacks a portable `.apnote` ZIP archive into `targetDir` using the v2 structure:
+ * - `<targetDir>/<BaseName>.md` (flat Markdown note, no bundle folder, no live `.apnote` file)
+ * - `<targetDir>/.apolo/<BaseName>.global.json` & `<BaseName>.manifest.json` (with fresh `noteId`)
+ * - `<assetsDir>/<noteId>.<boxId>.svg` (with `<assetsDir>/.nomedia`)
+ *
+ * Returns `<targetDir>/<BaseName>.md`.
  */
 export async function importPortableApnote(
     vault: VaultLike,
@@ -345,6 +415,7 @@ export async function importPortableApnote(
     options?: ImportPortableApnoteOptions,
 ): Promise<string> {
     const cleanDir = normalizeVaultNotePath(targetDir);
+    const cleanAssetsDir = normalizeCentralAssetsDir(options?.assetsDir);
 
     const decodedEntries = await decodeZipEntries(archiveBuffer);
     const decoder = new TextDecoder();
@@ -390,33 +461,47 @@ export async function importPortableApnote(
     const prefix = cleanDir ? `${cleanDir}/` : '';
 
     const targetMdPath = `${prefix}${targetBaseName}.md`;
-    const targetApnotePath = `${prefix}${targetBaseName}.apnote`;
-    const targetGlobalPath = `${prefix}.${targetBaseName}.global.json`;
+    const targetV2GlobalPath = getV2GlobalInkPath(targetMdPath);
+    const targetV2ManifestPath = getV2ManifestPath(targetMdPath);
+    const legacyGlobalPath = getGlobalInkPath(targetMdPath);
 
     const mdExists = await vault.adapter.exists(targetMdPath);
-    const globalExists = await vault.adapter.exists(targetGlobalPath);
-    let apnoteManifestExists = false;
-    if (await vault.adapter.exists(targetApnotePath)) {
+    const v2GlobalExists = await vault.adapter.exists(targetV2GlobalPath);
+    const v2ManifestExists = await vault.adapter.exists(targetV2ManifestPath);
+    const legacyGlobalExists = await vault.adapter.exists(legacyGlobalPath);
+    const existingLegacySvgs = await discoverBoxSvgPaths(vault, targetMdPath);
+
+    let existingV2Svgs: string[] = [];
+    if (v2ManifestExists) {
         try {
-            const existingData = vault.adapter.readBinary
-                ? await vault.adapter.readBinary(targetApnotePath)
-                : await vault.adapter.read(targetApnotePath);
-            apnoteManifestExists = !isZipApnote(existingData);
+            const existingManifest = parseApoloManifestV2(await vault.adapter.read(targetV2ManifestPath));
+            if (existingManifest) {
+                const dir = normalizeCentralAssetsDir(existingManifest.assetsDir || cleanAssetsDir);
+                for (const boxId of existingManifest.canvases) {
+                    const p = getCentralBoxSvgPath(dir, existingManifest.noteId, boxId);
+                    if (await vault.adapter.exists(p)) {
+                        existingV2Svgs.push(p);
+                    }
+                }
+            }
         } catch {
-            apnoteManifestExists = true;
+            // Ignore unreadable existing manifest
         }
     }
-    const existingSvgPaths = await discoverBoxSvgPaths(vault, targetMdPath);
-    const hasCollision = mdExists || globalExists || apnoteManifestExists || existingSvgPaths.length > 0;
+
+    const hasCollision = mdExists || v2GlobalExists || v2ManifestExists || legacyGlobalExists || existingLegacySvgs.length > 0;
 
     if (hasCollision) {
         if (options?.onCollision !== 'replace') {
-            throw new Error(`Cannot import .apnote archive: note bundle already exists at "${targetMdPath}".`);
+            throw new Error(`Cannot import .apnote archive: note already exists at "${targetMdPath}".`);
         }
-        const stalePaths = [...existingSvgPaths];
-        if (globalExists) {
-            stalePaths.push(targetGlobalPath);
-        }
+        const stalePaths = [
+            ...existingV2Svgs,
+            ...existingLegacySvgs,
+            ...(v2GlobalExists ? [targetV2GlobalPath] : []),
+            ...(v2ManifestExists ? [targetV2ManifestPath] : []),
+            ...(legacyGlobalExists ? [legacyGlobalPath] : []),
+        ];
         for (const stalePath of stalePaths) {
             try {
                 if (await vault.adapter.exists(stalePath)) {
@@ -428,12 +513,15 @@ export async function importPortableApnote(
         }
     }
 
-    await ensureNoMediaFile(vault, cleanDir);
+    const noteId = generateNoteId();
+    if (cleanDir) {
+        await ensureDirectory(vault.adapter, cleanDir);
+    }
+    await ensureDirectory(vault.adapter, getLocalApoloDir(targetMdPath));
+    await ensureCentralAssetsNoMedia(vault, cleanAssetsDir);
 
     let mdContent = decoder.decode(safeEntries.get(sourceMdName)!);
-    if (archiveBaseName !== targetBaseName) {
-        mdContent = rewriteSatelliteEmbedLinks(mdContent, archiveBaseName, targetBaseName);
-    }
+    mdContent = rewriteLegacyEmbedsToCentral(mdContent, archiveBaseName, noteId, cleanAssetsDir);
     await vault.adapter.write(targetMdPath, mdContent);
 
     const sourceGlobalName = embeddedManifest?.globalInk ?? `.${archiveBaseName}.global.json`;
@@ -449,23 +537,22 @@ export async function importPortableApnote(
         } catch {
             // Preserve raw content if non-standard
         }
-        await vault.adapter.write(targetGlobalPath, globalRaw);
+        await vault.adapter.write(targetV2GlobalPath, globalRaw);
     }
 
     const unpackedCanvases: string[] = [];
     for (const [entryName, contentBytes] of safeEntries.entries()) {
         const parsed = parseSatelliteFilename(entryName);
         if (parsed && parsed.kind === 'box-svg' && parsed.baseName === archiveBaseName && parsed.boxId) {
-            const targetSvgPath = getBoxSvgPath(targetMdPath, parsed.boxId);
+            const targetSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, parsed.boxId);
             await vault.adapter.write(targetSvgPath, decoder.decode(contentBytes));
             unpackedCanvases.push(parsed.boxId);
         }
     }
 
     const manifestCanvases = embeddedManifest?.canvases.length ? embeddedManifest.canvases : unpackedCanvases;
-    const targetManifest = createApnoteManifest(targetMdPath, manifestCanvases);
-    await vault.adapter.write(targetApnotePath, serializeApnoteManifest(targetManifest));
-    registerKnownApnote(targetApnotePath);
+    const targetManifest = createApoloManifestV2(targetMdPath, noteId, manifestCanvases, cleanAssetsDir);
+    await vault.adapter.write(targetV2ManifestPath, serializeApoloManifestV2(targetManifest));
 
     return targetMdPath;
 }
