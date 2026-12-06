@@ -1744,14 +1744,18 @@ describe('Code Review Fixes Verification', () => {
             queue.enqueue(doc, mockFile, 'Notes/Test.md');
             await queue.flush();
 
-            assert.ok(files.has('Notes/.nomedia'), 'Must write .nomedia guard');
-            assert.ok(files.has('Notes/Test.apnote'), 'Must write .apnote trigger manifest');
-            assert.ok(files.has('Notes/.Test.global.json'), 'Must write note-local global ink file');
+            assert.ok(files.has('_apolo_assets/.nomedia'), 'Must write .nomedia guard in central assets dir');
+            assert.ok(files.has('Notes/.apolo/Test.manifest.json'), 'Must write v2 local manifest');
+            assert.ok(files.has('Notes/.apolo/Test.global.json'), 'Must write v2 note-local global ink file');
+            assert.ok(!files.has('Notes/Test.apnote'), 'Must not create live .apnote trigger file in v2');
 
-            // Verify every written file path stays inside Notes/ without traversal
+            // Verify every written file path stays inside Notes/ or _apolo_assets/ without traversal
             for (const filePath of files.keys()) {
                 assert.ok(!filePath.includes('..'), `Written path "${filePath}" must never contain '..'`);
-                assert.ok(filePath.startsWith('Notes/'), `Written path "${filePath}" must stay inside Notes/`);
+                assert.ok(
+                    filePath.startsWith('Notes/') || filePath.startsWith('_apolo_assets/'),
+                    `Written path "${filePath}" must stay inside Notes/ or _apolo_assets/`,
+                );
             }
 
             // Cold disk reload via a fresh PersistenceQueue instance must recover all 4 strokes without collision

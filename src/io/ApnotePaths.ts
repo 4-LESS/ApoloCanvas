@@ -248,8 +248,11 @@ export function getBoxSvgPath(mdPath: string, boxId: string): string {
 export function normalizeCentralAssetsDir(rawDir?: string): string {
     const cleaned = normalizeVaultNotePath(rawDir ?? '');
     if (!cleaned) return DEFAULT_CENTRAL_ASSETS_DIR;
-    const safeSegments = cleaned
-        .split('/')
+    const rawSegments = cleaned.split('/');
+    if (rawSegments.some(seg => seg.trim().startsWith('.'))) {
+        return DEFAULT_CENTRAL_ASSETS_DIR;
+    }
+    const safeSegments = rawSegments
         .map(seg => sanitizePathSegment(seg, ''))
         .filter(seg => seg.length > 0 && !seg.startsWith('.'));
     return safeSegments.length > 0 ? safeSegments.join('/') : DEFAULT_CENTRAL_ASSETS_DIR;
