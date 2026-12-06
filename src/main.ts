@@ -834,7 +834,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     private registerCommands(): void {
         this.addCommand({
             id: 'apolo-insert-canvas',
-            name: 'Apolo Canvas: Insertar canvas',
+            name: 'Insertar canvas',
             callback: () => {
                 this.controller?.insertCanvas();
             },
@@ -842,7 +842,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-toggle-pen',
-            name: 'Apolo Canvas: Alternar modo lápiz / modo teclado',
+            name: 'Alternar modo lápiz / modo teclado',
             hotkeys: [
                 { modifiers: ['Alt'], key: 'P' },
                 { modifiers: ['Mod', 'Shift'], key: 'P' },
@@ -854,7 +854,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-focus-editor',
-            name: 'Apolo Canvas: Enfocar editor de texto',
+            name: 'Enfocar editor de texto',
             callback: () => {
                 this.controller?.setPenEnabled(false);
                 const view = this.app.workspace.getActiveViewOfType(MarkdownView);
@@ -864,7 +864,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-toggle-mouse-drawing',
-            name: 'Apolo Canvas: Alternar dibujo con ratón',
+            name: 'Alternar dibujo con ratón',
             callback: () => {
                 this.setMouseDrawing(!this.settings.enableMouseDrawing);
                 void this.saveSettings();
@@ -873,7 +873,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-save-now',
-            name: 'Apolo Canvas: Guardar tinta ahora',
+            name: 'Guardar tinta ahora',
             callback: () => {
                 void this.persistence.flush()
                     .then(() => new Notice('Apolo Canvas: tinta guardada'))
@@ -891,7 +891,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-migrate-legacy-bundles-v2',
-            name: 'Apolo: Migrar bundles antiguos (.apnote) a estructura v2',
+            name: 'Migrar bundles antiguos (.apnote) a estructura v2',
             callback: () => {
                 void this.runLegacyBundleMigration();
             },
@@ -899,7 +899,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-clean-orphan-assets',
-            name: 'Apolo: Limpiar assets huérfanos',
+            name: 'Limpiar assets huérfanos',
             callback: () => {
                 void this.runOrphanAssetCleanup();
             },
@@ -907,31 +907,31 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-open-local-graph',
-            name: 'Apolo Canvas: Abrir grafo local',
+            name: 'Abrir grafo local',
             callback: () => openLocalGraph(this.app),
         });
 
         this.addCommand({
             id: 'apolo-tool-eraser',
-            name: 'Apolo Canvas: Seleccionar borrador',
+            name: 'Seleccionar borrador',
             callback: () => this.controller?.selectTool('eraser'),
         });
 
         this.addCommand({
             id: 'apolo-tool-lasso',
-            name: 'Apolo Canvas: Seleccionar lazo',
+            name: 'Seleccionar lazo',
             callback: () => this.controller?.selectTool('lasso'),
         });
 
         this.addCommand({
             id: 'apolo-tool-highlighter',
-            name: 'Apolo Canvas: Seleccionar marcador',
+            name: 'Seleccionar marcador',
             callback: () => this.controller?.selectTool('highlighter'),
         });
 
         this.addCommand({
             id: 'apolo-cycle-favorite-preset',
-            name: 'Apolo Canvas: Ciclar siguiente favorito de la herramienta activa',
+            name: 'Ciclar siguiente favorito de la herramienta activa',
             callback: () => {
                 this.cycleActiveToolFavorite();
             },
@@ -939,7 +939,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-cycle-favorite-profile',
-            name: 'Apolo Canvas: Cambiar al siguiente perfil de favoritos de la herramienta activa',
+            name: 'Cambiar al siguiente perfil de favoritos de la herramienta activa',
             callback: () => {
                 this.cycleActiveToolProfile();
             },
@@ -947,7 +947,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-toggle-spen-debug-hud',
-            name: 'Apolo Canvas: Mostrar/Ocultar diagnóstico de eventos S-Pen en pantalla',
+            name: 'Mostrar/Ocultar diagnóstico de eventos S-Pen en pantalla',
             callback: () => {
                 this.settings.showSpenDebugHud = !this.settings.showSpenDebugHud;
                 if (this.controller) {
@@ -960,13 +960,13 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         this.addCommand({
             id: 'apolo-undo',
-            name: 'Apolo Canvas: Deshacer',
+            name: 'Deshacer',
             callback: () => this.controller?.undo(),
         });
 
         this.addCommand({
             id: 'apolo-redo',
-            name: 'Apolo Canvas: Rehacer',
+            name: 'Rehacer',
             callback: () => this.controller?.redo(),
         });
     }
