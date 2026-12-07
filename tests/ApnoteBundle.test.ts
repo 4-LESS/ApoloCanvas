@@ -700,4 +700,75 @@ describe('Apolo v2 Satellite Architecture (Option B: .apolo/ local + central _ap
             kind: 'v2-manifest',
         });
     });
+
+    test('PersistenceQueue isolates layoutHint in localStorage and skips unchanged satellite writes', async () => {
+        const mdPath = 'Notas/NoChurn.md';
+        const { vault, files } = createMockVault({
+            [mdPath]: '# No Churn\n\n<div data-apolo-space="c_1" data-h="200"></div>\n',
+        });
+
+        // Mock global localStorage
+        const storageMap = new Map<string, string>();
+        const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
+        (globalThis as { localStorage?: unknown }).localStorage = {
+            getItem: (k: string) => storageMap.get(k) ?? null,
+            setItem: (k: string, v: string) => { storageMap.set(k, v); },
+            removeItem: (k: string) => { storageMap.delete(k); },
+        };
+
+        try {
+            const queue = new PersistenceQueue({ vault } as any, 10);
+            const file = { path: mdPath } as any;
+            const doc: PageDocument = {
+                schemaVersion: 1,
+                version: 1,
+                id: mdPath,
+                notePath: mdPath,
+                elements: [makeStroke('s1'), makeStroke('s2', 'space:c_1')],
+                boxes: { c_1: { height: 200 } },
+                layoutHint: { contentWidth: 700, contentLeft: 40, anchorTops: { 'line:0': 10 } },
+                createdAt: 1000,
+                updatedAt: 1000,
+            };
+
+            queue.enqueue(doc, file, mdPath);
+            await queue.flush();
+
+            const globalJson = JSON.parse(String(files.get('Notas/.apolo/NoChurn.global.json')));
+            assert.strictEqual(globalJson.layoutHint, undefined, 'layoutHint must not be written into synced .global.json');
+            assert.ok(storageMap.size > 0, 'layoutHint must be stored locally in localStorage');
+
+            const manifest = parseApoloManifestV2(String(files.get('Notas/.apolo/NoChurn.manifest.json')));
+            assert.ok(manifest);
+            const svgPath = getCentralBoxSvgPath('_apolo_assets', manifest.noteId, 'c_1');
+
+            const statGlobalBefore = await vault.adapter.stat!('Notas/.apolo/NoChurn.global.json');
+            const statManifestBefore = await vault.adapter.stat!('Notas/.apolo/NoChurn.manifest.json');
+            const statSvgBefore = await vault.adapter.stat!(svgPath);
+
+            // Enqueue again with ONLY a different layoutHint (e.g. another screen width) — disk files must NOT be rewritten!
+            doc.layoutHint = { contentWidth: 1080, contentLeft: 120, anchorTops: { 'line:0': 24 } };
+            queue.enqueue(doc, file, mdPath);
+            await queue.flush();
+
+            const statGlobalAfter = await vault.adapter.stat!('Notas/.apolo/NoChurn.global.json');
+            const statManifestAfter = await vault.adapter.stat!('Notas/.apolo/NoChurn.manifest.json');
+            const statSvgAfter = await vault.adapter.stat!(svgPath);
+
+            assert.strictEqual(statGlobalAfter?.mtime, statGlobalBefore?.mtime, '.global.json must not be rewritten when elements are unchanged');
+            assert.strictEqual(statManifestAfter?.mtime, statManifestBefore?.mtime, '.manifest.json must not be rewritten when canvases are unchanged');
+            assert.strictEqual(statSvgAfter?.mtime, statSvgBefore?.mtime, 'box SVG must not be rewritten when strokes are unchanged');
+
+            // Reloading from disk recovers layoutHint from localStorage
+            const coldQueue = new PersistenceQueue({ vault } as any, 10);
+            const reloaded = await coldQueue.loadDocumentForNote(mdPath);
+            assert.strictEqual(reloaded.layoutHint?.contentWidth, 1080);
+        } finally {
+            if (prevStorage === undefined) {
+                delete (globalThis as { localStorage?: unknown }).localStorage;
+            } else {
+                (globalThis as { localStorage?: unknown }).localStorage = prevStorage;
+            }
+        }
+    });
 });

@@ -712,8 +712,6 @@ export class CanvasController {
             window.setTimeout(() => this.reanchorPreview(), 60);
             window.setTimeout(() => this.reanchorPreview(), 200);
             window.setTimeout(() => this.reanchorPreview(), 500);
-        } else {
-            this.queueSave(file);
         }
     }
 

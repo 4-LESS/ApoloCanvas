@@ -421,6 +421,39 @@ export class PersistenceQueue {
         return parts.join('|');
     }
 
+    private getLayoutHintStorageKey(mdPath: string): string {
+        const vaultName = (this.app.vault as { getName?: () => string } | undefined)?.getName?.() ?? 'vault';
+        return `apolo:layoutHint:${vaultName}:${normalizeVaultNotePath(mdPath)}`;
+    }
+
+    private loadLocalLayoutHint(mdPath: string): LayoutHint | undefined {
+        try {
+            const storage = (globalThis as { localStorage?: Storage }).localStorage;
+            if (!storage) return undefined;
+            const raw = storage.getItem(this.getLayoutHintStorageKey(mdPath));
+            if (!raw) return undefined;
+            const parsed = JSON.parse(raw) as LayoutHint;
+            return parsed && typeof parsed === 'object' ? parsed : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    private saveLocalLayoutHint(mdPath: string, hint: LayoutHint | undefined): void {
+        try {
+            const storage = (globalThis as { localStorage?: Storage }).localStorage;
+            if (!storage) return;
+            const key = this.getLayoutHintStorageKey(mdPath);
+            if (hint) {
+                storage.setItem(key, JSON.stringify(hint));
+            } else {
+                storage.removeItem(key);
+            }
+        } catch {
+            // Ignore localStorage quota/availability errors
+        }
+    }
+
     /** Returns the latest in-memory document state for a page, eliminating race conditions on tab switch. */
     getDocument(pageId: string): PageDocument | null {
         const cached = this.cacheByPageId.get(pageId);
@@ -549,13 +582,15 @@ export class PersistenceQueue {
                 ? legacyGlobalFile
                 : null;
         let freehandElements: CanvasElement[] = [];
-        let layoutHint: LayoutHint | undefined = undefined;
+        let layoutHint: LayoutHint | undefined = this.loadLocalLayoutHint(split.mdPath);
 
         if (globalFile) {
             try {
                 const noteData = JSON.parse(await adapter.read(globalFile)) as NoteRecord;
                 freehandElements = noteData.elements || [];
-                layoutHint = noteData.layoutHint;
+                if (!layoutHint && noteData.layoutHint) {
+                    layoutHint = noteData.layoutHint;
+                }
 
                 // Silently clean up orphaned strokes older than 30 days
                 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -831,26 +866,57 @@ export class PersistenceQueue {
             prevManifestCanvases,
         );
 
-        // 4. Write global ink to <dir>/.apolo/<BaseName>.global.json
-        const noteRecord: NoteRecord = {
-            notePath: split.mdPath,
-            updatedAt: Date.now(),
-            elements: freehandElements,
-            layoutHint: document.layoutHint,
-        };
-        const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
-        this.markSelfWrite(v2GlobalPath);
-        await adapter.write(v2GlobalPath, JSON.stringify(noteRecord));
+        // 4. Persist device-local layoutHint in localStorage (never in synced .global.json)
+        this.saveLocalLayoutHint(split.mdPath, document.layoutHint);
 
-        // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg
+        // Write global ink to <dir>/.apolo/<BaseName>.global.json ONLY when elements or notePath actually changed
+        const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
+        let shouldWriteGlobal = true;
+        if (await adapter.exists(v2GlobalPath)) {
+            try {
+                const existingGlobal = JSON.parse(await adapter.read(v2GlobalPath)) as Partial<NoteRecord>;
+                if (
+                    existingGlobal &&
+                    existingGlobal.notePath === split.mdPath &&
+                    JSON.stringify(existingGlobal.elements ?? []) === JSON.stringify(freehandElements)
+                ) {
+                    shouldWriteGlobal = false;
+                }
+            } catch {
+                shouldWriteGlobal = true;
+            }
+        }
+        if (shouldWriteGlobal) {
+            const noteRecord: NoteRecord = {
+                notePath: split.mdPath,
+                updatedAt: Date.now(),
+                elements: freehandElements,
+            };
+            this.markSelfWrite(v2GlobalPath);
+            await adapter.write(v2GlobalPath, JSON.stringify(noteRecord));
+        }
+
+        // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg ONLY if SVG changed
         const savedSvgPaths: string[] = [];
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
-            this.markSelfWrite(boxSvgPath);
             savedSvgPaths.push(boxSvgPath);
-            await this.writeIndexedFile(boxSvgPath, boxSvgContent);
+            let svgChanged = true;
+            if (await adapter.exists(boxSvgPath)) {
+                try {
+                    if ((await adapter.read(boxSvgPath)) === boxSvgContent) {
+                        svgChanged = false;
+                    }
+                } catch {
+                    svgChanged = true;
+                }
+            }
+            if (svgChanged) {
+                this.markSelfWrite(boxSvgPath);
+                await this.writeIndexedFile(boxSvgPath, boxSvgContent);
+            }
         }
         this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
 
@@ -872,10 +938,23 @@ export class PersistenceQueue {
             }
         }
 
-        // 7. Write/update <dir>/.apolo/<BaseName>.manifest.json (NO .apnote file created!)
+        // 7. Write/update <dir>/.apolo/<BaseName>.manifest.json ONLY if manifest content changed
         const manifestV2 = createApoloManifestV2(split.mdPath, noteId, activeBoxes.keys(), cleanAssetsDir);
-        this.markSelfWrite(v2ManifestPath);
-        await adapter.write(v2ManifestPath, serializeApoloManifestV2(manifestV2));
+        const serializedManifest = serializeApoloManifestV2(manifestV2);
+        let manifestChanged = !hasV2Manifest;
+        if (hasV2Manifest) {
+            try {
+                if ((await adapter.read(v2ManifestPath)) !== serializedManifest) {
+                    manifestChanged = true;
+                }
+            } catch {
+                manifestChanged = true;
+            }
+        }
+        if (manifestChanged) {
+            this.markSelfWrite(v2ManifestPath);
+            await adapter.write(v2ManifestPath, serializedManifest);
+        }
 
         // 8. Sync native plugin-disabled fallback embeds ![[<assetsDir>/<noteId>.<boxId>.svg]] inside <BaseName>.md
         if (currentMd !== null && (markdownBoxIds.size > 0 || existingSvgPaths.length > 0)) {
