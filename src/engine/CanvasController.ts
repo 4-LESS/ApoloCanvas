@@ -534,15 +534,20 @@ export class CanvasController {
 
         this.applyWorkspaceToolState(this.toolState, false);
 
-        const context = this.canvas.getContext('2d', { alpha: true, desynchronized: true });
+        // Disable `desynchronized` in readonly Reading Mode (and on static dry layers) to prevent
+        // Chromium/Electron DirectComposition swapchain holes over `.markdown-preview-sizer` in themes
+        // with `overflow: hidden` + `border-radius` (e.g. Baseline `layout-viewfinder`).
+        const useDesynchronizedWet = !this.options.readonly;
+
+        const context = this.canvas.getContext('2d', { alpha: true, desynchronized: useDesynchronizedWet });
         if (!context) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
         this.context = context;
 
-        const dryContext = this.dryCanvas.getContext('2d', { alpha: true, desynchronized: true });
+        const dryContext = this.dryCanvas.getContext('2d', { alpha: true, desynchronized: false });
         if (!dryContext) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
         this.dryContext = dryContext;
 
-        const highlighterDryContext = this.highlighterDryCanvas.getContext('2d', { alpha: true, desynchronized: true });
+        const highlighterDryContext = this.highlighterDryCanvas.getContext('2d', { alpha: true, desynchronized: false });
         if (!highlighterDryContext) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
         this.highlighterDryContext = highlighterDryContext;
 
