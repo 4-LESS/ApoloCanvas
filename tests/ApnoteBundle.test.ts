@@ -25,6 +25,7 @@ import {
     normalizeCentralAssetsDir,
     parseApoloManifestV2,
     parseCentralBoxSvgFilename,
+    parseV2DotSatellitePath,
     removeFileExplorerCloaking,
     serializeApnoteManifest,
     serializeApoloManifestV2,
@@ -42,6 +43,8 @@ function createMockVault(initialFiles: Record<string, string | Uint8Array> = {})
     config: Map<string, unknown>;
 } {
     const files = new Map<string, string | Uint8Array>(Object.entries(initialFiles));
+    const mtimes = new Map<string, number>();
+    let clock = 1000;
     const directories = new Set<string>();
     const config = new Map<string, unknown>();
     const encoder = new TextEncoder();
@@ -58,6 +61,7 @@ function createMockVault(initialFiles: Record<string, string | Uint8Array> = {})
     };
     for (const p of files.keys()) {
         recordDirsForPath(p);
+        mtimes.set(p, ++clock);
     }
 
     const toBytes = (val: string | Uint8Array): Uint8Array =>
@@ -115,6 +119,7 @@ function createMockVault(initialFiles: Record<string, string | Uint8Array> = {})
         async modify(file: { path: string }, data: string) {
             if (!files.has(file.path)) throw new Error(`ENOENT: ${file.path}`);
             files.set(file.path, data);
+            mtimes.set(file.path, ++clock);
         },
         async rename(file: { path: string }, newPath: string) {
             const val = files.get(file.path);
@@ -145,10 +150,18 @@ function createMockVault(initialFiles: Record<string, string | Uint8Array> = {})
             async write(p: string, data: string) {
                 recordDirsForPath(p);
                 files.set(p, data);
+                mtimes.set(p, ++clock);
             },
             async writeBinary(p: string, data: ArrayBuffer) {
                 recordDirsForPath(p);
                 files.set(p, new Uint8Array(data));
+                mtimes.set(p, ++clock);
+            },
+            async stat(p: string) {
+                const val = files.get(p);
+                if (val === undefined) return null;
+                const size = typeof val === 'string' ? encoder.encode(val).length : val.byteLength;
+                return { mtime: mtimes.get(p) ?? 1, size };
             },
             async rename(oldPath: string, newPath: string) {
                 const val = files.get(oldPath);
@@ -632,5 +645,59 @@ describe('Apolo v2 Satellite Architecture (Option B: .apolo/ local + central _ap
         assert.ok(!files.has('Notas/.apolo/Temp.manifest.json'));
         assert.ok(!files.has('Notas/.apolo/Temp.global.json'));
         assert.ok(!files.has(`_apolo_assets/${noteId}.c_1.svg`));
+    });
+
+    test('PersistenceQueue detects external Syncthing disk updates and invalidates stale cache', async () => {
+        const mdPath = 'Notas/Synced.md';
+        const { vault } = createMockVault({
+            [mdPath]: '# Synced\n',
+        });
+        const queue = new PersistenceQueue({ vault } as any, 10);
+        const file = { path: mdPath } as any;
+
+        // Initial save from device A
+        queue.enqueue({
+            schemaVersion: 1,
+            version: 1,
+            id: mdPath,
+            notePath: mdPath,
+            elements: [makeStroke('local-1')],
+            boxes: {},
+            createdAt: 1000,
+            updatedAt: 1000,
+        }, file, mdPath);
+        await queue.flush();
+
+        // Self-write suppression should be active right after persist
+        assert.strictEqual(queue.isSelfWrite('Notas/.apolo/Synced.global.json'), true);
+
+        // External sync (e.g. Syncthing from tablet) updates .apolo/Synced.global.json on disk
+        await vault.adapter.write(
+            'Notas/.apolo/Synced.global.json',
+            JSON.stringify({
+                notePath: mdPath,
+                updatedAt: 2000,
+                elements: [makeStroke('local-1'), makeStroke('tablet-2')],
+            }),
+        );
+
+        // Re-opening note without restarting Obsidian must detect newer disk mtime and load tablet-2!
+        const reloaded = await queue.loadDocumentForNote(mdPath);
+        assert.strictEqual(reloaded.elements.length, 2);
+        assert.deepStrictEqual(new Set(reloaded.elements.map(e => e.id)), new Set(['local-1', 'tablet-2']));
+
+        // parseV2DotSatellitePath maps `.apolo/*.json` back to parent `.md`
+        assert.deepStrictEqual(parseV2DotSatellitePath('Notas/.apolo/Synced.global.json'), {
+            dir: 'Notas',
+            baseName: 'Synced',
+            mdPath: 'Notas/Synced.md',
+            kind: 'v2-global',
+        });
+        assert.deepStrictEqual(parseV2DotSatellitePath('.apolo/Root.manifest.json'), {
+            dir: '',
+            baseName: 'Root',
+            mdPath: 'Root.md',
+            kind: 'v2-manifest',
+        });
     });
 });

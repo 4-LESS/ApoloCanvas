@@ -325,6 +325,9 @@ export class PersistenceQueue {
     private debounceMs: number;
     private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
     private readonly internalRenamePaths = new Set<string>();
+    private readonly selfWriteUntilByPath = new Map<string, number>();
+    private readonly cacheFingerprintByPageId = new Map<string, string>();
+    private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private readonly app: App;
     private readonly onError?: (error: unknown) => void;
@@ -344,6 +347,78 @@ export class PersistenceQueue {
     setOnPersistComplete(cb?: (mdPath: string, manifestPath: string) => void): void { this.onPersistComplete = cb; }
     isInternalRename(oldPath: string, newPath?: string): boolean {
         return this.internalRenamePaths.has(oldPath) || (newPath ? this.internalRenamePaths.has(newPath) : false);
+    }
+
+    /** Marks a vault-relative path as recently written by Apolo so external-sync listeners ignore self-writes. */
+    private markSelfWrite(filePath: string, ttlMs = 2500): void {
+        const norm = normalizeVaultNotePath(filePath);
+        if (norm) {
+            this.selfWriteUntilByPath.set(norm, Date.now() + ttlMs);
+        }
+    }
+
+    /** Returns `true` if `filePath` was written by Apolo within the suppression window. */
+    isSelfWrite(filePath: string): boolean {
+        const norm = normalizeVaultNotePath(filePath);
+        const until = this.selfWriteUntilByPath.get(norm);
+        if (!until) return false;
+        if (Date.now() <= until) return true;
+        this.selfWriteUntilByPath.delete(norm);
+        return false;
+    }
+
+    /** Returns `true` when unsaved local edits are queued for `notePath`. */
+    hasPendingFor(notePath: string): boolean {
+        if (!this.pending) return false;
+        const norm = normalizeVaultNotePath(notePath);
+        return normalizeVaultNotePath(this.pending.file.path) === norm || normalizeVaultNotePath(this.pending.pageId) === norm;
+    }
+
+    /** Invalidates the in-memory `PageDocument` cache for `notePath` (or all notes if omitted). */
+    invalidateCache(notePath?: string): void {
+        if (!notePath) {
+            this.cacheByPageId.clear();
+            this.cacheFingerprintByPageId.clear();
+            return;
+        }
+        const norm = normalizeVaultNotePath(notePath);
+        const split = splitNotePath(norm);
+        this.cacheByPageId.delete(notePath);
+        this.cacheByPageId.delete(norm);
+        this.cacheByPageId.delete(split.mdPath);
+        this.cacheFingerprintByPageId.delete(notePath);
+        this.cacheFingerprintByPageId.delete(norm);
+        this.cacheFingerprintByPageId.delete(split.mdPath);
+        this.cachedSvgPathsByPageId.delete(notePath);
+        this.cachedSvgPathsByPageId.delete(norm);
+        this.cachedSvgPathsByPageId.delete(split.mdPath);
+    }
+
+    /** Computes a lightweight disk mtime/size fingerprint for a note's satellites when `adapter.stat` is available. */
+    private async computeDiskFingerprint(filePath: string): Promise<string | null> {
+        const adapter = this.app.vault.adapter as { stat?: (p: string) => Promise<{ mtime: number; size: number } | null> };
+        if (typeof adapter.stat !== 'function') return null;
+        const split = splitNotePath(filePath);
+        const probePaths = [
+            split.mdPath,
+            getV2ManifestPath(split.mdPath),
+            getV2GlobalInkPath(split.mdPath),
+            getGlobalInkPath(split.mdPath),
+            split.apnotePath,
+            ...(this.cachedSvgPathsByPageId.get(split.mdPath) ?? this.cachedSvgPathsByPageId.get(filePath) ?? []),
+        ];
+        const parts: string[] = [];
+        for (const p of probePaths) {
+            try {
+                const st = await adapter.stat(p);
+                if (st) {
+                    parts.push(`${p}:${st.mtime}:${st.size}`);
+                }
+            } catch {
+                // Ignore missing/unreadable path
+            }
+        }
+        return parts.join('|');
     }
 
     /** Returns the latest in-memory document state for a page, eliminating race conditions on tab switch. */
@@ -404,11 +479,25 @@ export class PersistenceQueue {
             ? ((this.app.vault.getAbstractFileByPath?.(filePath) as TFile | null) ?? ({ path: filePath } as TFile))
             : fileOrPath;
 
-        // 1. Check in-memory cache first to guarantee zero data loss on rapid tab switching
+        // 1. Check pending edits or fresh in-memory cache (validating disk mtime so Syncthing updates are never masked)
+        if (this.hasPendingFor(filePath)) {
+            const pendingDoc = this.getDocument(filePath);
+            if (pendingDoc) {
+                pendingDoc.notePath = filePath;
+                return pendingDoc;
+            }
+        }
+
         const inMemory = this.getDocument(filePath);
         if (inMemory) {
-            inMemory.notePath = filePath;
-            return inMemory;
+            const cachedFp = this.cacheFingerprintByPageId.get(filePath);
+            const diskFp = await this.computeDiskFingerprint(filePath);
+            if (diskFp === null || cachedFp === undefined || cachedFp === diskFp) {
+                inMemory.notePath = filePath;
+                return inMemory;
+            }
+            // Disk satellites changed externally (e.g. Syncthing); drop stale cache and reload
+            this.invalidateCache(filePath);
         }
 
         const adapter = this.app.vault.adapter;
@@ -491,6 +580,7 @@ export class PersistenceQueue {
         // 4. Load boxes: v2 central SVG -> duplicated-note central embed -> legacy v1 sibling SVG
         const boxElements: CanvasElement[] = [];
         const boxesMeta: Record<string, BoxMetadata> = {};
+        const loadedSvgPaths: string[] = [];
 
         for (const boxId of boxIds) {
             const safeBoxId = sanitizeBoxId(boxId);
@@ -513,6 +603,7 @@ export class PersistenceQueue {
             for (const candidate of candidates) {
                 if (await adapter.exists(candidate)) {
                     boxSvgFile = candidate;
+                    loadedSvgPaths.push(candidate);
                     break;
                 }
             }
@@ -577,6 +668,12 @@ export class PersistenceQueue {
             updatedAt: now,
         };
         this.cacheByPageId.set(filePath, doc);
+        this.cachedSvgPathsByPageId.set(filePath, loadedSvgPaths);
+        this.cachedSvgPathsByPageId.set(split.mdPath, loadedSvgPaths);
+        const loadedFp = await this.computeDiskFingerprint(filePath);
+        if (loadedFp !== null) {
+            this.cacheFingerprintByPageId.set(filePath, loadedFp);
+        }
         return doc;
     }
 
@@ -741,15 +838,21 @@ export class PersistenceQueue {
             elements: freehandElements,
             layoutHint: document.layoutHint,
         };
-        await adapter.write(getV2GlobalInkPath(split.mdPath), JSON.stringify(noteRecord));
+        const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
+        this.markSelfWrite(v2GlobalPath);
+        await adapter.write(v2GlobalPath, JSON.stringify(noteRecord));
 
         // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg
+        const savedSvgPaths: string[] = [];
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            this.markSelfWrite(boxSvgPath);
+            savedSvgPaths.push(boxSvgPath);
             await this.writeIndexedFile(boxSvgPath, boxSvgContent);
         }
+        this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
 
         // 6. Delete stale central SVGs for removed boxes (or old assetsDir if renamed)
         for (const oldSvgPath of existingSvgPaths) {
@@ -760,6 +863,7 @@ export class PersistenceQueue {
             if (isStaleBox || isOldDir) {
                 try {
                     if (await adapter.exists(oldSvgPath)) {
+                        this.markSelfWrite(oldSvgPath);
                         await adapter.remove(oldSvgPath);
                     }
                 } catch (err) {
@@ -770,6 +874,7 @@ export class PersistenceQueue {
 
         // 7. Write/update <dir>/.apolo/<BaseName>.manifest.json (NO .apnote file created!)
         const manifestV2 = createApoloManifestV2(split.mdPath, noteId, activeBoxes.keys(), cleanAssetsDir);
+        this.markSelfWrite(v2ManifestPath);
         await adapter.write(v2ManifestPath, serializeApoloManifestV2(manifestV2));
 
         // 8. Sync native plugin-disabled fallback embeds ![[<assetsDir>/<noteId>.<boxId>.svg]] inside <BaseName>.md
@@ -781,6 +886,7 @@ export class PersistenceQueue {
                 { noteId, assetsDir: cleanAssetsDir },
             );
             if (updatedMd !== currentMd) {
+                this.markSelfWrite(split.mdPath);
                 try {
                     if (typeof this.app.vault.modify === 'function') {
                         await this.app.vault.modify(file, updatedMd);
@@ -791,6 +897,11 @@ export class PersistenceQueue {
                     await adapter.write(split.mdPath, updatedMd);
                 }
             }
+        }
+
+        const savedFp = await this.computeDiskFingerprint(split.mdPath);
+        if (savedFp !== null) {
+            this.cacheFingerprintByPageId.set(split.mdPath, savedFp);
         }
 
         this.onPersistComplete?.(split.mdPath, v2ManifestPath);

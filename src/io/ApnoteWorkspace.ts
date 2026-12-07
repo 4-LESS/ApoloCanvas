@@ -7,12 +7,16 @@ import {
     DEFAULT_CENTRAL_ASSETS_DIR,
     exportAsPortableApnote,
     getApnoteTriggerPath,
+    getV2ManifestPath,
     importPortableApnote,
     isZipApnote,
     normalizeCentralAssetsDir,
     normalizeVaultNotePath,
     parseApnoteManifest,
+    parseApoloManifestV2,
+    parseCentralBoxSvgFilename,
     parseSatelliteFilename,
+    parseV2DotSatellitePath,
     registerKnownApnote,
     removeFileExplorerCloaking,
     resolveMdFromTrigger,
@@ -31,6 +35,7 @@ export interface ApnoteWorkspaceHost {
     getMountedFilePath: () => string;
     setMountedFilePath: (path: string) => void;
     getCentralAssetsDir?: () => string;
+    onExternalNoteChanged?: (mdPath: string) => void;
     destroyController: () => Promise<void>;
     mountActiveEditor: () => Promise<void>;
     onLayoutReadyMount: () => void;
@@ -71,6 +76,8 @@ export class ApnoteWorkspaceCoordinator {
     private explorerObserver: MutationObserver | null = null;
     private explorerObservedContainers = new WeakSet<Node>();
     private cloakingRafId: number | null = null;
+    private externalSyncTimer: ReturnType<typeof setTimeout> | null = null;
+    private pendingExternalReloadPaths = new Set<string>();
     private syncingRenames = new Set<string>();
     private syncingDeletes = new Set<string>();
 
@@ -140,6 +147,26 @@ export class ApnoteWorkspaceCoordinator {
                 this.scheduleCloaking();
             } else if (ext === 'md') {
                 this.scheduleCloaking();
+            } else if (ext === 'svg') {
+                void this.handleExternalPathTouch(file.path);
+            }
+        }));
+
+        plugin.registerEvent(app.vault.on('modify', (file) => {
+            if (!(file instanceof TFile)) return;
+            const ext = file.extension.toLowerCase();
+            if (ext === 'md' || ext === 'svg') {
+                void this.handleExternalPathTouch(file.path);
+            }
+        }));
+
+        // Obsidian emits 'raw' for hidden/dotfile changes (e.g. Syncthing writing `.apolo/*.json`)
+        const vaultEvents = app.vault as unknown as {
+            on(name: string, cb: (path: string) => void): ReturnType<typeof app.vault.on>;
+        };
+        plugin.registerEvent(vaultEvents.on('raw', (rawPath: string) => {
+            if (typeof rawPath === 'string' && rawPath) {
+                void this.handleExternalPathTouch(rawPath);
             }
         }));
 
@@ -181,6 +208,75 @@ export class ApnoteWorkspaceCoordinator {
                 this.scheduleCloaking();
             }
         }));
+    }
+
+    private async handleExternalPathTouch(rawPath: string): Promise<void> {
+        if (this.host.isShuttingDown()) return;
+        const persistence = this.host.getPersistence();
+        if (!persistence) return;
+        const normPath = normalizeVaultNotePath(rawPath);
+        if (!normPath || persistence.isSelfWrite(normPath)) return;
+
+        // 1. Dotfile inside `<dir>/.apolo/<BaseName>.(global|manifest).json`
+        const dotParsed = parseV2DotSatellitePath(normPath);
+        if (dotParsed) {
+            if (!persistence.hasPendingFor(dotParsed.mdPath)) {
+                persistence.invalidateCache(dotParsed.mdPath);
+            }
+            if (this.host.getMountedFilePath() === dotParsed.mdPath) {
+                this.scheduleExternalReload(dotParsed.mdPath);
+            }
+            return;
+        }
+
+        // 2. Central SVG `<assetsDir>/<noteId>.<boxId>.svg`
+        const centralParsed = parseCentralBoxSvgFilename(normPath, this.getAssetsDir());
+        if (centralParsed) {
+            const mountedPath = this.host.getMountedFilePath();
+            if (mountedPath) {
+                const manifestPath = getV2ManifestPath(mountedPath);
+                try {
+                    if (await this.host.app.vault.adapter.exists(manifestPath)) {
+                        const manifest = parseApoloManifestV2(await this.host.app.vault.adapter.read(manifestPath));
+                        if (manifest && manifest.noteId === centralParsed.noteId) {
+                            if (!persistence.hasPendingFor(mountedPath)) {
+                                persistence.invalidateCache(mountedPath);
+                            }
+                            this.scheduleExternalReload(mountedPath);
+                        }
+                    }
+                } catch {
+                    // Ignore unreadable manifest
+                }
+            }
+            return;
+        }
+
+        // 3. Mounted `.md` modified externally (e.g. Syncthing synced new `apolo-space` block)
+        if (normPath.toLowerCase().endsWith('.md') && this.host.getMountedFilePath() === normPath) {
+            if (!persistence.hasPendingFor(normPath)) {
+                persistence.invalidateCache(normPath);
+            }
+            this.scheduleExternalReload(normPath);
+        }
+    }
+
+    private scheduleExternalReload(mdPath: string): void {
+        if (this.host.isShuttingDown()) return;
+        this.pendingExternalReloadPaths.add(mdPath);
+        if (this.externalSyncTimer !== null) {
+            globalThis.clearTimeout(this.externalSyncTimer);
+        }
+        this.externalSyncTimer = globalThis.setTimeout(() => {
+            this.externalSyncTimer = null;
+            const paths = Array.from(this.pendingExternalReloadPaths);
+            this.pendingExternalReloadPaths.clear();
+            for (const p of paths) {
+                if (this.host.getMountedFilePath() === p) {
+                    this.host.onExternalNoteChanged?.(p);
+                }
+            }
+        }, 300);
     }
 
     private async handleVaultRename(file: unknown, oldPath: string): Promise<void> {
@@ -440,6 +536,11 @@ export class ApnoteWorkspaceCoordinator {
     }
 
     destroy(): void {
+        if (this.externalSyncTimer !== null) {
+            globalThis.clearTimeout(this.externalSyncTimer);
+            this.externalSyncTimer = null;
+        }
+        this.pendingExternalReloadPaths.clear();
         if (this.cloakingRafId !== null && typeof cancelAnimationFrame === 'function') {
             cancelAnimationFrame(this.cloakingRafId);
             this.cloakingRafId = null;

@@ -35,6 +35,7 @@ export interface VaultAdapterLike {
     list?(normalizedPath: string): Promise<{ files: string[]; folders: string[] }>;
     readBinary?(normalizedPath: string): Promise<ArrayBuffer>;
     writeBinary?(normalizedPath: string, data: ArrayBuffer): Promise<void>;
+    stat?(normalizedPath: string): Promise<{ mtime: number; size: number } | null>;
 }
 
 /** Minimal vault interface compatible with Obsidian Vault and lightweight unit test mocks. */
@@ -308,6 +309,37 @@ export function getCentralBoxSvgPath(assetsDir: string, noteId: string, boxId: s
     const safeNoteId = isValidNoteId(noteId) ? noteId.trim() : sanitizeBoxId(noteId);
     const safeBoxId = sanitizeBoxId(boxId);
     return `${cleanDir}/${safeNoteId}.${safeBoxId}.svg`;
+}
+
+/** Parses `<dir>/.apolo/<BaseName>.(global|manifest).json` back to its parent `<dir>/<BaseName>.md`. */
+export function parseV2DotSatellitePath(filePath: string): {
+    dir: string;
+    baseName: string;
+    mdPath: string;
+    kind: 'v2-global' | 'v2-manifest';
+} | null {
+    const normalized = normalizeVaultNotePath(filePath);
+    if (!normalized) return null;
+    const parts = normalized.split('/');
+    if (parts.length < 2) return null;
+    const fileName = parts[parts.length - 1];
+    const parentFolder = parts[parts.length - 2];
+    if (parentFolder !== LOCAL_APOLO_DIR_NAME) return null;
+
+    const noteDir = parts.slice(0, -2).join('/');
+    const prefix = noteDir ? `${noteDir}/` : '';
+
+    if (fileName.endsWith('.global.json')) {
+        const baseName = fileName.slice(0, -'.global.json'.length);
+        if (!baseName) return null;
+        return { dir: noteDir, baseName, mdPath: `${prefix}${baseName}.md`, kind: 'v2-global' };
+    }
+    if (fileName.endsWith('.manifest.json')) {
+        const baseName = fileName.slice(0, -'.manifest.json'.length);
+        if (!baseName) return null;
+        return { dir: noteDir, baseName, mdPath: `${prefix}${baseName}.md`, kind: 'v2-manifest' };
+    }
+    return null;
 }
 
 /** Parses `<assetsDir>/<noteId>.<boxId>.svg` into its components, or returns `null` if non-matching. */

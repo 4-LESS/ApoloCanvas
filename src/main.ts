@@ -157,6 +157,9 @@ export default class ApoloCanvasPlugin extends Plugin {
             getMountedFilePath: () => this.mountedFilePath,
             setMountedFilePath: (path) => { this.mountedFilePath = path; },
             getCentralAssetsDir: () => this.settings.centralAssetsDir,
+            onExternalNoteChanged: (mdPath) => {
+                void this.handleExternalNoteChange(mdPath);
+            },
             destroyController: () => this.destroyController(),
             mountActiveEditor: () => this.mountActiveEditor(),
             onLayoutReadyMount: () => {
@@ -1183,6 +1186,23 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     private async remountActiveEditor(): Promise<void> {
         await this.controller?.flush();
+        await this.mountActiveEditor(true);
+    }
+
+    /** Reloads the currently mounted note from disk when Syncthing updates its `.apolo/`, SVG, or `.md` files. */
+    private async handleExternalNoteChange(mdPath: string): Promise<void> {
+        if (this.isShuttingDown || this.mountedFilePath !== mdPath) return;
+        if (this.controller?.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
+
+        this.persistence.invalidateCache(mdPath);
+        if (this.controller) {
+            const current = this.controller;
+            this.controller = null;
+            current.destroy();
+        }
+        this.mountedScroller = null;
+        this.mountedFilePath = '';
+        this.mountedMode = '';
         await this.mountActiveEditor(true);
     }
 
