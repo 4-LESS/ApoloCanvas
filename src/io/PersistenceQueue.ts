@@ -394,13 +394,12 @@ export class PersistenceQueue {
         this.cachedSvgPathsByPageId.delete(split.mdPath);
     }
 
-    /** Computes a lightweight disk mtime/size fingerprint for a note's satellites when `adapter.stat` is available. */
+    /** Computes a lightweight disk mtime/size fingerprint for a note's ink satellites (excludes `.md` auto-saves). */
     private async computeDiskFingerprint(filePath: string): Promise<string | null> {
         const adapter = this.app.vault.adapter as { stat?: (p: string) => Promise<{ mtime: number; size: number } | null> };
         if (typeof adapter.stat !== 'function') return null;
         const split = splitNotePath(filePath);
         const probePaths = [
-            split.mdPath,
             getV2ManifestPath(split.mdPath),
             getV2GlobalInkPath(split.mdPath),
             getGlobalInkPath(split.mdPath),
@@ -419,6 +418,16 @@ export class PersistenceQueue {
             }
         }
         return parts.join('|');
+    }
+
+    /** Returns `true` when ink satellites on disk have a different mtime/size than the cached fingerprint. */
+    async hasSatelliteDiskChange(notePath: string): Promise<boolean> {
+        const split = splitNotePath(notePath);
+        const cachedFp = this.cacheFingerprintByPageId.get(split.mdPath) ?? this.cacheFingerprintByPageId.get(notePath);
+        if (cachedFp === undefined) return true;
+        const diskFp = await this.computeDiskFingerprint(split.mdPath);
+        if (diskFp === null) return true;
+        return diskFp !== cachedFp;
     }
 
     private getLayoutHintStorageKey(mdPath: string): string {
