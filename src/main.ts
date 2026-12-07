@@ -22,6 +22,7 @@ import {
     type ToolFavoritePreset,
 } from './ui/favorites/FavoritesStore.ts';
 import { CanvasController } from './engine/CanvasController.ts';
+import { type SpenBridgeAction, SpenBridgeClient, type SpenBridgeConnectionState } from './engine/SpenBridgeClient.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from './io/PersistenceQueue.ts';
 import {
     cleanOrphanAssets,
@@ -63,6 +64,9 @@ export interface ApoloCanvasSettings {
     centralAssetsDir: string;
     excludeCentralAssetsFromSearch: boolean;
     showSpenDebugHud?: boolean;
+    spenBridgeEnabled: boolean;
+    spenBridgeUrl: string;
+    spenBridgeAction: SpenBridgeAction;
 }
 
 export const DEFAULT_SETTINGS: ApoloCanvasSettings = {
@@ -108,6 +112,9 @@ export const DEFAULT_SETTINGS: ApoloCanvasSettings = {
     defaultBoxAccentColor: 'purple',
     centralAssetsDir: DEFAULT_CENTRAL_ASSETS_DIR,
     excludeCentralAssetsFromSearch: true,
+    spenBridgeEnabled: false,
+    spenBridgeUrl: 'ws://127.0.0.1:8765',
+    spenBridgeAction: 'hold-erase',
 };
 
 export default class ApoloCanvasPlugin extends Plugin {
@@ -123,6 +130,8 @@ export default class ApoloCanvasPlugin extends Plugin {
     private isShuttingDown = false;
     private mountPromise: Promise<void> = Promise.resolve();
     private apnoteWorkspace: ApnoteWorkspaceCoordinator | null = null;
+    private spenBridge: SpenBridgeClient | null = null;
+    private spenBridgeStatusListener: ((state: SpenBridgeConnectionState, device: string | null) => void) | null = null;
 
     async onload(): Promise<void> {
         await this.loadSettings();
@@ -147,6 +156,14 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
         this.persistence.setOnPersistComplete(() => this.apnoteWorkspace?.scheduleCloaking());
         BoxRegistry.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
+
+        this.spenBridge = new SpenBridgeClient({
+            enabled: Boolean(this.settings.spenBridgeEnabled),
+            url: this.settings.spenBridgeUrl || 'ws://127.0.0.1:8765',
+            onStatusChange: (state, device) => {
+                this.spenBridgeStatusListener?.(state, device);
+            },
+        });
 
         this.apnoteWorkspace = new ApnoteWorkspaceCoordinator({
             plugin: this,
@@ -511,10 +528,32 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     onunload(): void {
+        this.spenBridgeStatusListener = null;
+        this.spenBridge?.destroy();
+        this.spenBridge = null;
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
         void this.flushAndDestroy();
         console.log('[ApoloCanvas] Unloaded.');
+    }
+
+    getSpenBridgeState(): { state: SpenBridgeConnectionState; device: string | null } {
+        return {
+            state: this.spenBridge?.state ?? 'disconnected',
+            device: this.spenBridge?.device ?? null,
+        };
+    }
+
+    setSpenBridgeStatusListener(listener: ((state: SpenBridgeConnectionState, device: string | null) => void) | null): void {
+        this.spenBridgeStatusListener = listener;
+    }
+
+    updateSpenBridgeConfig(): void {
+        this.spenBridge?.configure(
+            Boolean(this.settings.spenBridgeEnabled),
+            this.settings.spenBridgeUrl || 'ws://127.0.0.1:8765',
+        );
+        this.controller?.setSpenBridge(this.spenBridge, this.settings.spenBridgeAction || 'hold-erase');
     }
 
     private showFirstTimeNoticeIfNeeded(): void {
@@ -1098,6 +1137,8 @@ export default class ApoloCanvasPlugin extends Plugin {
                 straightenLines: this.settings.straightenLines,
                 toolbarSlot: this.settings.toolbarSlot,
                 showSpenDebugHud: this.settings.showSpenDebugHud,
+                spenBridge: this.spenBridge,
+                spenBridgeAction: this.settings.spenBridgeAction || 'hold-erase',
                 favorites: this.settings.favorites,
                 gridDensity: this.settings.gridDensity,
                 defaultBoxHeight: this.settings.defaultBoxHeight,
@@ -1364,6 +1405,7 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
 
     override hide(): void {
         super.hide();
+        this.plugin.setSpenBridgeStatusListener(null);
         this.colorPaletteManager?.destroy();
         this.colorPaletteManager = undefined;
     }
@@ -1643,6 +1685,70 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
                 .setValue(this.plugin.settings.showSpenDebugHud ?? false)
                 .onChange(async value => {
                     this.plugin.setSpenDebugHud(value);
+                    await this.plugin.saveSettings();
+                }));
+
+        containerEl.createEl('h3', { text: 'Puente S-Pen (Shizuku / Termux)' });
+
+        const bridgeStatusSetting = new Setting(containerEl)
+            .setName('Estado del puente');
+        const statusDescEl = bridgeStatusSetting.descEl;
+        const statusBadge = statusDescEl.createSpan({ cls: 'apolo-spen-bridge-status' });
+        const renderBridgeStatus = (state: SpenBridgeConnectionState, device: string | null) => {
+            if (!this.plugin.settings.spenBridgeEnabled) {
+                statusBadge.textContent = 'Desconectado (puente desactivado)';
+                return;
+            }
+            if (state === 'connected') {
+                statusBadge.textContent = device ? `Conectado (${device})` : 'Conectado';
+            } else if (state === 'waiting_for_shizuku') {
+                statusBadge.textContent = 'Esperando Shizuku';
+            } else {
+                statusBadge.textContent = 'Desconectado';
+            }
+        };
+        const initialBridge = this.plugin.getSpenBridgeState();
+        renderBridgeStatus(initialBridge.state, initialBridge.device);
+        this.plugin.setSpenBridgeStatusListener((state, device) => {
+            renderBridgeStatus(state, device);
+        });
+
+        new Setting(containerEl)
+            .setName('Activar puente S-Pen sin tocar la pantalla')
+            .setDesc('Conecta con el demonio local de Termux/Shizuku para detectar el botón lateral del S-Pen en tiempo real. Si no está disponible, usa el modo clásico automáticamente.')
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.spenBridgeEnabled ?? false)
+                .onChange(async value => {
+                    this.plugin.settings.spenBridgeEnabled = value;
+                    this.plugin.updateSpenBridgeConfig();
+                    const curr = this.plugin.getSpenBridgeState();
+                    renderBridgeStatus(curr.state, curr.device);
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('URL WebSocket del puente')
+            .setDesc('Dirección local del servidor WebSocket (por defecto: ws://127.0.0.1:8765).')
+            .addText(text => text
+                .setPlaceholder('ws://127.0.0.1:8765')
+                .setValue(this.plugin.settings.spenBridgeUrl || 'ws://127.0.0.1:8765')
+                .onChange(async value => {
+                    this.plugin.settings.spenBridgeUrl = value.trim() || 'ws://127.0.0.1:8765';
+                    this.plugin.updateSpenBridgeConfig();
+                    await this.plugin.saveSettings();
+                }));
+
+        new Setting(containerEl)
+            .setName('Acción del botón lateral (Puente)')
+            .setDesc('Comportamiento al presionar el botón del S-Pen cuando el puente hardware está conectado.')
+            .addDropdown(dd => dd
+                .addOption('hold-erase', 'Mantener para borrar')
+                .addOption('toggle-erase', 'Alternar borrador')
+                .addOption('cycle-favorite', 'Siguiente favorito')
+                .setValue(this.plugin.settings.spenBridgeAction || 'hold-erase')
+                .onChange(async value => {
+                    this.plugin.settings.spenBridgeAction = value as SpenBridgeAction;
+                    this.plugin.updateSpenBridgeConfig();
                     await this.plugin.saveSettings();
                 }));
 

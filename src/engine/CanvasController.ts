@@ -90,6 +90,7 @@ import {
 } from '../tools/ShapeRecognizer.ts';
 import { Predictor } from './input/Predictor.ts';
 import { isConfirmedBarrelPress, isStylusBarrelButton, isStylusHoverBarrel, hasDeliberateStylusMovement } from './input/StylusCapabilities.ts';
+import { type SpenBridgeAction, SpenBridgeClient } from './SpenBridgeClient.ts';
 import { EngineEventBus } from '../core/events.ts';
 import { Toolbar } from '../ui/Toolbar.ts';
 import { ToolEstuche } from '../ui/ToolEstuche.ts';
@@ -173,6 +174,8 @@ export interface CanvasControllerOptions {
     readonly?: boolean;
     toolbarSlot?: ToolbarSlot;
     showSpenDebugHud?: boolean;
+    spenBridge?: SpenBridgeClient | null;
+    spenBridgeAction?: SpenBridgeAction;
     favorites?: PenFavorite[];
     toolPalettes?: {
         pen?: { colors: string[]; opacities: number[] };
@@ -334,6 +337,9 @@ export class CanvasController {
     private barrelEraseSession = false;
     private barrelSegmentSlideLatched = false;
     private penBarrelPressed = false;
+    private spenBridge: SpenBridgeClient | null = null;
+    private spenBridgeAction: SpenBridgeAction = 'hold-erase';
+    private preBridgeEraseTool: ToolType | null = null;
     private isPenTipDown = false;
     private lastPointerDownTime = 0;
     private pointerDownStartPos: { x: number; y: number } | null = null;
@@ -580,6 +586,11 @@ export class CanvasController {
             if (this.showSpenDebugHud) {
                 this.ensureDebugHud();
             }
+            this.spenBridge = options.spenBridge ?? null;
+            this.spenBridgeAction = options.spenBridgeAction ?? 'hold-erase';
+            this.spenBridge?.setHandlers({
+                onBarrelStateChange: (pressed: boolean) => this.handleBridgeBarrelState(pressed),
+            });
 
             this.scroller.addEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
             this.scroller.addEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
@@ -1410,6 +1421,11 @@ export class CanvasController {
         event.preventDefault();
         event.stopPropagation();
         event.stopImmediatePropagation?.();
+
+        if (this.spenBridge?.isHardwareReady) {
+            this.updateDebugHud(event, 'contextmenu-suppressed-by-bridge');
+            return;
+        }
 
         // Strictly reject non-pen pointers (mouse, touch)
         if ('pointerType' in event && (event as any).pointerType && (event as any).pointerType !== 'pen') {
@@ -2718,6 +2734,59 @@ export class CanvasController {
         this.shapeRecognition = enabled;
     }
 
+    public setSpenBridge(bridge: SpenBridgeClient | null, action?: SpenBridgeAction): void {
+        this.spenBridge = bridge;
+        if (action) {
+            this.spenBridgeAction = action;
+        }
+        this.spenBridge?.setHandlers({
+            onBarrelStateChange: (pressed: boolean) => this.handleBridgeBarrelState(pressed),
+        });
+    }
+
+    public setSpenBridgeAction(action: SpenBridgeAction): void {
+        this.spenBridgeAction = action;
+    }
+
+    public handleBridgeBarrelState(pressed: boolean): void {
+        if (this.options.readonly) return;
+        if (pressed && !this.penEnabled) return;
+
+        if (this.spenBridgeAction === 'hold-erase') {
+            if (pressed) {
+                if (this.tool !== 'eraser') {
+                    this.preBridgeEraseTool = this.tool;
+                    this.setTool('eraser');
+                }
+            } else if (this.preBridgeEraseTool !== null) {
+                const prevTool = this.preBridgeEraseTool;
+                this.preBridgeEraseTool = null;
+                this.setTool(prevTool);
+            }
+            return;
+        }
+
+        if (!pressed) return;
+
+        if (this.spenBridgeAction === 'toggle-erase') {
+            if (this.tool !== 'eraser') {
+                this.preBridgeEraseTool = this.tool;
+                this.setTool('eraser');
+            } else {
+                const prevTool = this.preBridgeEraseTool ?? 'pen';
+                this.preBridgeEraseTool = null;
+                this.setTool(prevTool);
+            }
+            return;
+        }
+
+        if (this.spenBridgeAction === 'cycle-favorite') {
+            if (this.tool === 'pen' || this.tool === 'highlighter' || this.tool === 'shape') {
+                this.cycleActiveToolFavorite();
+            }
+        }
+    }
+
     selectTool(tool: ToolType): void {
         if (!this.options.readonly) this.setTool(tool);
     }
@@ -2942,6 +3011,8 @@ export class CanvasController {
         window.removeEventListener('keyup', this.onDocumentKeyUp);
 
         if (this.frame) cancelAnimationFrame(this.frame);
+        this.preBridgeEraseTool = null;
+        this.spenBridge?.setHandlers({ onBarrelStateChange: undefined });
 
         this.toolbar?.destroy();
         this.estuche?.destroy();
