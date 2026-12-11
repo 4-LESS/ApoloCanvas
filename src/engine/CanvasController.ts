@@ -120,7 +120,6 @@ import {
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
-import { BoxFullscreenOverlay } from '../ui/BoxFullscreenOverlay.ts';
 import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
 import { PopoverController } from '../ui/kit/index.ts';
@@ -276,7 +275,6 @@ export class CanvasController {
     private estuche: ToolEstuche | null = null;
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
-    private fullscreenOverlay: BoxFullscreenOverlay | null = null;
     private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
     private boxWidths = new Map<string, number>();
     private toast: Toast | null = null;
@@ -4562,53 +4560,34 @@ export class CanvasController {
     }
 
     private openBoxFullscreen(boxId: string): void {
-        if (this.fullscreenOverlay) return;
         const spaceEl = this.findSpaceElementById(boxId);
-        const w = spaceEl?.offsetWidth || 800;
-        const h = spaceEl?.offsetHeight || BoxRegistry.getHeight(boxId) || 280;
-        const bgColor = spaceEl ? getComputedStyle(spaceEl).backgroundColor : undefined;
-        this.fullscreenOverlay = new BoxFullscreenOverlay({
-            boxId,
-            boxAspect: Math.max(0.2, h / Math.max(1, w)),
-            bgColor,
-            gridVisible: BoxRegistry.isGridVisible(boxId),
-            gridStyle: BoxRegistry.getGridStyle(boxId),
-            gridDensity: BoxRegistry.getGridDensity(boxId) || this.document.boxes?.[boxId]?.gridDensity || this.gridDensity || 32,
-            elements: () => this.document.elements.filter(e => e.blockId === `space:${boxId}`),
-            style: () => ({ ...this.style }),
-            onAddStroke: (id, normPoints, style) => {
-                const flat: number[] = [];
-                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-                for (const p of normPoints) {
-                    flat.push(p.x, p.y, p.pressure ?? 0.5, p.time ?? 0);
-                    if (p.x < minX) minX = p.x;
-                    if (p.y < minY) minY = p.y;
-                    if (p.x > maxX) maxX = p.x;
-                    if (p.y > maxY) maxY = p.y;
-                }
-                const el: StrokeElement = {
-                    id: uuid(),
-                    type: 'stroke',
-                    blockId: `space:${id}`,
-                    anchorText: '',
-                    points: flat,
-                    bounds: { minX, minY, maxX, maxY },
-                    style,
-                    timestamp: Date.now(),
-                    zIndex: this.document.elements.length + 1,
-                };
-                this.document.elements.push(el);
-                this.rebuildIndex();
-                this.persistSoon();
-                this.renderDirty = true;
-                this.schedulePaint();
-            },
-            onClose: () => {
-                this.fullscreenOverlay = null;
-                this.renderDirty = true;
-                this.schedulePaint();
-            },
-        });
+        if (!spaceEl) return;
+        const scrollerRect = this.scroller.getBoundingClientRect();
+        const r = spaceEl.getBoundingClientRect();
+        const target = fitZoom(this.scroller.clientWidth, this.scroller.clientHeight, r.width / this.zoom, r.height / this.zoom);
+        const boxCx = (r.left - scrollerRect.left + this.currentScrollLeft) / this.zoom + (r.width / this.zoom) / 2;
+        const boxCy = (r.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (r.height / this.zoom) / 2;
+        const focalX = this.scroller.clientWidth / 2;
+        const focalY = this.scroller.clientHeight / 2;
+        this.cancelMotion();
+        const from = this.zoom;
+        const sx0 = this.currentScrollLeft;
+        const sy0 = this.currentScrollTop;
+        const t0 = performance.now();
+        const run = (now: number): void => {
+            const t = Math.min(1, (now - t0) / 240);
+            const e = easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(from + (target - from) * e, true);
+            const lim = this.scrollLimits();
+            const tx = focalScroll(boxCx, this.zoom, focalX, lim.x);
+            const ty = focalScroll(boxCy, this.zoom, focalY, lim.y);
+            this.scroller.scrollLeft = sx0 + (tx - sx0) * e;
+            this.scroller.scrollTop = sy0 + (ty - sy0) * e;
+            if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
+            else { this.zoomAnimRaf = 0; this.commitZoom(); }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(run);
     }
 
     /** Adjusts a box's local camera (Approach E). */
