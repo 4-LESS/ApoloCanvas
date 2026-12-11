@@ -120,6 +120,7 @@ import {
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
+import { BoxFullscreenOverlay } from '../ui/BoxFullscreenOverlay.ts';
 import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
 import { PopoverController } from '../ui/kit/index.ts';
@@ -275,6 +276,9 @@ export class CanvasController {
     private estuche: ToolEstuche | null = null;
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
+    private fullscreenOverlay: BoxFullscreenOverlay | null = null;
+    private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
+    private boxWidths = new Map<string, number>();
     private toast: Toast | null = null;
     private boxMenu: BoxMenu | null = null;
     private readonly popoverController = new PopoverController();
@@ -1098,6 +1102,9 @@ export class CanvasController {
             },
             onDeleteBox: (boxId) => {
                 this.deleteBox(boxId);
+            },
+            onFullscreen: (boxId) => {
+                this.openBoxFullscreen(boxId);
             },
             onExportSvg: () => {
                 this.toast?.show('Exportación SVGcompanion disponible en paso d');
@@ -1932,6 +1939,49 @@ export class CanvasController {
                     bar.className = 'apolo-box-handle-bar';
                     handle.appendChild(bar);
                     el.appendChild(handle);
+                }
+
+                // 3. Subtle right-edge reading-width handle
+                if (!el.querySelector('.apolo-box-width-handle')) {
+                    const wh = document.createElement('div');
+                    wh.className = 'apolo-box-width-handle';
+                    wh.setAttribute('role', 'separator');
+                    wh.setAttribute('aria-label', 'Ajustar ancho de la caja');
+                    wh.addEventListener('pointerdown', (ev: PointerEvent) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const startX = ev.clientX;
+                        const startW = el.offsetWidth;
+                        const maxW = Math.max(startW, this.scroller.clientWidth - 24);
+                        const onMove = (me: PointerEvent) => {
+                            const nw = Math.max(280, Math.min(maxW, Math.round(startW + (me.clientX - startX) * 2 / this.zoom)));
+                            this.boxWidths.set(id, nw);
+                            el.style.setProperty('width', `${nw}px`, 'important');
+                            el.style.setProperty('max-width', 'none', 'important');
+                            el.style.setProperty('margin-left', '50%', 'important');
+                            el.style.setProperty('transform', 'translateX(-50%)', 'important');
+                            this.renderDirty = true;
+                            this.schedulePaint();
+                        };
+                        const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                            this.strokeCache.clear();
+                            this.rebuildIndex();
+                            this.renderDirty = true;
+                            this.schedulePaint();
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp, { once: true });
+                    });
+                    el.appendChild(wh);
+                }
+                const customW = this.boxWidths.get(id);
+                if (customW) {
+                    el.style.setProperty('width', `${customW}px`, 'important');
+                    el.style.setProperty('max-width', 'none', 'important');
+                    el.style.setProperty('margin-left', '50%', 'important');
+                    el.style.setProperty('transform', 'translateX(-50%)', 'important');
                 }
             }
         }
@@ -4503,6 +4553,65 @@ export class CanvasController {
         return hit;
     }
 
+    private openBoxFullscreen(boxId: string): void {
+        if (this.fullscreenOverlay) return;
+        const spaceEl = this.findSpaceElementById(boxId);
+        const w = spaceEl?.offsetWidth || 800;
+        const h = spaceEl?.offsetHeight || BoxRegistry.getHeight(boxId) || 280;
+        this.fullscreenOverlay = new BoxFullscreenOverlay({
+            boxId,
+            boxAspect: Math.max(0.2, h / Math.max(1, w)),
+            elements: () => this.document.elements.filter(e => e.blockId === `space:${boxId}`),
+            style: () => ({ ...this.style }),
+            onAddStroke: (id, normPoints, style) => {
+                const flat: number[] = [];
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                for (const p of normPoints) {
+                    flat.push(p.x, p.y, p.pressure ?? 0.5, p.time ?? 0);
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                }
+                const el: StrokeElement = {
+                    id: uuid(),
+                    type: 'stroke',
+                    blockId: `space:${id}`,
+                    anchorText: '',
+                    points: flat,
+                    bounds: { minX, minY, maxX, maxY },
+                    style,
+                    timestamp: Date.now(),
+                    zIndex: this.document.elements.length + 1,
+                };
+                this.document.elements.push(el);
+                this.rebuildIndex();
+                this.persistSoon();
+                this.renderDirty = true;
+                this.schedulePaint();
+            },
+            onClose: () => {
+                this.fullscreenOverlay = null;
+                this.renderDirty = true;
+                this.schedulePaint();
+            },
+        });
+    }
+
+    /** Adjusts a box's local camera (Approach E). */
+    public setBoxCamera(boxId: string, zoom: number, panX = 0, panY = 0): void {
+        const z = Math.max(1, Math.min(4, zoom));
+        if (z <= 1.001 && Math.abs(panX) < 0.5 && Math.abs(panY) < 0.5) {
+            this.boxCameras.delete(boxId);
+        } else {
+            this.boxCameras.set(boxId, { zoom: z, panX, panY });
+        }
+        this.strokeCache.clear();
+        this.rebuildIndex();
+        this.renderDirty = true;
+        this.schedulePaint();
+    }
+
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
         const scrollerRect = this.scroller.getBoundingClientRect();
         if (blockId.startsWith('space:')) {
@@ -4511,9 +4620,10 @@ export class CanvasController {
             const spaceEl = this.findSpaceElementById(spaceId);
             if (spaceEl) {
                 const rect = spaceEl.getBoundingClientRect();
-                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom;
-                const scaleWidth = Math.max(1, rect.width / this.zoom);
-                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
+                const cam = this.boxCameras.get(spaceId);
+                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom + (cam?.panX ?? 0);
+                const scaleWidth = Math.max(1, rect.width / this.zoom) * (cam?.zoom ?? 1);
+                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (cam?.panY ?? 0);
                 const elH = Math.max(120, rect.height / this.zoom);
                 return { originX, scaleWidth, originY, boxHeight: elH || boxH, isBox: true };
             }
