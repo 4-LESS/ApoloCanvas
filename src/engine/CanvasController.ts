@@ -275,6 +275,9 @@ export class CanvasController {
     private estuche: ToolEstuche | null = null;
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
+    private focusBackdrop: HTMLElement | null = null;
+    private focusedBoxId: string | null = null;
+    private preFocusState: { zoom: number; sx: number; sy: number } | null = null;
     private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
     private boxWidths = new Map<string, number>();
     private toast: Toast | null = null;
@@ -4560,30 +4563,79 @@ export class CanvasController {
     }
 
     private openBoxFullscreen(boxId: string): void {
+        if (this.focusedBoxId) { this.closeBoxFullscreen(); return; }
         const spaceEl = this.findSpaceElementById(boxId);
         if (!spaceEl) return;
-        const scrollerRect = this.scroller.getBoundingClientRect();
+
+        this.focusedBoxId = boxId;
+        this.preFocusState = { zoom: this.zoom, sx: this.currentScrollLeft, sy: this.currentScrollTop };
+
+        // Blurred backdrop over the rest of the note
+        const backdrop = document.createElement('div');
+        backdrop.className = 'apolo-focus-backdrop';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'apolo-focus-close-btn';
+        closeBtn.textContent = 'Cerrar (Esc)';
+        closeBtn.addEventListener('click', () => this.closeBoxFullscreen());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) this.closeBoxFullscreen(); });
+        backdrop.appendChild(closeBtn);
+        document.body.appendChild(backdrop);
+        this.focusBackdrop = backdrop;
+
+        spaceEl.classList.add('is-focused-box');
+        window.addEventListener('keydown', this.onFocusEsc);
+
+        // Animate zoom-to-fit on the real box
+        const sr = this.scroller.getBoundingClientRect();
         const r = spaceEl.getBoundingClientRect();
         const target = fitZoom(this.scroller.clientWidth, this.scroller.clientHeight, r.width / this.zoom, r.height / this.zoom);
-        const boxCx = (r.left - scrollerRect.left + this.currentScrollLeft) / this.zoom + (r.width / this.zoom) / 2;
-        const boxCy = (r.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (r.height / this.zoom) / 2;
-        const focalX = this.scroller.clientWidth / 2;
-        const focalY = this.scroller.clientHeight / 2;
-        this.cancelMotion();
-        const from = this.zoom;
-        const sx0 = this.currentScrollLeft;
-        const sy0 = this.currentScrollTop;
-        const t0 = performance.now();
+        const boxCx = (r.left - sr.left + r.width / 2 + this.currentScrollLeft) / this.zoom;
+        const boxCy = (r.top - sr.top + r.height / 2 + this.currentScrollTop) / this.zoom;
+        const fx = this.scroller.clientWidth / 2;
+        const fy = this.scroller.clientHeight / 2;
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom, sx0 = this.currentScrollLeft, sy0 = this.currentScrollTop, t0 = performance.now();
         const run = (now: number): void => {
-            const t = Math.min(1, (now - t0) / 240);
+            const t = Math.min(1, (now - t0) / 260);
             const e = easeOutCubic(t);
             this.gestureDirty = true;
             this.setZoomLevel(from + (target - from) * e, true);
             const lim = this.scrollLimits();
-            const tx = focalScroll(boxCx, this.zoom, focalX, lim.x);
-            const ty = focalScroll(boxCy, this.zoom, focalY, lim.y);
+            const tx = focalScroll(boxCx, this.zoom, fx, lim.x);
+            const ty = focalScroll(boxCy, this.zoom, fy, lim.y);
             this.scroller.scrollLeft = sx0 + (tx - sx0) * e;
             this.scroller.scrollTop = sy0 + (ty - sy0) * e;
+            if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
+            else { this.zoomAnimRaf = 0; this.commitZoom(); }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(run);
+    }
+
+    private readonly onFocusEsc = (e: KeyboardEvent): void => {
+        if (e.key === 'Escape') { e.preventDefault(); this.closeBoxFullscreen(); }
+    };
+
+    private closeBoxFullscreen(): void {
+        window.removeEventListener('keydown', this.onFocusEsc);
+        if (this.focusedBoxId) {
+            this.findSpaceElementById(this.focusedBoxId)?.classList.remove('is-focused-box');
+            this.focusedBoxId = null;
+        }
+        this.focusBackdrop?.remove();
+        this.focusBackdrop = null;
+        const prev = this.preFocusState;
+        this.preFocusState = null;
+        if (!prev) return;
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom, sx0 = this.currentScrollLeft, sy0 = this.currentScrollTop, t0 = performance.now();
+        const run = (now: number): void => {
+            const t = Math.min(1, (now - t0) / 240);
+            const e = easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(from + (prev.zoom - from) * e, true);
+            this.scroller.scrollLeft = sx0 + (prev.sx - sx0) * e;
+            this.scroller.scrollTop = sy0 + (prev.sy - sy0) * e;
             if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
             else { this.zoomAnimRaf = 0; this.commitZoom(); }
         };
