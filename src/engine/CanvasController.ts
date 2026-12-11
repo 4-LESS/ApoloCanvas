@@ -120,6 +120,7 @@ import {
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
+import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
 import { PopoverController } from '../ui/kit/index.ts';
 import { createDotsIcon, DEFAULT_FAVORITES, isDarkTheme, PEN_PROFILES } from '../ui/theme.ts';
@@ -432,6 +433,15 @@ export class CanvasController {
     private zoom = 1.0;
     private lastAppliedZoom = -1;
     private gestureDistance = 0;
+    private zoomAnimRaf = 0;
+    private wheelCommitTimer = 0;
+    private flingRaf = 0;
+    private panSample = { t: 0, vx: 0, vy: 0 };
+    private gestureStartTime = 0;
+    private gestureStartCenter = { x: 0, y: 0 };
+    private gestureStartDistance = 0;
+    private gestureMoved = false;
+    private gestureDirty = false;
     private gestureZoom = 1;
     private gestureWorldX = 0;
     private gestureWorldY = 0;
@@ -1938,10 +1948,11 @@ export class CanvasController {
         }
     }
 
-    private applyContentZoom(): void {
+    private applyContentZoom(live = false): void {
         const sizer = this.getSizerElement();
         if (!sizer) return;
 
+        const zoomChanged = this.lastAppliedZoom !== this.zoom;
         if (this.zoom <= 1.0) {
             if (this.lastAppliedZoom !== 1.0) {
                 sizer.style.transform = '';
@@ -1972,19 +1983,156 @@ export class CanvasController {
             this.lastAppliedZoom = this.zoom;
         }
 
-        if (this.editor) {
+        if (this.editor && zoomChanged && !live) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             cm?.requestMeasure?.();
         }
     }
 
-    private setZoomLevel(newZoom: number): void {
-        const clampedZoom = Math.max(1.0, Math.min(3.0, newZoom));
-        if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
-        this.zoom = clampedZoom;
-        this.applyContentZoom();
+    /** Expensive, once-per-gesture work: caches, spatial index, CodeMirror measure, crisp re-raster. */
+    private commitZoom(): void {
+        this.gestureDirty = false;
         this.blockPositionCache.clear();
         this.rebuildIndex();
+        const cm = (this.editor as any)?.cm as EditorView | undefined;
+        cm?.requestMeasure?.();
+        this.renderDirty = true;
+        this.schedulePaint();
+    }
+
+    /** Max scroll from the real sizer size (works for any zoom). */
+    private scrollLimits(): { x: number; y: number } {
+        const sizer = this.getSizerElement();
+        const bw = sizer?.offsetWidth ?? this.scroller.clientWidth;
+        const bh = sizer?.offsetHeight ?? this.scroller.clientHeight;
+        return {
+            x: Math.max(0, bw * this.zoom - this.scroller.clientWidth),
+            y: Math.max(0, bh * this.zoom - this.scroller.clientHeight),
+        };
+    }
+
+    private setScrollForFocal(worldX: number, worldY: number, focalX: number, focalY: number): void {
+        if (this.zoom <= 1.0) {
+            this.scroller.scrollLeft = 0;
+            return;
+        }
+        const lim = this.scrollLimits();
+        this.scroller.scrollLeft = focalScroll(worldX, this.zoom, focalX, lim.x);
+        this.scroller.scrollTop = focalScroll(worldY, this.zoom, focalY, lim.y);
+    }
+
+    private cancelMotion(): void {
+        if (this.zoomAnimRaf) { cancelAnimationFrame(this.zoomAnimRaf); this.zoomAnimRaf = 0; }
+        if (this.flingRaf) { cancelAnimationFrame(this.flingRaf); this.flingRaf = 0; }
+        if (this.gestureDirty) this.commitZoom();
+    }
+
+    /** Smooth animated zoom around a screen focal point (scroller-local px). */
+    private animateZoomTo(target: number, focalX: number, focalY: number, durationMs = 220): void {
+        const goal = clampZoom(target);
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom;
+        if (Math.abs(goal - from) < 0.005) return;
+        const worldX = (focalX + this.currentScrollLeft) / from;
+        const worldY = (focalY + this.currentScrollTop) / from;
+        const t0 = performance.now();
+        const step = (now: number): void => {
+            const t = Math.min(1, (now - t0) / durationMs);
+            const z = from + (goal - from) * easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(z, true);
+            this.setScrollForFocal(worldX, worldY, focalX, focalY);
+            if (t < 1) {
+                this.zoomAnimRaf = requestAnimationFrame(step);
+            } else {
+                this.zoomAnimRaf = 0;
+                this.setZoomLevel(goal, true);
+                this.setScrollForFocal(worldX, worldY, focalX, focalY);
+                this.commitZoom();
+            }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(step);
+    }
+
+    private startFling(vx: number, vy: number): void {
+        const state: FlingState = { vx, vy };
+        let last = performance.now();
+        const tick = (now: number): void => {
+            const dt = Math.min(48, now - last);
+            last = now;
+            const r = flingStep(state, dt);
+            const prevL = this.scroller.scrollLeft;
+            const prevT = this.scroller.scrollTop;
+            this.scroller.scrollLeft = prevL + r.dx;
+            this.scroller.scrollTop = prevT + r.dy;
+            const stuckX = Math.abs(this.scroller.scrollLeft - prevL) < 0.01;
+            const stuckY = Math.abs(this.scroller.scrollTop - prevT) < 0.01;
+            if (stuckX) state.vx = 0;
+            if (stuckY) state.vy = 0;
+            if (r.done || (stuckX && stuckY)) { this.flingRaf = 0; return; }
+            this.flingRaf = requestAnimationFrame(tick);
+        };
+        this.flingRaf = requestAnimationFrame(tick);
+    }
+
+    /** Two-finger tap: back to 100% if zoomed, otherwise fit the box under the fingers. */
+    private twoFingerTapToggle(cx: number, cy: number): void {
+        if (this.zoom > 1.05) {
+            this.animateZoomTo(1, cx, cy);
+            return;
+        }
+        const scrollerRect = this.scroller.getBoundingClientRect();
+        const boxes = Array.from(this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'));
+        let best: HTMLElement | null = null;
+        let bestDist = Infinity;
+        for (const el of boxes) {
+            const r = el.getBoundingClientRect();
+            const y = scrollerRect.top + cy;
+            const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+            if (d < bestDist) { bestDist = d; best = el; }
+        }
+        if (!best) {
+            this.animateZoomTo(2, cx, cy);
+            return;
+        }
+        const r = best.getBoundingClientRect();
+        const target = fitZoom(this.scroller.clientWidth, this.scroller.clientHeight, r.width, r.height);
+        const boxCx = r.left - scrollerRect.left + r.width / 2;
+        const boxCy = r.top - scrollerRect.top + r.height / 2;
+        const worldX = (boxCx + this.currentScrollLeft) / this.zoom;
+        const worldY = (boxCy + this.currentScrollTop) / this.zoom;
+        const focalX = this.scroller.clientWidth / 2;
+        const focalY = this.scroller.clientHeight / 2;
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom;
+        const sx0 = this.currentScrollLeft;
+        const sy0 = this.currentScrollTop;
+        const t0 = performance.now();
+        const run = (now: number): void => {
+            const t = Math.min(1, (now - t0) / 240);
+            const e = easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(from + (target - from) * e, true);
+            const lim = this.scrollLimits();
+            const tx = focalScroll(worldX, this.zoom, focalX, lim.x);
+            const ty = focalScroll(worldY, this.zoom, focalY, lim.y);
+            this.scroller.scrollLeft = sx0 + (tx - sx0) * e;
+            this.scroller.scrollTop = sy0 + (ty - sy0) * e;
+            if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
+            else { this.zoomAnimRaf = 0; this.commitZoom(); }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(run);
+    }
+
+    private setZoomLevel(newZoom: number, live = false): void {
+        const clampedZoom = clampZoom(newZoom);
+        if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
+        this.zoom = clampedZoom;
+        this.applyContentZoom(live);
+        if (!live) {
+            this.blockPositionCache.clear();
+            this.rebuildIndex();
+        }
         this.zoomPill?.setZoom(this.zoom);
         this.options.eventBus?.emit('zoom:changed', this.zoom);
         this.renderDirty = true;
@@ -1995,62 +2143,36 @@ export class CanvasController {
     private readonly onWheel = (event: WheelEvent): void => {
         if (event.ctrlKey || event.metaKey) {
             event.preventDefault();
-            const factor = event.deltaY < 0 ? 1.08 : 0.92;
-            const newZoom = Math.max(1.0, Math.min(3.0, this.zoom * factor));
-            if (Math.abs(newZoom - this.zoom) < 0.005) return;
+            this.cancelMotion();
+            const factor = Math.exp(-event.deltaY * 0.01);
+            const newZoom = clampZoom(this.zoom * factor);
+            if (Math.abs(newZoom - this.zoom) < 0.002) return;
 
             const rect = this.scroller.getBoundingClientRect();
             const mouseX = event.clientX - rect.left;
             const mouseY = event.clientY - rect.top;
-            const oldZoom = this.zoom;
-            const worldX = (mouseX + this.currentScrollLeft) / oldZoom;
-            const worldY = (mouseY + this.currentScrollTop) / oldZoom;
+            const worldX = (mouseX + this.currentScrollLeft) / this.zoom;
+            const worldY = (mouseY + this.currentScrollTop) / this.zoom;
 
-            this.setZoomLevel(newZoom);
-
-            if (newZoom > 1.0) {
-                const sizer = this.getSizerElement();
-                const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-                const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-                const maxScrollX = Math.max(0, Math.round(baseWidth * newZoom - this.scroller.clientWidth));
-                const maxScrollY = Math.max(0, Math.round(baseHeight * newZoom - this.scroller.clientHeight));
-
-                this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(worldX * newZoom - mouseX)));
-                this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, Math.round(worldY * newZoom - mouseY)));
-            } else {
-                this.scroller.scrollLeft = 0;
-            }
+            this.gestureDirty = true;
+            this.setZoomLevel(newZoom, true);
+            this.setScrollForFocal(worldX, worldY, mouseX, mouseY);
+            if (this.wheelCommitTimer) window.clearTimeout(this.wheelCommitTimer);
+            this.wheelCommitTimer = window.setTimeout(() => { this.wheelCommitTimer = 0; this.commitZoom(); }, 120);
         }
     };
 
     private stepZoom(dir: number): void {
         const levels = [1.0, 1.25, 1.5, 2.0, 3.0];
-        const currentIdx = levels.findIndex(lvl => Math.abs(lvl - this.zoom) < 0.1);
-        let nextIdx = (currentIdx === -1 ? 0 : currentIdx) + dir;
-        nextIdx = Math.max(0, Math.min(levels.length - 1, nextIdx));
-        const newZoom = levels[nextIdx];
-        if (Math.abs(newZoom - this.zoom) < 0.01) return;
-
-        const oldZoom = this.zoom;
-        const centerX = this.scroller.clientWidth / 2;
-        const centerY = this.scroller.clientHeight / 2;
-        const worldX = (centerX + this.currentScrollLeft) / oldZoom;
-        const worldY = (centerY + this.currentScrollTop) / oldZoom;
-
-        this.setZoomLevel(newZoom);
-
-        if (newZoom > 1.0) {
-            const sizer = this.getSizerElement();
-            const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-            const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-            const maxScrollX = Math.max(0, Math.round(baseWidth * newZoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * newZoom - this.scroller.clientHeight));
-
-            this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(worldX * newZoom - centerX)));
-            this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, Math.round(worldY * newZoom - centerY)));
+        let idx = 0;
+        if (dir > 0) {
+            if (!levels.some(l => l > this.zoom + 0.02)) return;
+            idx = levels.findIndex(l => l > this.zoom + 0.02);
         } else {
-            this.scroller.scrollLeft = 0;
+            for (let i = 0; i < levels.length; i++) if (levels[i] < this.zoom - 0.02) idx = i;
         }
+        this.cancelMotion();
+        this.animateZoomTo(levels[idx], this.scroller.clientWidth / 2, this.scroller.clientHeight / 2);
     }
 
     private selectColorSlot(index: number): void {
@@ -3025,6 +3147,9 @@ export class CanvasController {
         window.removeEventListener('keyup', this.onDocumentKeyUp);
 
         if (this.frame) cancelAnimationFrame(this.frame);
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        if (this.flingRaf) cancelAnimationFrame(this.flingRaf);
+        if (this.wheelCommitTimer) window.clearTimeout(this.wheelCommitTimer);
         this.preBridgeEraseTool = null;
         this.spenBridge?.setHandlers({ onBarrelStateChange: undefined });
 
@@ -6020,8 +6145,6 @@ export class CanvasController {
     private positionLayer(): void {
         this.layer.style.top = `${this.currentScrollTop}px`;
         this.layer.style.left = `${this.currentScrollLeft}px`;
-        this.updateGridStepProperty();
-        this.syncBoxElements();
     }
 
     private resize(): void {
@@ -6063,7 +6186,7 @@ export class CanvasController {
 
     private paint(): void {
         if (this.destroyed) return;
-        this.applyContentZoom();
+        if (this.lastAppliedZoom !== this.zoom) this.applyContentZoom();
         this.positionLayer();
 
         const ratio = Math.max(1, window.devicePixelRatio || 1);
@@ -6860,8 +6983,10 @@ export class CanvasController {
         if (event.pointerType !== 'touch') return;
         const isPenGated = this.input ? this.input.shouldRejectTouch() : false;
         this.touches.set(event.pointerId, this.localTouch(event));
+        this.cancelMotion();
 
         if (this.touches.size === 1) {
+            this.panSample = { t: performance.now(), vx: 0, vy: 0 };
             const timeSinceLast = Date.now() - this.lastTouchEndTime;
             const distSinceLast = Math.hypot(
                 event.clientX - this.lastTouchEndPos.x,
@@ -6979,14 +7104,16 @@ export class CanvasController {
 
                 if (this.singleTouchPanned) {
                     event.preventDefault();
-                    const sizer = this.getSizerElement();
-                    const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-                    const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-                    const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-                    const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-
-                    this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, this.scroller.scrollLeft - dx));
-                    this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, this.scroller.scrollTop - dy));
+                    // Native-like: scroller clamps itself; no integer rounding; track velocity for fling.
+                    this.scroller.scrollLeft -= dx;
+                    this.scroller.scrollTop -= dy;
+                    const now = performance.now();
+                    const dt = Math.max(1, now - this.panSample.t);
+                    this.panSample = {
+                        t: now,
+                        vx: 0.6 * (-dx / dt) + 0.4 * this.panSample.vx,
+                        vy: 0.6 * (-dy / dt) + 0.4 * this.panSample.vy,
+                    };
                 }
             }
         } else if (this.touches.size >= 2) {
@@ -7026,10 +7153,26 @@ export class CanvasController {
         }
 
         if (this.touches.size < 2) {
-            this.gestureDistance = 0;
-            // On releasing two-finger pinch gesture, re-rasterize dry canvas to zoom * devicePixelRatio
-            this.renderDirty = true;
-            this.schedulePaint();
+            if (this.gestureDistance && this.gestureStartTime && !this.gestureMoved
+                && performance.now() - this.gestureStartTime < 300 && !wasPalmRejected) {
+                // Two-finger tap: toggle fit-to-box / 100%
+                this.gestureStartTime = 0;
+                this.gestureDistance = 0;
+                this.twoFingerTapToggle(this.gestureStartCenter.x, this.gestureStartCenter.y);
+            } else {
+                this.gestureDistance = 0;
+                this.gestureStartTime = 0;
+                // Single commit per gesture: crisp re-raster, caches, CodeMirror measure.
+                if (this.gestureDirty) this.commitZoom();
+                else { this.renderDirty = true; this.schedulePaint(); }
+            }
+        }
+
+        if (wasPanned && this.touches.size === 0 && !wasPalmRejected) {
+            const age = performance.now() - this.panSample.t;
+            if (age < 80 && Math.hypot(this.panSample.vx, this.panSample.vy) > 0.05) {
+                this.startFling(this.panSample.vx, this.panSample.vy);
+            }
         }
         try { if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId); } catch { /* best effort */ }
 
@@ -7089,6 +7232,10 @@ export class CanvasController {
         const centerX = (points[0].x + points[1].x) / 2;
         const centerY = (points[0].y + points[1].y) / 2;
         this.lastGestureCenter = { x: centerX, y: centerY };
+        this.gestureStartTime = performance.now();
+        this.gestureStartCenter = { x: centerX, y: centerY };
+        this.gestureStartDistance = this.gestureDistance;
+        this.gestureMoved = false;
         this.gestureWorldX = (centerX + this.currentScrollLeft) / this.zoom;
         this.gestureWorldY = (centerY + this.currentScrollTop) / this.zoom;
     }
@@ -7107,25 +7254,22 @@ export class CanvasController {
         const deltaY = centerY - this.lastGestureCenter.y;
         this.lastGestureCenter = { x: centerX, y: centerY };
 
-        const sizer = this.getSizerElement();
-        const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-        const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
+        if (!this.gestureMoved
+            && (Math.hypot(centerX - this.gestureStartCenter.x, centerY - this.gestureStartCenter.y) > 14
+                || Math.abs(distance - this.gestureStartDistance) > 14)) {
+            this.gestureMoved = true;
+        }
+        if (!this.gestureMoved) return;
 
-        const distanceRatio = distance / this.gestureDistance;
-        const isPinch = Math.abs(distanceRatio - 1.0) > 0.05;
-        if (isPinch) {
-            const newZoom = Math.max(1.0, Math.min(3.0, (this.gestureZoom * distance) / this.gestureDistance));
-            this.setZoomLevel(newZoom);
+        // Continuous pinch (no dead zone). Live = cheap path; heavy commit happens on release.
+        const newZoom = clampZoom((this.gestureZoom * distance) / this.gestureDistance);
+        if (Math.abs(newZoom - this.zoom) > 0.0005) {
+            this.gestureDirty = true;
+            this.setZoomLevel(newZoom, true);
         }
 
         if (this.zoom > 1.0) {
-            const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-
-            const targetScrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(this.gestureWorldX * this.zoom - centerX)));
-            const targetScrollTop = Math.max(0, Math.min(maxScrollY, Math.round(this.gestureWorldY * this.zoom - centerY)));
-            this.scroller.scrollLeft = targetScrollLeft;
-            this.scroller.scrollTop = targetScrollTop;
+            this.setScrollForFocal(this.gestureWorldX, this.gestureWorldY, centerX, centerY);
         } else {
             // At 1.0 zoom: two-finger scroll navigation
             const maxScrollX = Math.max(0, this.scroller.scrollWidth - this.scroller.clientWidth);

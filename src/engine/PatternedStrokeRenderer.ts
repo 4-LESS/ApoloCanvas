@@ -1,5 +1,6 @@
 import type { PenProfileId, Point, StrokeCache, StrokeElement, StrokePattern, StrokeStyle } from '../core/types.ts';
 import { calliPenPlugin, getPenPlugin, pencilPenPlugin } from './pens/index.ts';
+import { zoomRasterBucket } from './ViewportMath.ts';
 
 export function resetGraphitePatternCacheForTesting(): void {
     pencilPenPlugin.resetCache?.();
@@ -270,7 +271,8 @@ export function getOrCreateStrokeSprite(
     const cssH = Math.max(1, Math.ceil(docMaxY - docMinY + pad * 2));
 
     const ratio = Math.max(1, devicePixelRatio || 1);
-    const rawScale = ratio * zoom;
+    // Bucketed raster zoom: pinching does not regenerate every sprite on each frame.
+    const rawScale = ratio * zoomRasterBucket(zoom);
     const maxDim = 4096;
     const scale = Math.min(rawScale, maxDim / Math.max(cssW, cssH));
     const profile = el.style.profile ?? 'fountain';
