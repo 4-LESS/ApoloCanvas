@@ -6311,7 +6311,7 @@ button.apolo-profile-cancel-btn,
 .apolo-fullscreen-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 20;
   background: var(--background-primary, #0b0b0f);
   touch-action: none;
   user-select: none;
@@ -6338,7 +6338,7 @@ button.apolo-profile-cancel-btn,
   border: 1px solid var(--apolo-border, rgba(255, 255, 255, 0.12));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  z-index: 10000;
+  z-index: 25;
 }
 
 .apolo-fs-text-btn {
@@ -6357,7 +6357,7 @@ button.apolo-profile-cancel-btn,
   cursor: nwse-resize;
   pointer-events: auto;
   touch-action: none;
-  z-index: 6;
+  z-index: 10;
   opacity: 0.45;
   transition: opacity 0.15s ease;
 }
