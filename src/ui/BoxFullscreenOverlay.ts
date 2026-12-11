@@ -7,7 +7,9 @@ export interface BoxFullscreenOptions {
     elements: () => CanvasElement[];
     boxAspect: number; // height / width
     bgColor?: string;
+    gridVisible?: boolean;
     gridStyle?: string;
+    gridDensity?: number;
     style: () => StrokeStyle;
     onAddStroke: (boxId: string, normPoints: Point[], style: StrokeStyle) => void;
     onClose: () => void;
@@ -281,6 +283,38 @@ export class BoxFullscreenOverlay {
         ctx.lineWidth = 1.5 / this.zoom;
         ctx.strokeRect(0, 0, boxW, boxH);
         ctx.clip();
+
+        // Active grid inside the box
+        if (this.opts.gridVisible !== false && this.opts.gridStyle && this.opts.gridStyle !== 'none') {
+            const density = this.opts.gridDensity || 32;
+            const step = boxW / density;
+            ctx.save();
+            if (this.opts.gridStyle === 'dots') {
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+                const r = Math.max(0.8, 1.2 / this.zoom);
+                for (let x = step; x < boxW; x += step) {
+                    for (let y = step; y < boxH; y += step) {
+                        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+                    }
+                }
+            } else {
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+                ctx.lineWidth = 1 / this.zoom;
+                ctx.beginPath();
+                for (let y = step; y < boxH; y += step) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(boxW, y);
+                }
+                if (this.opts.gridStyle === 'grid') {
+                    for (let x = step; x < boxW; x += step) {
+                        ctx.moveTo(x, 0);
+                        ctx.lineTo(x, boxH);
+                    }
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
 
         // Existing strokes
         for (const el of this.opts.elements()) {

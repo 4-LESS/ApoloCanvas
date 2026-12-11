@@ -4571,6 +4571,9 @@ export class CanvasController {
             boxId,
             boxAspect: Math.max(0.2, h / Math.max(1, w)),
             bgColor,
+            gridVisible: BoxRegistry.isGridVisible(boxId),
+            gridStyle: BoxRegistry.getGridStyle(boxId),
+            gridDensity: BoxRegistry.getGridDensity(boxId) || this.document.boxes?.[boxId]?.gridDensity || this.gridDensity || 32,
             elements: () => this.document.elements.filter(e => e.blockId === `space:${boxId}`),
             style: () => ({ ...this.style }),
             onAddStroke: (id, normPoints, style) => {
