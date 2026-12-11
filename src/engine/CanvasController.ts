@@ -672,6 +672,7 @@ export class CanvasController {
             this.lastScrollTop = currentTop;
             this.lastScrollLeft = currentLeft;
             this.renderDirty = true;
+            if (!this.liveBase) this.positionLayer(); // sync, no one-frame lag
             this.schedulePaint();
             this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
         };
@@ -1969,10 +1970,11 @@ export class CanvasController {
             }
             const baseHeight = sizer.offsetHeight;
             const baseWidth = sizer.offsetWidth;
-            const mb = `${Math.round(baseHeight * (this.zoom - 1))}px`;
-            const mr = `${Math.round(baseWidth * (this.zoom - 1))}px`;
-            if (sizer.style.marginBottom !== mb) sizer.style.marginBottom = mb;
-            if (sizer.style.marginRight !== mr) sizer.style.marginRight = mr;
+            // NOTE: no margins. margin-right on an auto-width block SHRINKS it (text reflows narrower
+            // -> sizer observer -> feedback loop). A transformed child already extends the scrollable
+            // overflow area, so the scroll extent is correct without any margin.
+            if (sizer.style.marginBottom) sizer.style.marginBottom = '';
+            if (sizer.style.marginRight) sizer.style.marginRight = '';
 
             // Pan horizontal y vertical limitado estrictamente a los bordes
             const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
@@ -1992,12 +1994,14 @@ export class CanvasController {
     /** Expensive, once-per-gesture work: caches, spatial index, CodeMirror measure, crisp re-raster. */
     private commitZoom(): void {
         this.gestureDirty = false;
+        this.endLiveTransform();
         this.blockPositionCache.clear();
         this.rebuildIndex();
         const cm = (this.editor as any)?.cm as EditorView | undefined;
         cm?.requestMeasure?.();
         this.renderDirty = true;
-        this.schedulePaint();
+        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+        this.paint();
     }
 
     /** Max scroll from the real sizer size (works for any zoom). */
@@ -2127,8 +2131,10 @@ export class CanvasController {
     private setZoomLevel(newZoom: number, live = false): void {
         const clampedZoom = clampZoom(newZoom);
         if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
+        if (live) this.beginLiveTransform();
         this.zoom = clampedZoom;
         this.applyContentZoom(live);
+        if (live) this.updateLiveTransform(); else this.endLiveTransform();
         if (!live) {
             this.blockPositionCache.clear();
             this.rebuildIndex();
@@ -4480,6 +4486,18 @@ export class CanvasController {
     }
 
     private getElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
+        const cache = this.paintGeomCache;
+        if (!cache) return this.computeElementAnchorGeometry(blockId, anchorText);
+        const key = `${blockId}\u0000${anchorText ?? ''}`;
+        let hit = cache.get(key);
+        if (!hit) {
+            hit = this.computeElementAnchorGeometry(blockId, anchorText);
+            cache.set(key, hit);
+        }
+        return hit;
+    }
+
+    private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
         const scrollerRect = this.scroller.getBoundingClientRect();
         if (blockId.startsWith('space:')) {
             const spaceId = blockId.slice(6);
@@ -6184,7 +6202,46 @@ export class CanvasController {
         this.frame = requestAnimationFrame(this.onAnimationFrame);
     }
 
+    private paintGeomCache: Map<string, { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean }> | null = null;
+    private lastPaintState = { zoom: 1, sx: 0, sy: 0 };
+    private liveBase: { zoom: number; sx: number; sy: number } | null = null;
+
+    /** Freeze the current ink bitmap; the GPU transforms it while the gesture runs. */
+    private beginLiveTransform(): void {
+        if (this.liveBase) return;
+        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+        if (this.renderDirty) this.paint();
+        this.liveBase = { ...this.lastPaintState };
+        this.layer.style.transformOrigin = '0 0';
+        this.layer.style.willChange = 'transform';
+    }
+
+    private updateLiveTransform(): void {
+        const b = this.liveBase;
+        if (!b) return;
+        const k = this.zoom / b.zoom;
+        this.layer.style.transform = `translate(${b.sx * (k - 1)}px, ${b.sy * (k - 1)}px) scale(${k})`;
+    }
+
+    private endLiveTransform(): void {
+        if (!this.liveBase) return;
+        this.liveBase = null;
+        this.layer.style.transform = '';
+        this.layer.style.willChange = '';
+    }
+
     private paint(): void {
+        if (this.destroyed || this.liveBase) return;
+        this.paintGeomCache = new Map();
+        try {
+            this.paintInner();
+        } finally {
+            this.paintGeomCache = null;
+        }
+        this.lastPaintState = { zoom: this.zoom, sx: this.currentScrollLeft, sy: this.currentScrollTop };
+    }
+
+    private paintInner(): void {
         if (this.destroyed) return;
         if (this.lastAppliedZoom !== this.zoom) this.applyContentZoom();
         this.positionLayer();
