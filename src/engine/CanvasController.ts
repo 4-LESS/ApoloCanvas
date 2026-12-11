@@ -655,6 +655,7 @@ export class CanvasController {
             this.canvas.addEventListener('pointercancel', this.onTouchEnd, { passive: false });
             this.canvas.addEventListener('dblclick', this.onCanvasDblClick);
             this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+            this.scroller.addEventListener('wheel', this.onWheel, { capture: true, passive: false });
             window.addEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
             window.addEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
             window.addEventListener('keydown', this.onDocumentKeyDown);
@@ -3143,6 +3144,7 @@ export class CanvasController {
         this.canvas.removeEventListener('pointercancel', this.onTouchEnd);
         this.canvas.removeEventListener('dblclick', this.onCanvasDblClick);
         this.canvas.removeEventListener('wheel', this.onWheel);
+        this.scroller.removeEventListener('wheel', this.onWheel, { capture: true });
         window.removeEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
         window.removeEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
         window.removeEventListener('keydown', this.onDocumentKeyDown);
@@ -4449,12 +4451,20 @@ export class CanvasController {
 
                     const clampedLineNum = Math.min(cm.state.doc.lines, Math.max(1, targetLine + 1));
                     const line = cm.state.doc.line(clampedLineNum);
-                    const lineBlock = cm.lineBlockAt(line.from);
-                    const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                    const contentTop = contentEl
-                        ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                        : 0;
-                    const top = contentTop + lineBlock.top;
+                    // Use coordsAtPos when the line is mounted: cm.lineBlockAt().top is distorted
+                    // when CM6's requestMeasure() reads scaled getBoundingClientRect() under CSS zoom.
+                    const coords = cm.coordsAtPos(line.from);
+                    let top: number;
+                    if (coords) {
+                        top = (coords.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
+                    } else {
+                        const lineBlock = cm.lineBlockAt(line.from);
+                        const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
+                        const contentTop = contentEl
+                            ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
+                            : 0;
+                        top = contentTop + lineBlock.top / this.zoom;
+                    }
                     this.blockPositionCache.set(cacheKey, top);
                     this.blockPositionCache.set(blockId, top);
                     return top;
