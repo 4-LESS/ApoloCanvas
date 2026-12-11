@@ -1941,25 +1941,32 @@ export class CanvasController {
                     el.appendChild(handle);
                 }
 
-                // 3. Subtle right-edge reading-width handle
-                if (!el.querySelector('.apolo-box-width-handle')) {
-                    const wh = document.createElement('div');
-                    wh.className = 'apolo-box-width-handle';
-                    wh.setAttribute('role', 'separator');
-                    wh.setAttribute('aria-label', 'Ajustar ancho de la caja');
-                    wh.addEventListener('pointerdown', (ev: PointerEvent) => {
+                // 3. Single bottom-right corner handle: resizes width & height simultaneously
+                if (!el.querySelector('.apolo-box-corner-handle')) {
+                    const ch = document.createElement('div');
+                    ch.className = 'apolo-box-corner-handle';
+                    ch.setAttribute('role', 'separator');
+                    ch.setAttribute('aria-label', 'Redimensionar ancho y alto de la caja');
+                    ch.addEventListener('pointerdown', (ev: PointerEvent) => {
                         ev.preventDefault();
                         ev.stopPropagation();
                         const startX = ev.clientX;
+                        const startY = ev.clientY;
                         const startW = el.offsetWidth;
+                        const startH = el.offsetHeight;
                         const maxW = Math.max(startW, this.scroller.clientWidth - 24);
                         const onMove = (me: PointerEvent) => {
                             const nw = Math.max(280, Math.min(maxW, Math.round(startW + (me.clientX - startX) * 2 / this.zoom)));
+                            const nh = Math.max(120, Math.round(startH + (me.clientY - startY) / this.zoom));
                             this.boxWidths.set(id, nw);
+                            BoxRegistry.setHeight(id, nh);
                             el.style.setProperty('width', `${nw}px`, 'important');
                             el.style.setProperty('max-width', 'none', 'important');
                             el.style.setProperty('margin-left', '50%', 'important');
                             el.style.setProperty('transform', 'translateX(-50%)', 'important');
+                            el.style.setProperty('height', `${nh}px`, 'important');
+                            el.style.setProperty('min-height', `${nh}px`, 'important');
+                            el.dataset.apoloHeight = String(nh);
                             this.renderDirty = true;
                             this.schedulePaint();
                         };
@@ -1968,13 +1975,14 @@ export class CanvasController {
                             window.removeEventListener('pointerup', onUp);
                             this.strokeCache.clear();
                             this.rebuildIndex();
+                            this.persistSoon();
                             this.renderDirty = true;
                             this.schedulePaint();
                         };
                         window.addEventListener('pointermove', onMove);
                         window.addEventListener('pointerup', onUp, { once: true });
                     });
-                    el.appendChild(wh);
+                    el.appendChild(ch);
                 }
                 const customW = this.boxWidths.get(id);
                 if (customW) {
@@ -4558,9 +4566,11 @@ export class CanvasController {
         const spaceEl = this.findSpaceElementById(boxId);
         const w = spaceEl?.offsetWidth || 800;
         const h = spaceEl?.offsetHeight || BoxRegistry.getHeight(boxId) || 280;
+        const bgColor = spaceEl ? getComputedStyle(spaceEl).backgroundColor : undefined;
         this.fullscreenOverlay = new BoxFullscreenOverlay({
             boxId,
             boxAspect: Math.max(0.2, h / Math.max(1, w)),
+            bgColor,
             elements: () => this.document.elements.filter(e => e.blockId === `space:${boxId}`),
             style: () => ({ ...this.style }),
             onAddStroke: (id, normPoints, style) => {

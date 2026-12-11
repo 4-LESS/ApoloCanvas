@@ -6,6 +6,8 @@ export interface BoxFullscreenOptions {
     boxId: string;
     elements: () => CanvasElement[];
     boxAspect: number; // height / width
+    bgColor?: string;
+    gridStyle?: string;
     style: () => StrokeStyle;
     onAddStroke: (boxId: string, normPoints: Point[], style: StrokeStyle) => void;
     onClose: () => void;
@@ -47,10 +49,10 @@ export class BoxFullscreenOverlay {
         const pill = document.createElement('div');
         pill.className = 'apolo-fullscreen-pill';
 
-        const mkBtn = (label: string, title: string, onClick: () => void): HTMLButtonElement => {
+        const mkBtn = (label: string, title: string, onClick: () => void, isText = false): HTMLButtonElement => {
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'apolo-zoom-btn';
+            b.className = isText ? 'apolo-zoom-btn apolo-fs-text-btn' : 'apolo-zoom-btn';
             b.textContent = label;
             b.title = title;
             b.addEventListener('click', onClick);
@@ -65,8 +67,8 @@ export class BoxFullscreenOverlay {
             mkBtn('−', 'Alejar', () => this.animateZoom(this.zoom / 1.25)),
             this.zoomLabel,
             mkBtn('+', 'Acercar', () => this.animateZoom(this.zoom * 1.25)),
-            mkBtn('Ajustar', 'Ajustar a pantalla', () => this.fitToScreen()),
-            mkBtn('Cerrar', 'Cerrar pantalla completa (Esc)', () => this.destroy()),
+            mkBtn('Ajustar', 'Ajustar a pantalla', () => this.fitToScreen(), true),
+            mkBtn('Cerrar', 'Cerrar pantalla completa (Esc)', () => this.destroy(), true),
         );
         this.root.appendChild(pill);
         document.body.appendChild(this.root);
@@ -269,8 +271,12 @@ export class BoxFullscreenOverlay {
         const boxW = 800;
         const boxH = boxW * this.opts.boxAspect;
 
-        // Box frame
+        // Box background & frame
         ctx.save();
+        if (this.opts.bgColor && this.opts.bgColor !== 'transparent') {
+            ctx.fillStyle = this.opts.bgColor;
+            ctx.fillRect(0, 0, boxW, boxH);
+        }
         ctx.strokeStyle = 'rgba(128, 128, 160, 0.35)';
         ctx.lineWidth = 1.5 / this.zoom;
         ctx.strokeRect(0, 0, boxW, boxH);

@@ -6341,32 +6341,39 @@ button.apolo-profile-cancel-btn,
   z-index: 10000;
 }
 
-/* Subtle right-edge reading-width handle */
-.apolo-box-width-handle {
+.apolo-fs-text-btn {
+  width: auto !important;
+  padding: 0 10px !important;
+  font-size: 12px;
+}
+
+/* Single bottom-right corner handle (width + height) */
+.apolo-box-corner-handle {
   position: absolute;
-  top: 20%;
-  right: 0;
-  width: 14px;
-  height: 60%;
-  cursor: ew-resize;
+  right: 2px;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
   touch-action: none;
-  z-index: 3;
-  opacity: 0.25;
+  z-index: 4;
+  opacity: 0.35;
   transition: opacity 0.15s ease;
 }
 
-.apolo-box-width-handle::after {
+.apolo-box-corner-handle::after {
   content: '';
   position: absolute;
-  right: 3px;
-  top: 25%;
-  width: 3px;
-  height: 50%;
-  border-radius: 2px;
-  background: var(--text-muted, #888);
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--text-muted, #888);
+  border-bottom: 2px solid var(--text-muted, #888);
+  border-bottom-right-radius: 2px;
 }
 
-.apolo-box-width-handle:hover,
-.apolo-box-width-handle:active {
-  opacity: 0.85;
+.apolo-box-corner-handle:hover,
+.apolo-box-corner-handle:active {
+  opacity: 0.9;
 }
