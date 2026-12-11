@@ -4592,8 +4592,9 @@ export class CanvasController {
         closeBtn.addEventListener('click', () => this.closeBoxFullscreen());
         backdrop.addEventListener('click', (e) => { if (e.target === backdrop) this.closeBoxFullscreen(); });
         backdrop.appendChild(closeBtn);
-        document.body.appendChild(backdrop);
+        this.scroller.appendChild(backdrop);
         this.focusBackdrop = backdrop;
+        this.uiRoot.style.zIndex = '60';
 
         spaceEl.classList.add('is-focused-box');
         window.addEventListener('keydown', this.onFocusEsc);
@@ -4636,6 +4637,7 @@ export class CanvasController {
         }
         this.focusBackdrop?.remove();
         this.focusBackdrop = null;
+        this.uiRoot.style.zIndex = '';
         const prev = this.preFocusState;
         this.preFocusState = null;
         if (!prev) return;
