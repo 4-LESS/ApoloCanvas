@@ -1976,11 +1976,10 @@ export class CanvasController {
             if (sizer.style.marginBottom) sizer.style.marginBottom = '';
             if (sizer.style.marginRight) sizer.style.marginRight = '';
 
-            // Pan horizontal y vertical limitado estrictamente a los bordes
-            const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-            if (this.scroller.scrollLeft > maxScrollX) this.scroller.scrollLeft = maxScrollX;
-            if (this.scroller.scrollTop > maxScrollY) this.scroller.scrollTop = maxScrollY;
+            this.syncScrollSpacer();
+            const lim0 = this.scrollLimits();
+            if (this.scroller.scrollLeft > lim0.x) this.scroller.scrollLeft = lim0.x;
+            if (this.scroller.scrollTop > lim0.y) this.scroller.scrollTop = lim0.y;
 
             this.lastAppliedZoom = this.zoom;
         }
@@ -2006,12 +2005,9 @@ export class CanvasController {
 
     /** Max scroll from the real sizer size (works for any zoom). */
     private scrollLimits(): { x: number; y: number } {
-        const sizer = this.getSizerElement();
-        const bw = sizer?.offsetWidth ?? this.scroller.clientWidth;
-        const bh = sizer?.offsetHeight ?? this.scroller.clientHeight;
         return {
-            x: Math.max(0, bw * this.zoom - this.scroller.clientWidth),
-            y: Math.max(0, bh * this.zoom - this.scroller.clientHeight),
+            x: Math.max(0, this.scroller.scrollWidth - this.scroller.clientWidth),
+            y: Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight),
         };
     }
 
@@ -6204,14 +6200,48 @@ export class CanvasController {
 
     private paintGeomCache: Map<string, { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean }> | null = null;
     private lastPaintState = { zoom: 1, sx: 0, sy: 0 };
-    private liveBase: { zoom: number; sx: number; sy: number } | null = null;
+    private liveBase: { zoom: number; sx: number; sy: number; ox: number; oy: number } | null = null;
+    private scrollSpacer: HTMLElement | null = null;
+
+    /** Sizer origin in scroller content coordinates (the transform-origin of the zoom). */
+    private sizerOrigin(): { x: number; y: number } {
+        const sizer = this.getSizerElement();
+        if (!sizer) return { x: 0, y: 0 };
+        const r = sizer.getBoundingClientRect();
+        const s = this.scroller.getBoundingClientRect();
+        return { x: r.left - s.left + this.scroller.scrollLeft, y: r.top - s.top + this.scroller.scrollTop };
+    }
+
+    /** Extends scrollable overflow so the right/bottom edge gets the same gutter as the left. */
+    private syncScrollSpacer(): void {
+        const sizer = this.getSizerElement();
+        if (!sizer) return;
+        if (!this.scrollSpacer) {
+            const sp = document.createElement('div');
+            sp.className = 'apolo-scroll-spacer';
+            sp.setAttribute('aria-hidden', 'true');
+            sp.style.cssText = 'position:absolute;width:1px;height:1px;visibility:hidden;pointer-events:none;';
+            this.scroller.appendChild(sp);
+            this.scrollSpacer = sp;
+        }
+        if (this.zoom <= 1.0) {
+            this.scrollSpacer.style.display = 'none';
+            return;
+        }
+        const o = this.sizerOrigin();
+        const gutterX = Math.max(0, o.x);
+        this.scrollSpacer.style.display = '';
+        this.scrollSpacer.style.left = `${Math.round(o.x + sizer.offsetWidth * this.zoom + gutterX)}px`;
+        this.scrollSpacer.style.top = `${Math.round(o.y + sizer.offsetHeight * this.zoom)}px`;
+    }
 
     /** Freeze the current ink bitmap; the GPU transforms it while the gesture runs. */
     private beginLiveTransform(): void {
         if (this.liveBase) return;
         if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
         if (this.renderDirty) this.paint();
-        this.liveBase = { ...this.lastPaintState };
+        const o = this.sizerOrigin();
+        this.liveBase = { ...this.lastPaintState, ox: o.x, oy: o.y };
         this.layer.style.transformOrigin = '0 0';
         this.layer.style.willChange = 'transform';
     }
@@ -6220,7 +6250,7 @@ export class CanvasController {
         const b = this.liveBase;
         if (!b) return;
         const k = this.zoom / b.zoom;
-        this.layer.style.transform = `translate(${b.sx * (k - 1)}px, ${b.sy * (k - 1)}px) scale(${k})`;
+        this.layer.style.transform = `translate(${(b.sx - b.ox) * (k - 1)}px, ${(b.sy - b.oy) * (k - 1)}px) scale(${k})`;
     }
 
     private endLiveTransform(): void {
