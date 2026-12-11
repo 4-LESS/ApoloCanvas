@@ -277,7 +277,7 @@ export class CanvasController {
     private zoomPill: ZoomPill | null = null;
     private focusBackdrop: HTMLElement | null = null;
     private focusedBoxId: string | null = null;
-    private preFocusState: { zoom: number; sx: number; sy: number } | null = null;
+    private preFocusState: { zoom: number; sx: number; sy: number; pos: string; inset: string; z: string; bg: string } | null = null;
     private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
     private boxWidths = new Map<string, number>();
     private toast: Toast | null = null;
@@ -4568,7 +4568,19 @@ export class CanvasController {
         if (!spaceEl) return;
 
         this.focusedBoxId = boxId;
-        this.preFocusState = { zoom: this.zoom, sx: this.currentScrollLeft, sy: this.currentScrollTop };
+        this.preFocusState = {
+            zoom: this.zoom,
+            sx: this.currentScrollLeft,
+            sy: this.currentScrollTop,
+            pos: this.scroller.style.position,
+            inset: this.scroller.style.inset,
+            z: this.scroller.style.zIndex,
+            bg: this.scroller.style.background,
+        };
+        this.scroller.style.position = 'fixed';
+        this.scroller.style.inset = '0';
+        this.scroller.style.zIndex = '45';
+        this.scroller.style.background = 'transparent';
 
         // Blurred backdrop over the rest of the note
         const backdrop = document.createElement('div');
@@ -4627,6 +4639,10 @@ export class CanvasController {
         const prev = this.preFocusState;
         this.preFocusState = null;
         if (!prev) return;
+        this.scroller.style.position = prev.pos;
+        this.scroller.style.inset = prev.inset;
+        this.scroller.style.zIndex = prev.z;
+        this.scroller.style.background = prev.bg;
         if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
         const from = this.zoom, sx0 = this.currentScrollLeft, sy0 = this.currentScrollTop, t0 = performance.now();
         const run = (now: number): void => {

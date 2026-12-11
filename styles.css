@@ -6311,7 +6311,7 @@ button.apolo-profile-cancel-btn,
 .apolo-focus-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: 40;
   background: rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -6329,7 +6329,7 @@ button.apolo-profile-cancel-btn,
   color: var(--apolo-text, #fff);
   font-size: 12px;
   cursor: pointer;
-  z-index: 25;
+  z-index: 55;
 }
 
 .is-focused-box {
