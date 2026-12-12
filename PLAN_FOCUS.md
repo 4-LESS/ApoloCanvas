@@ -2,6 +2,42 @@
 
 Plan de implementación para `feat/zoom-pan` · 11 de diciembre de 2026
 
+## Primera entrega funcional · 11 de diciembre de 2026
+
+**Disponible en la rama de trabajo.** La versión compilada permite editar en Focus. Se combinaron la prueba visual y la escritura real en la primera entrega. Las secciones de diseño más abajo describen también los objetivos pendientes.
+
+### Registro de hitos
+
+| Commit | Resultado |
+| --- | --- |
+| `41a4b4e` | Plan y comportamiento de la barra compartida |
+| `7177bee` | Proyección al ancho y cambio del área de anclaje de la misma barra |
+| `5f1d19b` | Papel independiente de CodeMirror, entrada directa, escritura, borrado, historial de sesión y regreso |
+| `9bd523f` | Memoria de encuadre por caja, tratamiento de cambios de tamaño, navegación táctil y retorno al modo de entrada anterior |
+
+### Prueba rápida en la tablet
+
+1. Recarga el plugin. En Live Preview, usa una nota de prueba con dos cajas, una flecha libre, la barra lateral abierta y la barra de dibujo vertical a la izquierda.
+2. Pulsa **⛶** junto a los tres puntos en la primera caja. La hoja se ajusta al ancho disponible y la barra se desliza hasta el borde izquierdo. También se puede entrar desde **Pantalla completa** en el menú.
+3. Traza una diagonal que cruce dos intersecciones de la cuadrícula. Amplía con dos dedos, desplaza con uno, borra la línea y pulsa **Deshacer**. Comprueba que la punta coincide con el trazo en el centro y en las esquinas.
+4. Arrastra el agarre de la barra hasta la zona magnética central del borde derecho. Pulsa **Volver** o **Esc**. Comprueba el anclaje derecho, el párrafo visible, el zoom de la nota, la flecha y la segunda caja.
+5. Entra en la segunda caja y vuelve a la primera. La primera conserva su propio encuadre mientras la nota sigue montada. Para recuperar el ancho inicial, usa **Ajustar** al ampliar o toca con dos dedos.
+6. Cierra y reabre la nota. Verifica que persiste la tinta. La memoria de cámara se mantiene en el controlador y se descarta al cambiar de documento o recibir una recarga externa.
+
+### Implementación y verificación
+
+- `src/ui/FocusView.ts` crea una superficie temporal fuera del editor. `CanvasController` traslada las tres capas de tinta existentes, conserva el mismo documento y devuelve las capas al cerrar. Se retiró la cuarta superficie y el modo anterior que modificaba los estilos de CodeMirror.
+- `Toolbar.setFocusBounds()` cambia el rectángulo de anclaje sin crear otra instancia. El desplazamiento automático mantiene la preferencia. El arrastre manual la actualiza. Teclado e inserción de cajas quedan deshabilitados durante la sesión.
+- `npm.cmd run build` y `npm.cmd test` pasaron con Node 24.15.0. Se ejecutaron 480 pruebas en 92 suites. Para repetir las pruebas específicas, ejecutar `node --test tests/FocusSurface.test.ts tests/FocusedZoom.test.ts`.
+- En una página temporal con el controlador y CSS reales, dos cajas y servicios simulados, se comprobó con ratón la entrada directa y por menú, el trazo, el borrado, deshacer, el cambio de borde y el regreso. El zoom pasó de 125 % en la caja a 100 % en la nota y de nuevo a 125 % al reabrirla.
+
+### Pendiente de validar o refinar
+
+- Comprobar en Obsidian y Galaxy Tab el S-Pen físico, la palma, la latencia, el gesto Atrás del sistema, rotación real, persistencia en disco y sincronización externa. La prueba del navegador no escribió en la bóveda.
+- La salida usa **Volver** o **Esc** y restaura el desplazamiento en píxeles. Siguen pendientes la animación inversa, el anclaje al párrafo si cambia la distribución y la opción de ver completo un diagrama alto.
+- La sesión limita el historial al trabajo realizado desde la entrada. Una recarga externa aceptada cierra Focus. Falta validar conflictos y fallos de guardado en el dispositivo.
+- Se mantiene el límite de 3000 px de alto. Quedan por probar en sesiones largas la ampliación del papel, figuras, conectores, lazo y rendimiento. El modo de lectura conserva la vista previa.
+
 ## La experiencia que queremos probar
 
 Estás en clase. Anotas una flecha sobre un párrafo, bajas hasta un ejercicio y tocas **Enfocar** en su caja. La hoja se expande desde ese lugar hasta ocupar el ancho útil de la tablet. Puedes escribir la siguiente línea inmediatamente. Al volver, ves el ejercicio resuelto en la misma caja y la flecha sigue donde estaba. Durante todo el recorrido conservas el lápiz, el color y los favoritos.
