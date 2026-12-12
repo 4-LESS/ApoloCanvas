@@ -1,5 +1,15 @@
 import type { App, TFile } from 'obsidian';
-import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, BoxMetadata, CanvasElement, LayoutHint, PageDocument, Point, StrokeElement } from '../core/types.ts';
+import type {
+    BoxAccentColor,
+    BoxBgTheme,
+    BoxGridStyle,
+    BoxMetadata,
+    CanvasElement,
+    LayoutHint,
+    PageDocument,
+    Point,
+    StrokeElement,
+} from '../core/types.ts';
 import { BoxRegistry } from '../core/BoxRegistry.ts';
 import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml } from '../editor/ApoloSpaceExtension.ts';
 import { getPenPlugin, type PenSvgOutput } from '../engine/pens/index.ts';
@@ -11,9 +21,49 @@ import {
     shapeElementToGeometry,
 } from '../engine/shapes/index.ts';
 import { createSvgFromMarkup, isDarkTheme } from '../ui/theme.ts';
+import {
+    createApnoteManifest,
+    createApoloManifestV2,
+    DEFAULT_CENTRAL_ASSETS_DIR,
+    deleteNoteSatellites,
+    discoverBoxSvgPaths,
+    ensureCentralAssetsNoMedia,
+    ensureDirectory,
+    ensureNoMediaFile,
+    generateNoteId,
+    getApnoteTriggerPath,
+    getBoxSvgPath,
+    getCentralBoxSvgPath,
+    getGlobalInkPath,
+    getLocalApoloDir,
+    getV2GlobalInkPath,
+    getV2ManifestPath,
+    isSatelliteFile,
+    normalizeCentralAssetsDir,
+    normalizeVaultNotePath,
+    parseApnoteManifest,
+    parseApoloManifestV2,
+    parseCentralBoxSvgFilename,
+    parseSatelliteFilename,
+    registerKnownApnote,
+    resolveMdFromTrigger,
+    sanitizeBoxId,
+    serializeApnoteManifest,
+    serializeApoloManifestV2,
+    splitNotePath,
+    syncAtomicRename,
+    unregisterKnownApnote,
+} from './ApnoteBundle.ts';
 
-const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
-const STRICT_SAFE_BOX_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+export {
+    getApnoteTriggerPath,
+    getBoxSvgPath,
+    getGlobalInkPath,
+    isSatelliteFile,
+    normalizeVaultNotePath,
+    resolveMdFromTrigger,
+    sanitizeBoxId,
+};
 
 /** Feeds a string into a running 32-bit FNV-1a accumulator. */
 function fnv1aUpdate(hash: number, input: string): number {
@@ -23,95 +73,6 @@ function fnv1aUpdate(hash: number, input: string): number {
         h = Math.imul(h, 0x01000193);
     }
     return h >>> 0;
-}
-
-/** Computes a deterministic 8-hex-character 32-bit FNV-1a hash for collision-free ID disambiguation. */
-function fnv1aHex(input: string): string {
-    return fnv1aUpdate(0x811c9dc5, input).toString(16).padStart(8, '0');
-}
-
-/**
- * Normalizes a vault-relative note path by converting backslashes to forward slashes,
- * stripping control characters, and removing empty, `.` or `..` traversal segments.
- */
-export function normalizeVaultNotePath(notePath: string): string {
-    const cleaned = (notePath ?? '').replace(/[\x00-\x1f\x7f]/g, '').replace(/\\/g, '/');
-    const segments: string[] = [];
-    for (const rawSeg of cleaned.split('/')) {
-        const seg = rawSeg.trim();
-        if (!seg || seg === '.' || seg === '..') continue;
-        segments.push(seg);
-    }
-    return segments.join('/');
-}
-
-/**
- * Converts a user-supplied box ID into a strict, cross-platform filesystem-safe identifier
- * matching `/^[a-zA-Z0-9_-]{1,64}$/` and guaranteed not to be a Windows reserved device name
- * or contain path separators / traversal sequences.
- * Clean alphanumeric IDs (`box-abc`, `b1`, `c_123456`) are preserved as-is; any ID containing
- * special characters, dots, slashes, spaces, reserved names, or excessive length is converted
- * into `<safe-slug>_<8char-fnv1a-hash>`.
- */
-export function sanitizeBoxId(rawId: string): string {
-    const trimmed = (rawId ?? '').trim();
-    const normalized = normalizeBoxId(trimmed);
-    if (
-        normalized.length > 0 &&
-        normalized === trimmed &&
-        STRICT_SAFE_BOX_ID_RE.test(normalized) &&
-        !WINDOWS_RESERVED_NAME_RE.test(normalized)
-    ) {
-        return normalized;
-    }
-
-    const source = normalized || trimmed;
-    let slug = source
-        .replace(/[^a-zA-Z0-9_-]+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^[-_]+|[-_]+$/g, '')
-        .slice(0, 32)
-        .replace(/[-_]+$/g, '');
-
-    if (!slug || WINDOWS_RESERVED_NAME_RE.test(slug)) {
-        slug = 'box';
-    }
-
-    const hash = fnv1aHex(source || 'empty');
-    return `${slug}_${hash}`;
-}
-
-/** Resolves the sanitized vault storage path `.apolocanvas/boxes/<safeId>.json` for a box ID. */
-export function boxStoragePath(boxId: string): string {
-    return `.apolocanvas/boxes/${sanitizeBoxId(boxId)}.json`;
-}
-
-export function notePathToKey(notePath: string): string {
-    const normalized = normalizeVaultNotePath(notePath);
-    let hex = '';
-    for (let i = 0; i < normalized.length; i++) {
-        hex += normalized.charCodeAt(i).toString(16).padStart(4, '0');
-    }
-    if (!hex) return '0000';
-    // Cap filename length well below the 255-byte filesystem limit on all platforms
-    if (hex.length > 160) {
-        return `${hex.slice(0, 144)}_${fnv1aHex(normalized)}`;
-    }
-    return hex;
-}
-
-export function keyToNotePath(key: string): string {
-    const hexPart = key.includes('_') ? key.slice(0, key.indexOf('_')) : key;
-    let result = '';
-    for (let i = 0; i + 4 <= hexPart.length; i += 4) {
-        result += String.fromCharCode(parseInt(hexPart.slice(i, i + 4), 16));
-    }
-    return result;
-}
-
-/** Resolves the sanitized vault storage path `.apolocanvas/notes/<noteKey>.json` for a note path. */
-export function noteStoragePath(notePath: string): string {
-    return `.apolocanvas/notes/${notePathToKey(notePath)}.json`;
 }
 
 export interface BoxRecord {
@@ -137,13 +98,237 @@ export interface NoteRecord {
     layoutHint?: LayoutHint;
 }
 
-/** Debounced, serialized vault writes with box-by-box and note-level persistence without frontmatter pollution. */
+function escapeRegExpLiteral(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export interface FallbackEmbedSyncOptions {
+    /** Stable v2 note ID. When provided, emits `![[<assetsDir>/<noteId>.<safeBoxId>.svg]]`. */
+    noteId?: string;
+    /** Vault-relative central SVG assets folder (defaults to `_apolo_assets`). */
+    assetsDir?: string;
+}
+
+/**
+ * Ensures every `apolo-space` block in `markdown` has an adjacent standard Obsidian embed
+ * (`![[<assetsDir>/<noteId>.<safeBoxId>.svg]]` in v2, or `![[<BaseName>.<safeBoxId>.svg]]` in v1)
+ * for native rendering when the plugin is disabled, and removes stale or duplicate fallback embeds.
+ */
+export function syncMarkdownFallbackEmbeds(
+    markdown: string,
+    baseName: string,
+    activeBoxIds?: ReadonlySet<string>,
+    options?: FallbackEmbedSyncOptions,
+): string {
+    if (!markdown || !baseName) return markdown;
+    const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+    const lines = markdown.split(/\r?\n/);
+    const escapedBase = escapeRegExpLiteral(baseName);
+    const cleanAssetsDir = options?.noteId ? normalizeCentralAssetsDir(options.assetsDir) : '';
+    const legacyBoxEmbedRegex = new RegExp(
+        `^\\s*!\\[\\[\\.?${escapedBase}\\.([A-Za-z0-9_-]+)\\.svg(?:\\|[^\\]]*)?\\]\\]\\s*$`,
+    );
+    const centralBoxEmbedRegex = /^\s*!\[\[[^\]\r\n/]+(?:\/[^\]\r\n/]+)*\/n_[A-Za-z0-9_-]{6,32}\.([A-Za-z0-9_-]+)\.svg(?:\|[^\]]*)?\]\]\s*$/;
+
+    const matchAnyBoxEmbed = (line: string): string | null => {
+        const centralMatch = line.match(centralBoxEmbedRegex);
+        if (centralMatch) return centralMatch[1];
+        const legacyMatch = line.match(legacyBoxEmbedRegex);
+        if (legacyMatch) return legacyMatch[1];
+        return null;
+    };
+
+    const activeSafeIds = new Set<string>();
+    if (activeBoxIds) {
+        for (const id of activeBoxIds) {
+            activeSafeIds.add(sanitizeBoxId(id));
+        }
+    }
+
+    // Pre-scan all box IDs present in markdown blocks
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^\s*```apolo-space\b/i.test(line)) {
+            let end = i + 1;
+            const body: string[] = [];
+            while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) {
+                body.push(lines[end]);
+                end++;
+            }
+            const parsed = parseApoloSpaceBlock(body.join('\n'));
+            if (parsed.id) activeSafeIds.add(sanitizeBoxId(parsed.id));
+            i = end;
+            continue;
+        }
+        if (line.includes('data-apolo-space')) {
+            const parsed = parseApoloSpaceHtml(line);
+            if (parsed?.id) activeSafeIds.add(sanitizeBoxId(parsed.id));
+        }
+    }
+
+    const out: string[] = [];
+    const emittedEmbeds = new Set<string>();
+    const emittedSpaceIds = new Set<string>();
+    let inOtherCodeBlock = false;
+    let otherFence = '';
+
+    const skipDuplicateAdjacentEmbed = (blockEndIndex: number, rawId: string): number => {
+        if (!rawId) return blockEndIndex;
+        const safeId = sanitizeBoxId(rawId);
+        let lookahead = blockEndIndex + 1;
+        while (lookahead < lines.length && lines[lookahead].trim() === '') {
+            lookahead++;
+        }
+        if (lookahead < lines.length) {
+            const matchedBoxId = matchAnyBoxEmbed(lines[lookahead]);
+            if (matchedBoxId === safeId) {
+                return lookahead;
+            }
+        }
+        return blockEndIndex;
+    };
+
+    const emitFallbackEmbedAfterBlock = (blockEndIndex: number, rawId: string): number => {
+        if (!rawId) return blockEndIndex;
+        const safeId = sanitizeBoxId(rawId);
+        const expectedEmbed = options?.noteId
+            ? `![[${cleanAssetsDir}/${options.noteId}.${safeId}.svg]]`
+            : `![[${baseName}.${safeId}.svg]]`;
+        let lookahead = blockEndIndex + 1;
+        while (lookahead < lines.length && lines[lookahead].trim() === '') {
+            lookahead++;
+        }
+        let consumedEnd = blockEndIndex;
+        if (lookahead < lines.length) {
+            const matchedBoxId = matchAnyBoxEmbed(lines[lookahead]);
+            if (matchedBoxId === safeId) {
+                consumedEnd = lookahead;
+            }
+        }
+        // Blank line terminates any preceding HTML block (CommonMark Type 6) so the embed parses cleanly
+        out.push('', expectedEmbed);
+        emittedEmbeds.add(safeId);
+        if (consumedEnd + 1 < lines.length && lines[consumedEnd + 1].trim() !== '') {
+            out.push('');
+        }
+        return consumedEnd;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (inOtherCodeBlock) {
+            out.push(line);
+            if (new RegExp(`^\\s*${escapeRegExpLiteral(otherFence)}\\s*$`).test(line)) {
+                inOtherCodeBlock = false;
+                otherFence = '';
+            }
+            continue;
+        }
+
+        if (/^\s*```apolo-space\b/i.test(line)) {
+            const body: string[] = [];
+            const blockLines: string[] = [line];
+            let j = i + 1;
+            while (j < lines.length && !/^\s*```\s*$/.test(lines[j])) {
+                body.push(lines[j]);
+                blockLines.push(lines[j]);
+                j++;
+            }
+            if (j < lines.length) {
+                blockLines.push(lines[j]);
+            }
+            const parsed = parseApoloSpaceBlock(body.join('\n'));
+            if (parsed.id && emittedSpaceIds.has(parsed.id)) {
+                i = skipDuplicateAdjacentEmbed(j, parsed.id);
+                continue;
+            }
+            if (parsed.id) {
+                emittedSpaceIds.add(parsed.id);
+            }
+            out.push(...blockLines);
+            i = parsed.id ? emitFallbackEmbedAfterBlock(j, parsed.id) : j;
+            continue;
+        }
+
+        const otherFenceMatch = line.match(/^\s*(```|~~~)/);
+        if (otherFenceMatch) {
+            inOtherCodeBlock = true;
+            otherFence = otherFenceMatch[1];
+            out.push(line);
+            continue;
+        }
+
+        if (line.includes('data-apolo-space')) {
+            const parsed = parseApoloSpaceHtml(line);
+            if (parsed?.id && emittedSpaceIds.has(parsed.id)) {
+                i = skipDuplicateAdjacentEmbed(i, parsed.id);
+                continue;
+            }
+            if (parsed?.id) {
+                emittedSpaceIds.add(parsed.id);
+            }
+            out.push(line);
+            if (parsed?.id) {
+                i = emitFallbackEmbedAfterBlock(i, parsed.id);
+            }
+            continue;
+        }
+
+        const embedSafeId = matchAnyBoxEmbed(line);
+        if (embedSafeId) {
+            if (!activeSafeIds.has(embedSafeId) || emittedEmbeds.has(embedSafeId)) {
+                // Drop stale or duplicate fallback embed line
+                continue;
+            }
+        }
+
+        out.push(line);
+    }
+
+    return out.join(eol);
+}
+
+/** Extracts box IDs referenced in markdown `apolo-space` HTML divs and codeblocks. */
+function scanMarkdownBoxIds(content: string): Set<string> {
+    const boxIds = new Set<string>();
+    const htmlDivRegex = /<div\s+[^>]*data-apolo-space(?:-id)?=(?:"[^"]+"|'[^']+'|[^\s>]+)[^>]*>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = htmlDivRegex.exec(content)) !== null) {
+        const parsed = parseApoloSpaceHtml(`${match[0]}</div>`);
+        if (parsed?.id) {
+            boxIds.add(parsed.id);
+        }
+    }
+    const attrFallbackRegex = /data-apolo-space(?:-id)?=["']([^"']+)["']/gi;
+    while ((match = attrFallbackRegex.exec(content)) !== null) {
+        const norm = normalizeBoxId(match[1]);
+        if (norm) {
+            boxIds.add(norm);
+        }
+    }
+    const codeRegex = /```apolo-space\b([\s\S]*?)```/gi;
+    while ((match = codeRegex.exec(content)) !== null) {
+        const parsed = parseApoloSpaceBlock(match[1]);
+        if (parsed?.id) {
+            boxIds.add(parsed.id);
+        }
+    }
+    return boxIds;
+}
+
+/** Debounced, serialized vault writes using v2 `.apolo/` local satellites + central SVG assets (with v1 fallback). */
 export class PersistenceQueue {
     private timer: ReturnType<typeof setTimeout> | null = null;
     private pending: { document: PageDocument; file: TFile; pageId: string } | null = null;
     private chain: Promise<void> = Promise.resolve();
     private debounceMs: number;
-    private companionSvgEnabled = true;
+    private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
+    private readonly internalRenamePaths = new Set<string>();
+    private readonly selfWriteUntilByPath = new Map<string, number>();
+    private readonly cacheFingerprintByPageId = new Map<string, string>();
+    private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
+    private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private readonly app: App;
     private readonly onError?: (error: unknown) => void;
     private readonly cacheByPageId = new Map<string, PageDocument>();
@@ -155,7 +340,86 @@ export class PersistenceQueue {
     }
 
     setDebounceMs(value: number): void { this.debounceMs = Math.max(50, value); }
-    setCompanionSvgEnabled(value: boolean): void { this.companionSvgEnabled = value; }
+    setCentralAssetsDir(dir: string): void { this.centralAssetsDir = normalizeCentralAssetsDir(dir); }
+    getCentralAssetsDir(): string { return this.centralAssetsDir; }
+    /** @deprecated Disabled in v2: notes always remain flat Markdown files to stay Make.md-compatible. */
+    setAutoBundleNoteFolder(_enabled: boolean): void { /* no-op */ }
+    setOnPersistComplete(cb?: (mdPath: string, manifestPath: string) => void): void { this.onPersistComplete = cb; }
+    isInternalRename(oldPath: string, newPath?: string): boolean {
+        return this.internalRenamePaths.has(oldPath) || (newPath ? this.internalRenamePaths.has(newPath) : false);
+    }
+
+    /** Marks a vault-relative path as recently written by Apolo so external-sync listeners ignore self-writes. */
+    private markSelfWrite(filePath: string, ttlMs = 2500): void {
+        const norm = normalizeVaultNotePath(filePath);
+        if (norm) {
+            this.selfWriteUntilByPath.set(norm, Date.now() + ttlMs);
+        }
+    }
+
+    /** Returns `true` if `filePath` was written by Apolo within the suppression window. */
+    isSelfWrite(filePath: string): boolean {
+        const norm = normalizeVaultNotePath(filePath);
+        const until = this.selfWriteUntilByPath.get(norm);
+        if (!until) return false;
+        if (Date.now() <= until) return true;
+        this.selfWriteUntilByPath.delete(norm);
+        return false;
+    }
+
+    /** Returns `true` when unsaved local edits are queued for `notePath`. */
+    hasPendingFor(notePath: string): boolean {
+        if (!this.pending) return false;
+        const norm = normalizeVaultNotePath(notePath);
+        return normalizeVaultNotePath(this.pending.file.path) === norm || normalizeVaultNotePath(this.pending.pageId) === norm;
+    }
+
+    /** Invalidates the in-memory `PageDocument` cache for `notePath` (or all notes if omitted). */
+    invalidateCache(notePath?: string): void {
+        if (!notePath) {
+            this.cacheByPageId.clear();
+            this.cacheFingerprintByPageId.clear();
+            return;
+        }
+        const norm = normalizeVaultNotePath(notePath);
+        const split = splitNotePath(norm);
+        this.cacheByPageId.delete(notePath);
+        this.cacheByPageId.delete(norm);
+        this.cacheByPageId.delete(split.mdPath);
+        this.cacheFingerprintByPageId.delete(notePath);
+        this.cacheFingerprintByPageId.delete(norm);
+        this.cacheFingerprintByPageId.delete(split.mdPath);
+        this.cachedSvgPathsByPageId.delete(notePath);
+        this.cachedSvgPathsByPageId.delete(norm);
+        this.cachedSvgPathsByPageId.delete(split.mdPath);
+    }
+
+    /** Computes a lightweight disk mtime/size fingerprint for a note's satellites when `adapter.stat` is available. */
+    private async computeDiskFingerprint(filePath: string): Promise<string | null> {
+        const adapter = this.app.vault.adapter as { stat?: (p: string) => Promise<{ mtime: number; size: number } | null> };
+        if (typeof adapter.stat !== 'function') return null;
+        const split = splitNotePath(filePath);
+        const probePaths = [
+            split.mdPath,
+            getV2ManifestPath(split.mdPath),
+            getV2GlobalInkPath(split.mdPath),
+            getGlobalInkPath(split.mdPath),
+            split.apnotePath,
+            ...(this.cachedSvgPathsByPageId.get(split.mdPath) ?? this.cachedSvgPathsByPageId.get(filePath) ?? []),
+        ];
+        const parts: string[] = [];
+        for (const p of probePaths) {
+            try {
+                const st = await adapter.stat(p);
+                if (st) {
+                    parts.push(`${p}:${st.mtime}:${st.size}`);
+                }
+            } catch {
+                // Ignore missing/unreadable path
+            }
+        }
+        return parts.join('|');
+    }
 
     /** Returns the latest in-memory document state for a page, eliminating race conditions on tab switch. */
     getDocument(pageId: string): PageDocument | null {
@@ -177,7 +441,7 @@ export class PersistenceQueue {
         if (this.timer !== null) globalThis.clearTimeout(this.timer);
         this.timer = globalThis.setTimeout(() => {
             this.timer = null;
-            this.flush().catch((error: unknown) => {
+            this.flushSave().catch((error: unknown) => {
                 console.error('[ApoloCanvas] Save failed:', error);
                 this.onError?.(error);
             });
@@ -185,68 +449,115 @@ export class PersistenceQueue {
     }
 
     async flush(): Promise<void> {
-        if (this.timer !== null) { globalThis.clearTimeout(this.timer); this.timer = null; }
+        return this.flushSave();
+    }
+
+    /** Immediately writes pending note-local satellites (`.global.json`, `.<boxId>.svg`, `.apnote`) and fallback embeds. */
+    async flushSave(): Promise<void> {
+        if (this.timer !== null) {
+            globalThis.clearTimeout(this.timer);
+            this.timer = null;
+        }
         const batch = this.pending;
         this.pending = null;
         if (!batch) return this.chain;
-        this.chain = this.chain.catch(() => undefined).then(() => this.persist(batch.document, batch.file, batch.pageId));
+        this.chain = this.chain
+            .catch(() => undefined)
+            .then(() => this.persist(batch.document, batch.file, batch.pageId));
         return this.chain;
     }
 
-    /** Loads document without modifying frontmatter: freehand ink by note path and boxes by boxId. */
-    async loadDocumentForNote(file: TFile): Promise<PageDocument> {
-        // 1. Check in-memory cache first to guarantee zero data loss on rapid tab switching
-        const inMemory = this.getDocument(file.path);
+    /** Loads global ink from `.<BaseName>.global.json` and per-box elements from `.<BaseName>.<boxId>.svg`. */
+    async loadDocumentForNote(fileOrPath: TFile | string): Promise<PageDocument> {
+        return this.loadNoteInk(fileOrPath);
+    }
+
+    /** Loads global ink from `.<BaseName>.global.json` and per-box elements from `.<BaseName>.<boxId>.svg`. */
+    async loadNoteInk(fileOrPath: TFile | string): Promise<PageDocument> {
+        const filePath = typeof fileOrPath === 'string' ? fileOrPath : fileOrPath.path;
+        const file = typeof fileOrPath === 'string'
+            ? ((this.app.vault.getAbstractFileByPath?.(filePath) as TFile | null) ?? ({ path: filePath } as TFile))
+            : fileOrPath;
+
+        // 1. Check pending edits or fresh in-memory cache (validating disk mtime so Syncthing updates are never masked)
+        if (this.hasPendingFor(filePath)) {
+            const pendingDoc = this.getDocument(filePath);
+            if (pendingDoc) {
+                pendingDoc.notePath = filePath;
+                return pendingDoc;
+            }
+        }
+
+        const inMemory = this.getDocument(filePath);
         if (inMemory) {
-            inMemory.notePath = file.path;
-            return inMemory;
+            const cachedFp = this.cacheFingerprintByPageId.get(filePath);
+            const diskFp = await this.computeDiskFingerprint(filePath);
+            if (diskFp === null || cachedFp === undefined || cachedFp === diskFp) {
+                inMemory.notePath = filePath;
+                return inMemory;
+            }
+            // Disk satellites changed externally (e.g. Syncthing); drop stale cache and reload
+            this.invalidateCache(filePath);
         }
 
         const adapter = this.app.vault.adapter;
+        const split = splitNotePath(filePath);
+
         let content = '';
         try {
             content = await this.app.vault.read(file);
         } catch {
-            content = '';
-        }
-
-        // 2. Scan box IDs present in the note (HTML blocks and codeblocks), normalizing each ID
-        const boxIds = new Set<string>();
-        const htmlDivRegex = /<div\s+[^>]*data-apolo-space(?:-id)?=(?:"[^"]+"|'[^']+'|[^\s>]+)[^>]*>/gi;
-        let match: RegExpExecArray | null;
-        while ((match = htmlDivRegex.exec(content)) !== null) {
-            const parsed = parseApoloSpaceHtml(`${match[0]}</div>`);
-            if (parsed?.id) {
-                boxIds.add(parsed.id);
-            }
-        }
-        const attrFallbackRegex = /data-apolo-space(?:-id)?=["']([^"']+)["']/gi;
-        while ((match = attrFallbackRegex.exec(content)) !== null) {
-            const norm = normalizeBoxId(match[1]);
-            if (norm) {
-                boxIds.add(norm);
-            }
-        }
-        const codeRegex = /```apolo-space\b([\s\S]*?)```/gi;
-        while ((match = codeRegex.exec(content)) !== null) {
-            const parsed = parseApoloSpaceBlock(match[1]);
-            if (parsed?.id) {
-                boxIds.add(parsed.id);
+            try {
+                if (await adapter.exists(split.mdPath)) {
+                    content = await adapter.read(split.mdPath);
+                }
+            } catch {
+                content = '';
             }
         }
 
-        // 3. Load freehand ink
-        const noteFile = noteStoragePath(file.path);
+        // 2. Scan box IDs present in the note (HTML blocks and codeblocks)
+        const boxIds = scanMarkdownBoxIds(content);
+
+        // 2b. Check v2 manifest (<dir>/.apolo/<BaseName>.manifest.json)
+        let v2Manifest = null;
+        const v2ManifestPath = getV2ManifestPath(filePath);
+        if (await adapter.exists(v2ManifestPath)) {
+            try {
+                v2Manifest = parseApoloManifestV2(await adapter.read(v2ManifestPath));
+            } catch {
+                v2Manifest = null;
+            }
+        }
+
+        // Read-only fallback map from embedded central SVG links (helps duplicated notes inherit strokes before first save)
+        const embeddedCentralSvgBySafeBoxId = new Map<string, string>();
+        if (!v2Manifest && content) {
+            const centralEmbedRe = /!\[\[([^\]\r\n/]+(?:\/[^\]\r\n/]+)*)\/(n_[A-Za-z0-9_-]{6,32})\.([A-Za-z0-9_-]+)\.svg(?:\|[^\]]*)?\]\]/g;
+            let em: RegExpExecArray | null;
+            while ((em = centralEmbedRe.exec(content)) !== null) {
+                embeddedCentralSvgBySafeBoxId.set(em[3], normalizeVaultNotePath(`${em[1]}/${em[2]}.${em[3]}.svg`));
+            }
+        }
+
+        // 3. Load global freehand ink: v2 (<dir>/.apolo/<BaseName>.global.json) -> fallback v1 (<dir>/.<BaseName>.global.json)
+        const v2GlobalFile = getV2GlobalInkPath(filePath);
+        const legacyGlobalFile = getGlobalInkPath(filePath);
+        const globalFile = (await adapter.exists(v2GlobalFile))
+            ? v2GlobalFile
+            : (await adapter.exists(legacyGlobalFile))
+                ? legacyGlobalFile
+                : null;
         let freehandElements: CanvasElement[] = [];
         let layoutHint: LayoutHint | undefined = undefined;
 
-        if (await adapter.exists(noteFile)) {
+        if (globalFile) {
             try {
-                const noteData = JSON.parse(await adapter.read(noteFile)) as NoteRecord;
+                const noteData = JSON.parse(await adapter.read(globalFile)) as NoteRecord;
                 freehandElements = noteData.elements || [];
                 layoutHint = noteData.layoutHint;
 
-                // Silently clean up orphaned strokes older than 30 days without intrusive notifications
+                // Silently clean up orphaned strokes older than 30 days
                 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
                 const checkTime = Date.now();
                 freehandElements = freehandElements.filter(el => {
@@ -262,19 +573,47 @@ export class PersistenceQueue {
                     return true;
                 });
             } catch (err) {
-                console.error(`[ApoloCanvas] Could not read freehand ink for ${file.path}:`, err);
+                console.error(`[ApoloCanvas] Could not read global ink for ${filePath}:`, err);
             }
         }
 
-        // 4. Load boxes using sanitized filesystem paths
+        // 4. Load boxes: v2 central SVG -> duplicated-note central embed -> legacy v1 sibling SVG
         const boxElements: CanvasElement[] = [];
         const boxesMeta: Record<string, BoxMetadata> = {};
+        const loadedSvgPaths: string[] = [];
 
         for (const boxId of boxIds) {
-            const boxFile = boxStoragePath(boxId);
-            if (await adapter.exists(boxFile)) {
+            const safeBoxId = sanitizeBoxId(boxId);
+            const candidates: string[] = [];
+            if (v2Manifest) {
+                const manifestDir = normalizeCentralAssetsDir(v2Manifest.assetsDir || this.centralAssetsDir);
+                candidates.push(getCentralBoxSvgPath(manifestDir, v2Manifest.noteId, boxId));
+                if (manifestDir !== this.centralAssetsDir) {
+                    candidates.push(getCentralBoxSvgPath(this.centralAssetsDir, v2Manifest.noteId, boxId));
+                }
+            } else {
+                const embeddedCandidate = embeddedCentralSvgBySafeBoxId.get(safeBoxId);
+                if (embeddedCandidate) {
+                    candidates.push(embeddedCandidate);
+                }
+            }
+            candidates.push(getBoxSvgPath(filePath, boxId));
+
+            let boxSvgFile: string | null = null;
+            for (const candidate of candidates) {
+                if (await adapter.exists(candidate)) {
+                    boxSvgFile = candidate;
+                    loadedSvgPaths.push(candidate);
+                    break;
+                }
+            }
+
+            if (boxSvgFile) {
                 try {
-                    const boxData = JSON.parse(await adapter.read(boxFile)) as BoxRecord;
+                    const rawSvg = await adapter.read(boxSvgFile);
+                    const boxData = parseBoxSvg(rawSvg, boxId);
+                    if (!boxData) continue;
+
                     boxesMeta[boxId] = {
                         height: boxData.height,
                         lastTop: boxData.lastTop,
@@ -300,7 +639,7 @@ export class PersistenceQueue {
                         boxElements.push(...boxData.elements);
                     }
                 } catch (err) {
-                    console.error(`[ApoloCanvas] Could not read box ${boxId}:`, err);
+                    console.error(`[ApoloCanvas] Could not read box SVG ${boxSvgFile}:`, err);
                 }
             }
         }
@@ -309,97 +648,293 @@ export class PersistenceQueue {
         for (const el of elements) {
             if (el.type === 'shape') sanitizeLoadedShapeElement(el);
         }
-        // Connectors whose target shape was not loaded (e.g. an orphaned box) must not dangle
+        // Connectors whose target shape was not loaded must not dangle
         clearDanglingBindings(elements);
+
+        if (await adapter.exists(split.apnotePath)) {
+            registerKnownApnote(split.apnotePath);
+        }
 
         const now = Date.now();
         const doc: PageDocument = {
             schemaVersion: 1,
             version: 1,
-            id: file.path,
-            notePath: file.path,
+            id: filePath,
+            notePath: filePath,
             elements,
             boxes: boxesMeta,
             layoutHint,
             createdAt: now,
             updatedAt: now,
         };
-        this.cacheByPageId.set(file.path, doc);
+        this.cacheByPageId.set(filePath, doc);
+        this.cachedSvgPathsByPageId.set(filePath, loadedSvgPaths);
+        this.cachedSvgPathsByPageId.set(split.mdPath, loadedSvgPaths);
+        const loadedFp = await this.computeDiskFingerprint(filePath);
+        if (loadedFp !== null) {
+            this.cacheFingerprintByPageId.set(filePath, loadedFp);
+        }
         return doc;
     }
 
-    /** Discharges pending writes immediately and updates file paths when a note is renamed. */
-    async onFileRenamed(oldPath: string, newFile: TFile): Promise<void> {
-        for (const doc of this.cacheByPageId.values()) {
-            if (doc.notePath === oldPath) {
-                doc.notePath = newFile.path;
-                doc.id = newFile.path;
+    /** Discharges pending writes immediately and synchronizes all note-local satellites on rename/move. */
+    async onFileRenamed(oldPath: string, newFileOrPath: TFile | string): Promise<void> {
+        const newPath = typeof newFileOrPath === 'string' ? newFileOrPath : newFileOrPath.path;
+        const oldSplit = splitNotePath(oldPath);
+        const newSplit = splitNotePath(newPath);
+
+        const cachedKeys = Array.from(this.cacheByPageId.keys());
+        for (const key of cachedKeys) {
+            const doc = this.cacheByPageId.get(key);
+            if (!doc) continue;
+            if (doc.notePath === oldSplit.mdPath || doc.notePath === oldPath) {
+                doc.notePath = newSplit.mdPath;
+                doc.id = newSplit.mdPath;
+                this.cacheByPageId.delete(key);
+                this.cacheByPageId.set(newSplit.mdPath, doc);
             }
         }
-        if (this.pending && this.pending.file.path === oldPath) {
-            this.pending.file = newFile;
-            this.pending.document.notePath = newFile.path;
-            this.pending.document.id = newFile.path;
+
+        if (this.pending && (this.pending.file.path === oldPath || this.pending.file.path === oldSplit.mdPath)) {
+            const fallbackFile = typeof newFileOrPath === 'string'
+                ? ({ path: newSplit.mdPath } as TFile)
+                : newFileOrPath;
+            const targetMdFile = (this.app.vault.getAbstractFileByPath?.(newSplit.mdPath) as TFile | null) ?? fallbackFile;
+            this.pending.file = targetMdFile;
+            this.pending.pageId = newSplit.mdPath;
+            this.pending.document.notePath = newSplit.mdPath;
+            this.pending.document.id = newSplit.mdPath;
         }
 
-        const adapter = this.app.vault.adapter;
-        const oldNoteFile = noteStoragePath(oldPath);
-        const newNoteFile = noteStoragePath(newFile.path);
         try {
-            if (await adapter.exists(oldNoteFile)) {
-                await ensureDirectory(adapter, '.apolocanvas/notes');
-                await adapter.rename(oldNoteFile, newNoteFile);
-            }
-        } catch (e) {
-            console.warn('[ApoloCanvas] Could not rename note storage:', e);
+            await syncAtomicRename(this.app.vault, oldPath, newPath, this.centralAssetsDir);
+        } catch (err) {
+            console.warn('[ApoloCanvas] Could not synchronize satellite rename:', err);
         }
 
-        if (this.companionSvgEnabled) {
-            const oldSvg = companionPath(oldPath);
-            const newSvg = companionPath(newFile.path);
-            try {
-                if (await adapter.exists(oldSvg)) {
-                    await ensureDirectory(adapter, newSvg.slice(0, newSvg.lastIndexOf('/')));
-                    await adapter.rename(oldSvg, newSvg);
-                }
-            } catch (err) {
-                console.warn('[ApoloCanvas] Could not rename companion SVG:', err);
-            }
-        }
-
-        await this.flush();
+        await this.flushSave();
     }
 
-    /** Cleans up note storage when a file is deleted. Boxes are kept for 30 days as orphans. */
+    /** Cleans up all note-local satellites when a `.md` note is deleted (or an orphan `.apnote` trigger whose `.md` is already gone). */
     async onFileDeleted(deletedPath: string): Promise<void> {
-        this.cacheByPageId.delete(deletedPath);
-        const adapter = this.app.vault.adapter;
-        const noteFile = noteStoragePath(deletedPath);
-        try {
-            if (await adapter.exists(noteFile)) {
-                await adapter.remove(noteFile);
+        const parsed = parseSatelliteFilename(deletedPath);
+        if (parsed?.kind === 'apnote') {
+            unregisterKnownApnote(parsed.apnotePath);
+            const mdExists = !!this.app.vault.getAbstractFileByPath?.(parsed.mdPath)
+                || await this.app.vault.adapter.exists(parsed.mdPath);
+            if (mdExists) {
+                // Only the .apnote trigger was deleted; retain the Markdown note's ink and box SVGs.
+                return;
             }
+        }
+
+        const split = splitNotePath(deletedPath);
+        this.cacheByPageId.delete(deletedPath);
+        this.cacheByPageId.delete(split.mdPath);
+        try {
+            await deleteNoteSatellites(this.app.vault, deletedPath, this.centralAssetsDir);
         } catch (e) {
-            console.warn('[ApoloCanvas] Could not remove deleted note storage:', e);
+            console.warn('[ApoloCanvas] Could not remove deleted note satellites:', e);
         }
     }
 
-    private async persist(document: PageDocument, file: TFile, pageId: string): Promise<void> {
+    private async persist(document: PageDocument, file: TFile, _pageId: string): Promise<void> {
         const adapter = this.app.vault.adapter;
-        await ensureDirectory(adapter, '.apolocanvas');
-        await ensureDirectory(adapter, '.apolocanvas/boxes');
-        await ensureDirectory(adapter, '.apolocanvas/notes');
+        const split = splitNotePath(file.path);
 
-        // Split elements into boxes and freehand
+        // Unmigrated legacy v1 notes (explicit `<BaseName>.apnote` on disk and no v2 manifest) stay in-place in v1
+        // until the user explicitly runs the v2 migration command.
+        const v2ManifestPath = getV2ManifestPath(split.mdPath);
+        const hasV2Manifest = await adapter.exists(v2ManifestPath);
+        const isLegacyV1Note = !hasV2Manifest && (await adapter.exists(split.apnotePath));
+
+        if (isLegacyV1Note) {
+            await this.persistLegacyV1(document, file, split);
+            return;
+        }
+
+        const cleanAssetsDir = normalizeCentralAssetsDir(this.centralAssetsDir);
+
+        // 1. Ensure local `<dir>/.apolo/` and central `<assetsDir>/.nomedia` exist
+        await ensureDirectory(adapter, getLocalApoloDir(split.mdPath));
+        await ensureCentralAssetsNoMedia(this.app.vault, cleanAssetsDir);
+
+        // 2. Read current markdown & inspect existing v2 manifest / central SVGs
+        let currentMd: string | null = null;
+        try {
+            currentMd = await this.app.vault.read(file);
+        } catch {
+            try {
+                if (await adapter.exists(split.mdPath)) {
+                    currentMd = await adapter.read(split.mdPath);
+                }
+            } catch {
+                currentMd = null;
+            }
+        }
+        const markdownBoxIds = currentMd !== null ? scanMarkdownBoxIds(currentMd) : new Set<string>();
+
+        let existingManifest = null;
+        if (hasV2Manifest) {
+            try {
+                existingManifest = parseApoloManifestV2(await adapter.read(v2ManifestPath));
+            } catch {
+                existingManifest = null;
+            }
+        }
+
+        // Stable noteId: reuse existing v2 manifest noteId, or mint a brand-new ID (also protects duplicated notes)
+        const noteId = existingManifest?.noteId ?? generateNoteId();
+        const prevManifestCanvases = new Set<string>(existingManifest?.canvases ?? []);
+
+        const existingSvgPaths: string[] = [];
+        const existingSvgSafeIds = new Set<string>();
+        if (existingManifest) {
+            const dirsToCheck = new Set<string>([
+                normalizeCentralAssetsDir(existingManifest.assetsDir || cleanAssetsDir),
+                cleanAssetsDir,
+            ]);
+            for (const dir of dirsToCheck) {
+                if (typeof adapter.list === 'function' && (await adapter.exists(dir))) {
+                    try {
+                        const listed = await adapter.list(dir);
+                        for (const p of listed.files) {
+                            const parsed = parseCentralBoxSvgFilename(p, dir);
+                            if (parsed && parsed.noteId === noteId) {
+                                const normP = normalizeVaultNotePath(p);
+                                if (!existingSvgPaths.includes(normP)) {
+                                    existingSvgPaths.push(normP);
+                                    existingSvgSafeIds.add(parsed.boxId);
+                                }
+                            }
+                        }
+                    } catch {
+                        // Ignore list error
+                    }
+                }
+                for (const prevId of existingManifest.canvases) {
+                    const candidate = getCentralBoxSvgPath(dir, noteId, prevId);
+                    if ((await adapter.exists(candidate)) && !existingSvgPaths.includes(candidate)) {
+                        existingSvgPaths.push(candidate);
+                        existingSvgSafeIds.add(sanitizeBoxId(prevId));
+                    }
+                }
+            }
+        }
+
+        // 3. Partition elements into global freehand annotations vs per-box elements
+        const { freehandElements, activeBoxes, activeSafeIds } = this.partitionDocumentElements(
+            document,
+            currentMd,
+            markdownBoxIds,
+            existingSvgSafeIds,
+            prevManifestCanvases,
+        );
+
+        // 4. Write global ink to <dir>/.apolo/<BaseName>.global.json
+        const noteRecord: NoteRecord = {
+            notePath: split.mdPath,
+            updatedAt: Date.now(),
+            elements: freehandElements,
+            layoutHint: document.layoutHint,
+        };
+        const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
+        this.markSelfWrite(v2GlobalPath);
+        await adapter.write(v2GlobalPath, JSON.stringify(noteRecord));
+
+        // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg
+        const savedSvgPaths: string[] = [];
+        for (const [boxId, elements] of activeBoxes.entries()) {
+            const renderMeta = this.buildBoxRenderMeta(document, boxId);
+            const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
+            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            this.markSelfWrite(boxSvgPath);
+            savedSvgPaths.push(boxSvgPath);
+            await this.writeIndexedFile(boxSvgPath, boxSvgContent);
+        }
+        this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
+
+        // 6. Delete stale central SVGs for removed boxes (or old assetsDir if renamed)
+        for (const oldSvgPath of existingSvgPaths) {
+            const parsed = parseCentralBoxSvgFilename(oldSvgPath);
+            if (!parsed) continue;
+            const isStaleBox = !activeSafeIds.has(parsed.boxId);
+            const isOldDir = parsed.assetsDir !== cleanAssetsDir;
+            if (isStaleBox || isOldDir) {
+                try {
+                    if (await adapter.exists(oldSvgPath)) {
+                        this.markSelfWrite(oldSvgPath);
+                        await adapter.remove(oldSvgPath);
+                    }
+                } catch (err) {
+                    console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
+                }
+            }
+        }
+
+        // 7. Write/update <dir>/.apolo/<BaseName>.manifest.json (NO .apnote file created!)
+        const manifestV2 = createApoloManifestV2(split.mdPath, noteId, activeBoxes.keys(), cleanAssetsDir);
+        this.markSelfWrite(v2ManifestPath);
+        await adapter.write(v2ManifestPath, serializeApoloManifestV2(manifestV2));
+
+        // 8. Sync native plugin-disabled fallback embeds ![[<assetsDir>/<noteId>.<boxId>.svg]] inside <BaseName>.md
+        if (currentMd !== null && (markdownBoxIds.size > 0 || existingSvgPaths.length > 0)) {
+            const updatedMd = syncMarkdownFallbackEmbeds(
+                currentMd,
+                split.baseName,
+                new Set(activeBoxes.keys()),
+                { noteId, assetsDir: cleanAssetsDir },
+            );
+            if (updatedMd !== currentMd) {
+                this.markSelfWrite(split.mdPath);
+                try {
+                    if (typeof this.app.vault.modify === 'function') {
+                        await this.app.vault.modify(file, updatedMd);
+                    } else {
+                        await adapter.write(split.mdPath, updatedMd);
+                    }
+                } catch {
+                    await adapter.write(split.mdPath, updatedMd);
+                }
+            }
+        }
+
+        const savedFp = await this.computeDiskFingerprint(split.mdPath);
+        if (savedFp !== null) {
+            this.cacheFingerprintByPageId.set(split.mdPath, savedFp);
+        }
+
+        this.onPersistComplete?.(split.mdPath, v2ManifestPath);
+    }
+
+    private partitionDocumentElements(
+        document: PageDocument,
+        currentMd: string | null,
+        markdownBoxIds: ReadonlySet<string>,
+        existingSvgSafeIds: ReadonlySet<string>,
+        prevManifestCanvases: ReadonlySet<string>,
+    ): {
+        freehandElements: CanvasElement[];
+        activeBoxes: Map<string, CanvasElement[]>;
+        activeSafeIds: Set<string>;
+    } {
         const freehandElements: CanvasElement[] = [];
         const boxElementsMap = new Map<string, CanvasElement[]>();
+        const docBoxIds = new Set<string>();
 
         if (document.boxes) {
             for (const rawBoxId of Object.keys(document.boxes)) {
                 const boxId = normalizeBoxId(rawBoxId) || rawBoxId;
                 if (boxId) {
+                    docBoxIds.add(boxId);
                     boxElementsMap.set(boxId, []);
                 }
+            }
+        }
+
+        for (const mdBoxId of markdownBoxIds) {
+            if (!boxElementsMap.has(mdBoxId)) {
+                boxElementsMap.set(mdBoxId, []);
             }
         }
 
@@ -420,126 +955,181 @@ export class PersistenceQueue {
             }
         }
 
-        // 1. Save freehand ink for this note by note path
+        const activeBoxes = new Map<string, CanvasElement[]>();
+        const activeSafeIds = new Set<string>();
+
+        for (const [boxId, els] of boxElementsMap.entries()) {
+            const safeId = sanitizeBoxId(boxId);
+            const wasPersistedBefore = existingSvgSafeIds.has(safeId) || prevManifestCanvases.has(boxId);
+            const presentInMarkdown = markdownBoxIds.has(boxId);
+            const presentInDocBoxes = docBoxIds.has(boxId);
+
+            if (currentMd !== null && wasPersistedBefore && !presentInMarkdown) {
+                continue;
+            }
+            if (!presentInMarkdown && !presentInDocBoxes) {
+                continue;
+            }
+            activeBoxes.set(boxId, els);
+            activeSafeIds.add(safeId);
+        }
+
+        return { freehandElements, activeBoxes, activeSafeIds };
+    }
+
+    private buildBoxRenderMeta(document: PageDocument, boxId: string): BoxSvgRenderMeta {
+        const meta = document.boxes?.[boxId];
+        const boxH = meta?.height ?? BoxRegistry.getHeight(boxId) ?? 280;
+        return {
+            height: boxH,
+            lastTop: meta?.lastTop,
+            gridVisible: meta?.gridVisible ?? BoxRegistry.isGridVisible(boxId),
+            gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
+            gridDensity: meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId),
+            snapToGrid: meta?.snapToGrid ?? BoxRegistry.isSnapActive(boxId),
+            bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
+            customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
+            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
+            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
+        };
+    }
+
+    /** In-place persistence for unmigrated legacy v1 notes that still have an `.apnote` manifest. */
+    private async persistLegacyV1(
+        document: PageDocument,
+        file: TFile,
+        split: ReturnType<typeof splitNotePath>,
+    ): Promise<void> {
+        const adapter = this.app.vault.adapter;
+        await ensureNoMediaFile(this.app.vault, split.dir);
+
+        let currentMd: string | null = null;
+        try {
+            currentMd = await this.app.vault.read(file);
+        } catch {
+            try {
+                if (await adapter.exists(split.mdPath)) {
+                    currentMd = await adapter.read(split.mdPath);
+                }
+            } catch {
+                currentMd = null;
+            }
+        }
+        const markdownBoxIds = currentMd !== null ? scanMarkdownBoxIds(currentMd) : new Set<string>();
+
+        const existingSvgPaths = await discoverBoxSvgPaths(this.app.vault, split.mdPath);
+        const existingSvgSafeIds = new Set<string>();
+        for (const svgPath of existingSvgPaths) {
+            const parsed = parseSatelliteFilename(svgPath);
+            if (parsed?.boxId) existingSvgSafeIds.add(parsed.boxId);
+        }
+
+        const prevManifestCanvases = new Set<string>();
+        try {
+            const manifest = parseApnoteManifest(await adapter.read(split.apnotePath));
+            if (manifest) {
+                for (const id of manifest.canvases) prevManifestCanvases.add(id);
+            }
+        } catch {
+            // Ignore unreadable manifest
+        }
+
+        const { freehandElements, activeBoxes, activeSafeIds } = this.partitionDocumentElements(
+            document,
+            currentMd,
+            markdownBoxIds,
+            existingSvgSafeIds,
+            prevManifestCanvases,
+        );
+
         const noteRecord: NoteRecord = {
-            notePath: file.path,
+            notePath: split.mdPath,
             updatedAt: Date.now(),
             elements: freehandElements,
             layoutHint: document.layoutHint,
         };
-        await adapter.write(noteStoragePath(file.path), JSON.stringify(noteRecord));
+        await adapter.write(getGlobalInkPath(split.mdPath), JSON.stringify(noteRecord));
 
-        // 2. Save each box by sanitized boxId path
-        for (const [boxId, elements] of boxElementsMap.entries()) {
-            const meta = document.boxes?.[boxId];
-            const boxRecord: BoxRecord = {
-                boxId,
-                height: meta?.height ?? 280,
-                lastTop: meta?.lastTop,
-                gridVisible: meta?.gridVisible ?? BoxRegistry.isGridVisible(boxId),
-                gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
-                gridDensity: meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId),
-                snapToGrid: meta?.snapToGrid ?? BoxRegistry.isSnapActive(boxId),
-                bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
-                customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
-                accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
-                borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
-                updatedAt: Date.now(),
-                elements,
-            };
-            await adapter.write(boxStoragePath(boxId), JSON.stringify(boxRecord));
+        for (const [boxId, elements] of activeBoxes.entries()) {
+            const renderMeta = this.buildBoxRenderMeta(document, boxId);
+            const boxSvgPath = getBoxSvgPath(split.mdPath, boxId);
+            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            await this.writeIndexedFile(boxSvgPath, boxSvgContent);
         }
 
-        // 3. Companion SVG if enabled
-        if (this.companionSvgEnabled) {
-            const svgPath = companionPath(file.path);
-            const folder = svgPath.slice(0, svgPath.lastIndexOf('/'));
-            await ensureDirectory(adapter, folder);
-            await adapter.write(svgPath, renderSvg(document));
-
-            // Export standalone companion SVG for each box
-            for (const [boxId, elements] of boxElementsMap.entries()) {
-                const boxMeta = document.boxes?.[boxId];
-                const boxH = boxMeta?.height ?? 280;
-                const boxSvgPath = boxCompanionPath(file.path, boxId);
-                const boxSvgContent = renderBoxSvg(boxId, elements, 800, boxH, boxMeta);
-                await adapter.write(boxSvgPath, boxSvgContent);
+        for (const oldSvgPath of existingSvgPaths) {
+            const parsed = parseSatelliteFilename(oldSvgPath);
+            if (parsed?.boxId && !activeSafeIds.has(parsed.boxId)) {
+                try {
+                    if (await adapter.exists(oldSvgPath)) {
+                        await adapter.remove(oldSvgPath);
+                    }
+                } catch (err) {
+                    console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
+                }
             }
-
-            await this.cleanLegacyMarker(file, pageId);
         }
-    }
 
-    private async cleanLegacyMarker(file: TFile, _pageId: string): Promise<void> {
-        try {
-            const content = await this.app.vault.read(file);
-            let cleaned = content;
-            if (/<!--\s*apolo-canvas:start/i.test(cleaned)) {
-                cleaned = cleaned.replace(/<!--\s*apolo-canvas:start:[^>]*-->[\s\S]*?<!--\s*apolo-canvas:end:[^>]*-->\n?/gi, '').trimEnd() + '\n';
+        const manifest = createApnoteManifest(split.mdPath, activeBoxes.keys());
+        await this.writeIndexedFile(split.apnotePath, serializeApnoteManifest(manifest));
+        registerKnownApnote(split.apnotePath);
+
+        if (currentMd !== null && (markdownBoxIds.size > 0 || existingSvgPaths.length > 0)) {
+            const updatedMd = syncMarkdownFallbackEmbeds(
+                currentMd,
+                split.baseName,
+                new Set(activeBoxes.keys()),
+            );
+            if (updatedMd !== currentMd) {
+                try {
+                    if (typeof this.app.vault.modify === 'function') {
+                        await this.app.vault.modify(file, updatedMd);
+                    } else {
+                        await adapter.write(split.mdPath, updatedMd);
+                    }
+                } catch {
+                    await adapter.write(split.mdPath, updatedMd);
+                }
             }
-            if (/^---\n[\s\S]*?apolo-page-id:[\s\S]*?---\n/m.test(cleaned)) {
-                cleaned = cleaned.replace(/^(\s*apolo-page-id:\s*[^\n\r]*\n)/m, '');
-            }
-            if (cleaned !== content) {
-                await this.app.vault.modify(file, cleaned);
-            }
-        } catch {
-            // Non-critical cleanup
         }
+
+        this.onPersistComplete?.(split.mdPath, split.apnotePath);
     }
-}
 
-async function ensureDirectory(adapter: App['vault']['adapter'], path: string): Promise<void> {
-    const parts = path.split('/').filter(Boolean);
-    let current = '';
-    for (const part of parts) {
-        current = current ? `${current}/${part}` : part;
-        if (!(await adapter.exists(current))) await adapter.mkdir(current);
+    /** Writes a non-dot satellite/trigger file through Vault APIs so Obsidian indexes it immediately. */
+    private async writeIndexedFile(path: string, content: string): Promise<void> {
+        const existing = this.app.vault.getAbstractFileByPath?.(path);
+        if (existing && typeof this.app.vault.modify === 'function') {
+            try {
+                await this.app.vault.modify(existing as TFile, content);
+                return;
+            } catch {
+                // Fall through to adapter.write
+            }
+        }
+        if (!existing && typeof (this.app.vault as { create?: (p: string, d: string) => Promise<unknown> }).create === 'function') {
+            try {
+                await (this.app.vault as { create: (p: string, d: string) => Promise<unknown> }).create(path, content);
+                return;
+            } catch {
+                // Fall through to adapter.write
+            }
+        }
+        await this.app.vault.adapter.write(path, content);
     }
-}
-
-function sanitizePathSegment(segment: string, fallback = 'note'): string {
-    let clean = segment
-        .replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '-')
-        .replace(/^\.+|\.+$/g, '')
-        .trim();
-    if (!clean || clean === '.' || clean === '..' || WINDOWS_RESERVED_NAME_RE.test(clean)) {
-        clean = clean ? `_${clean}` : fallback;
-    }
-    if (clean.length > 120) {
-        clean = `${clean.slice(0, 100)}_${fnv1aHex(segment)}`;
-    }
-    return clean;
-}
-
-function resolveSafeNoteCompanionParts(notePath: string): { folder: string; basename: string } {
-    const normalized = normalizeVaultNotePath(notePath);
-    const segments = normalized ? normalized.split('/') : [];
-    const rawFile = segments.pop() ?? 'note';
-    const safeFolders = segments.map(seg => sanitizePathSegment(seg, 'folder'));
-    const folder = safeFolders.join('/');
-    const rawBasename = rawFile.replace(/\.md$/i, '');
-    const basename = sanitizePathSegment(rawBasename, 'note');
-    return { folder, basename };
-}
-
-export function companionPath(notePath: string): string {
-    const { folder, basename } = resolveSafeNoteCompanionParts(notePath);
-    return `${folder ? `${folder}/` : ''}assets/ink/${basename}.ink.svg`;
-}
-
-export function boxCompanionPath(notePath: string, boxId: string): string {
-    const { folder, basename } = resolveSafeNoteCompanionParts(notePath);
-    const safeBoxId = sanitizeBoxId(boxId);
-    return `${folder ? `${folder}/` : ''}assets/ink/${basename}.${safeBoxId}.ink.svg`;
 }
 
 export interface BoxSvgRenderMeta {
     height?: number;
+    lastTop?: number;
+    gridVisible?: boolean;
     gridStyle?: string;
     gridDensity?: number;
+    snapToGrid?: boolean;
     bgTheme?: string;
     customBgColor?: string;
+    accentColor?: BoxAccentColor;
+    borderOutline?: boolean;
     /** When true, `'default'` background stays transparent so the host CSS box theme renders natively. */
     omitDefaultBg?: boolean;
     /** Explicit theme polarity override for standalone SVG export when no DOM theme class is present. */
@@ -553,6 +1143,16 @@ function resolveRenderBoxDarkTheme(meta?: BoxSvgRenderMeta): boolean {
         if (isDarkTheme()) return true;
     }
     return true;
+}
+
+function stripTransientElementProps(elements: readonly CanvasElement[]): CanvasElement[] {
+    return elements.map((el) => {
+        if (el.type === 'stroke' && 'cacheCanvas' in el && el.cacheCanvas !== undefined) {
+            const { cacheCanvas: _dropped, ...rest } = el;
+            return rest as StrokeElement;
+        }
+        return el;
+    });
 }
 
 export function renderBoxSvg(
@@ -594,7 +1194,73 @@ export function renderBoxSvg(
 
     const { defsMarkup, contentMarkup } = collectDefsAndRenderElements(elements, scale);
     const defsTag = defsMarkup ? `<defs>${defsMarkup}</defs>` : '<defs/>';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${defsTag}${bgRect}${gridDef}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${contentMarkup}</g></svg>`;
+
+    let recordAttr = '';
+    if (!meta?.omitDefaultBg) {
+        const recordPayload = {
+            boxId,
+            height,
+            ...(meta?.lastTop !== undefined ? { lastTop: meta.lastTop } : {}),
+            gridVisible: meta?.gridVisible ?? BoxRegistry.isGridVisible(boxId),
+            gridStyle,
+            gridDensity: density,
+            snapToGrid: meta?.snapToGrid ?? BoxRegistry.isSnapActive(boxId),
+            bgTheme,
+            ...(customBg ? { customBgColor: customBg } : {}),
+            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
+            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
+            elements: stripTransientElementProps(elements),
+        };
+        recordAttr = ` data-apolo-box-record="${escapeXml(JSON.stringify(recordPayload))}"`;
+    }
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"${recordAttr}>${defsTag}${bgRect}${gridDef}<g fill="none" stroke-linecap="round" stroke-linejoin="round">${contentMarkup}</g></svg>`;
+}
+
+/** Parses embedded box metadata and parametric element payloads from a standalone `.<BaseName>.<boxId>.svg` file. */
+export function parseBoxSvg(svgContent: string, fallbackBoxId?: string): BoxRecord | null {
+    if (!svgContent) return null;
+    const attrMatch = svgContent.match(/\bdata-apolo-box-record=(?:"([^"]*)"|'([^']*)')/i);
+    if (!attrMatch) return null;
+
+    const encoded = attrMatch[1] ?? attrMatch[2] ?? '';
+    if (!encoded) return null;
+
+    try {
+        const jsonStr = unescapeXml(encoded);
+        const parsed = JSON.parse(jsonStr) as Partial<BoxRecord>;
+        if (!parsed || typeof parsed !== 'object') return null;
+
+        const rawElements = Array.isArray(parsed.elements) ? parsed.elements : [];
+        const elements: CanvasElement[] = [];
+        for (const el of rawElements) {
+            if (!el || typeof el !== 'object') continue;
+            if (el.type === 'shape') {
+                sanitizeLoadedShapeElement(el);
+            }
+            elements.push(el);
+        }
+
+        const height = typeof parsed.height === 'number' && Number.isFinite(parsed.height) ? parsed.height : 280;
+        return {
+            boxId: typeof parsed.boxId === 'string' && parsed.boxId ? parsed.boxId : (fallbackBoxId ?? ''),
+            height,
+            lastTop: typeof parsed.lastTop === 'number' ? parsed.lastTop : undefined,
+            gridVisible: typeof parsed.gridVisible === 'boolean' ? parsed.gridVisible : undefined,
+            gridStyle: parsed.gridStyle,
+            gridDensity: typeof parsed.gridDensity === 'number' ? parsed.gridDensity : undefined,
+            snapToGrid: typeof parsed.snapToGrid === 'boolean' ? parsed.snapToGrid : undefined,
+            bgTheme: parsed.bgTheme,
+            customBgColor: typeof parsed.customBgColor === 'string' ? parsed.customBgColor : undefined,
+            accentColor: parsed.accentColor,
+            borderOutline: typeof parsed.borderOutline === 'boolean' ? parsed.borderOutline : undefined,
+            updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+            elements,
+        };
+    } catch (err) {
+        console.warn('[ApoloCanvas] Failed to parse embedded box record from SVG:', err);
+        return null;
+    }
 }
 
 /**
@@ -902,3 +1568,11 @@ function escapeXml(value: string): string {
     return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character] ?? character);
 }
 
+function unescapeXml(value: string): string {
+    return value
+        .replace(/&apos;|&#39;/g, "'")
+        .replace(/&quot;|&#34;/g, '"')
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&amp;/g, '&');
+}
