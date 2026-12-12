@@ -222,7 +222,6 @@
 
 .apolo-canvas-dry { pointer-events: none; }
 .apolo-canvas-wet { pointer-events: auto; }
-.apolo-canvas-focus-ink { pointer-events: none; }
 
 .apolo-canvas-readonly,
 .apolo-canvas-layer.is-readonly,
@@ -6308,49 +6307,77 @@ button.apolo-profile-cancel-btn,
   display: none;
 }
 
-/* Native Focus / Fullscreen Box Mode (Approach C) */
-.apolo-focus-backdrop {
+/* Dedicated paper sits outside the editor. Only the ink layer changes parents. */
+:is(.apolo-space-block, .apolo-space, .apolo-space-widget, [data-apolo-space]) button.apolo-box-options-btn.apolo-box-expand {
+  right: 48px;
+  top: 1px;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  opacity: .65;
+  padding: 0;
+}
+
+.apolo-focus-view,
+.apolo-ui.is-apolo-focusing {
   position: fixed;
   inset: 0;
-  z-index: 3;
-  background: rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  animation: apoloFadeIn 0.2s ease;
+  z-index: 1000;
 }
-
-.apolo-focus-close-btn {
-  position: fixed;
-  top: 18px;
-  right: 20px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--apolo-border, rgba(255, 255, 255, 0.14));
-  background: var(--apolo-bg-elevated, rgba(24, 24, 30, 0.9));
-  color: var(--apolo-text, #fff);
-  font-size: 12px;
-  cursor: pointer;
-  z-index: 55;
+.apolo-ui.is-apolo-focusing { z-index: 1001; pointer-events: none; }
+.apolo-focus-view {
+  background: var(--background-primary-alt, var(--background-primary));
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
 }
-
-.is-focused-box {
-  position: relative;
-  z-index: 5;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+.apolo-focus-bounds {
+  position: absolute;
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+         env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
-
-/* Native focused-block presentation on tablet and mobile. Keep the original
-   note pane in place while its linked ink is promoted above the blurred scene. */
-.apolo-native-focus .apolo-canvas-dry,
-.apolo-native-focus .apolo-canvas-highlighter {
-  filter: blur(7px);
+.apolo-focus-viewport {
+  position: absolute;
+  inset: 64px 16px 16px;
+  overflow: hidden;
+  contain: strict;
 }
-.apolo-native-focus .apolo-canvas-focus-ink { filter: none; }
-.apolo-native-focus .apolo-focus-backdrop { background: rgba(0, 0, 0, 0.52); }
-
-@keyframes apoloFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.apolo-focus-bounds[data-slot="ml"] .apolo-focus-viewport { left: 88px; }
+.apolo-focus-bounds[data-slot="mr"] .apolo-focus-viewport { right: 88px; }
+.apolo-focus-bounds[data-slot="tc"] .apolo-focus-viewport { top: 86px; }
+.apolo-focus-bounds[data-slot="bc"] .apolo-focus-viewport { bottom: 86px; }
+.apolo-focus-bounds[data-slot="tc"] { top: calc(48px + env(safe-area-inset-top, 0px)); }
+.apolo-focus-bounds[data-slot="tc"] .apolo-focus-back { top: -44px; }
+.apolo-focus-bounds .apolo-focus-back {
+  position: absolute;
+  left: 16px;
+  top: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  font-weight: 500;
+  touch-action: manipulation;
+}
+.apolo-focus-viewport .apolo-focus-paper {
+  position: absolute !important;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+  margin: 0 !important;
+  transition: none;
+  border-radius: 0 !important;
+  border: 0 !important;
+}
+.apolo-focus-viewport .apolo-canvas-layer {
+  clip-path: inset(0 0 var(--apolo-paper-bottom, 0px));
+}
+.apolo-ui.is-apolo-focusing .apolo-zoom-pill {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apolo-canvas-toolbar { transition: none !important; }
 }
 
 /* Single bottom-right corner handle (width + height) */
