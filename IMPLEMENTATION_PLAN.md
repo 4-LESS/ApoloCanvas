@@ -1,10 +1,10 @@
 # Apolo Canvas · Plan de implementación
 
-Actualizado el 11 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
+Actualizado el 12 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
-Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La publicación en Git queda pendiente.
+Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. Siguen pendientes la validación 5.3 y la integración en Git 5.4.
 
 ## Punto de partida
 
@@ -75,7 +75,8 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 ## Fase 4 · Preparación de versión estable
 
-- [ ] Actualizar README con instalación personal, ubicación real de datos, recuperación y límites conocidos. Unificar nombres y versión en manifiesto, paquetes y etiqueta. Mantener CHANGELOG por versión.
+- [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](README.md). Crear el [registro de cambios](CHANGELOG.md).
+- [ ] Al preparar cada versión, revisar las instrucciones, unificar nombres y versiones en manifiesto, paquetes y etiqueta, y actualizar el registro de cambios.
 - [ ] Automatizar en una instalación limpia con Node compatible con los tests TypeScript. Ejecutar `npm ci`, `npm test`, `npm run build`, validación CSS y comprobación de artefactos versionados. Fallar si el build deja diferencias inesperadas.
 - [ ] Preparar diagnóstico local exportable con versión, métricas agregadas y errores sin rutas, texto o trazos personales. Comprobar que pueda apagarse.
 - [ ] Ensayar actualización y vuelta a la versión previa sobre una copia del vault. Preservar los lectores de formatos anteriores y probar recuperación antes de modificar el formato en disco.
@@ -92,3 +93,4 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 | Fecha | Hito y commit | Evidencia | Pendiente |
 |---|---|---|---|
 | 2026-12-11 | Integración 5.1 · `a942475` | Cámara antigua y estilos obsoletos retirados, herramientas locales ignoradas, sin referencias a Shizuku en código ni dependencias. Build y 487 pruebas correctas. | Verificación visual en Galaxy Tab, fases 5.2 a 5.4 de integración. |
+| 2026-12-12 | Integración 5.2 · Documentación | Guía de uso, recuperación, arquitectura, historial y planes consolidados. | Validación limpia 5.3 y publicación 5.4. |

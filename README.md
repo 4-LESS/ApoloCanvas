@@ -1,42 +1,54 @@
-# Apolo Canvas 2.0
+# Apolo Canvas
 
-Apolo Canvas adds pressure-sensitive S-Pen ink to Obsidian Markdown source and Live Preview editors. The editor gets a viewport-sized transparent wet canvas above a cached dry canvas; saved documents live in `.apolocanvas/data/`, and each note can keep a linked SVG companion for Reading view and native Obsidian graph indexing.
+Plugin personal para escribir con el S-Pen sobre notas Markdown en Obsidian. Permite anotar al vuelo sobre el editor y ordenar esquemas en bloques de escritura. Focus abre una caja en una superficie propia y conserva la barra de herramientas.
 
-## Build and load
+[Guía técnica](ARCHITECTURE.md) · [Cambios](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Plan detallado](IMPLEMENTATION_PLAN.md)
 
-From this plugin folder run:
+## Instalación y actualización
+
+La versión declarada en [manifest.json](manifest.json) es 0.1.0. Requiere Obsidian 1.5.0 o posterior. Funciona en escritorio y móvil sin instalar un puente Android.
+
+1. En el PC, desde la raíz del proyecto, usar Node.js 24 y npm. La última ejecución local utilizó Node.js 24.15.0.
+2. Instalar las dependencias del archivo de bloqueo, ejecutar las pruebas y compilar.
 
 ```sh
-npm install
+npm ci
+npm test
 npm run build
 ```
 
-The loadable plugin files are `main.js`, `manifest.json`, and `styles.css` in this folder. The Obsidian plugin ID is `apolo-canvas`; install these three files in `.obsidian/plugins/apolo-canvas/`, then reload Obsidian. The manifest supports desktop and mobile; no native Android module is required.
+3. Para una instalación nueva, copiar `main.js`, `manifest.json` y `styles.css` juntos a `.obsidian/plugins/apolo-canvas/` en el vault. Si el repositorio ya está en el directorio activo del plugin, compilar ahí y evitar una segunda instalación. Conservar `data.json` al actualizar.
+4. Recargar Obsidian y activar Apolo Canvas en los plugins de la comunidad. En la tablet basta con instalar los tres archivos de la misma compilación.
 
-## Use
+## Tomar apuntes
 
-- Write with the S-Pen. Pointer samples are collected from `getCoalescedEvents`; the active line uses pressure and a 12 ms velocity preview.
-- Choose Pen, Highlighter, Eraser, Lasso, Shape, Insert Space, or Link from the floating toolbar. Change color, width, profile, or dash style there.
-- Use two fingers to pan and zoom when no pen stroke is active. The Grid button displays and snaps shapes to a 32 px grid. Cut switches the eraser to split intersected strokes.
-- Lasso-selected ink can be duplicated, reordered, recolored, deleted, moved, or bound to a `[[note]]` link. Undo/redo are also available from the command palette.
-- Toggle ink capture off to place a text caret and select note text normally. Companion SVGs and their graph links appear in Reading view.
+- **Escritura libre.** Abrir una nota en edición, activar el lápiz y escribir. Para volver al texto, ejecutar *Alternar modo lápiz / modo teclado* con Alt+P. En PC se puede habilitar *Alternar dibujo con ratón*.
+- **Bloques.** Ejecutar *Insertar canvas*. Los tres puntos de la derecha permiten cambiar el papel, el acento y el ajuste de altura. El ancho sigue la columna. El tirador inferior ajusta la altura.
+- **Focus.** Usar el icono superior izquierdo para entrar y salir. La primera apertura empieza al 90 %. Al volver se recupera la cámara de esa caja durante la sesión. Navegar con dos dedos y usar el indicador de zoom para ajustar al ancho. La barra se desplaza con la misma selección de herramientas.
+- **Edición.** El lazo permite mover, duplicar, recolorear, ordenar, eliminar o enlazar una selección. El borrador puede cortar trazos. Deshacer y rehacer también están disponibles en la paleta de comandos.
 
-The engine keeps a spatial hash of stroke bounds for viewport culling, writes sidecars through a debounced serialized queue, and stores the Markdown source line and text fingerprint with each element to move ink after text above it changes.
+## Qué respaldar y sincronizar
 
-## Runtime notes
+En el formato V2, una nota con tinta libre y una caja puede tener esta distribución. Las rutas parten de la raíz del vault.
 
-Obsidian controls the Android WebView frame scheduler and S-Pen hardware event delivery. The plugin consumes every coalesced sample available to it, but actual latency and drawer behavior should be checked on the Galaxy Tab S10 with the target Obsidian version. Line reanchoring uses the public editor text API and visible CodeMirror line layout; unusual folds and heavily wrapped blocks can make its estimated line-to-pixel shift less exact.
+```text
+Clases/Física.md
+Clases/.apolo/Física.manifest.json
+Clases/.apolo/Física.global.json
+_apolo_assets/<noteId>.<boxId>.svg
+```
 
-## UI Architecture & Popover System
+El manifiesto identifica la nota y sus recursos. El JSON global contiene las anotaciones libres. Cada SVG central conserva datos de la caja y su representación visual. La carpeta central es configurable en los ajustes. Incluir **las carpetas ocultas .apolo de cada directorio y la carpeta central completa** en la sincronización y los respaldos. Conservar también los archivos antiguos si existen notas sin migrar.
 
-The UI follows a centralized design system optimized for tablets (Samsung Notes style on Galaxy Tab S10 horizontal):
-- Root container `.apolo-ui` mounted idempotently in `document.body` for the active leaf.
-- Accessible 44px primary touch targets with SVG icons constructed directly via DOM (`createElementNS`), strictly avoiding `innerHTML`.
-- Centralized `PopoverController` managing floating panels (`PopoverShell`, `ToolEstuche`, `BoxMenu`).
-- **Popover Trigger Convention (`data-apolo-popover-trigger="true"`)**:
-  - Any button or control that opens or toggles a popover must include the attribute `data-apolo-popover-trigger="true"`.
-  - When using `IconButton`, set `triggerForPopover: true` in the options.
-  - `PopoverController` checks for this attribute on global `pointerdown` to distinguish intentional trigger toggles from outside clicks, preventing race conditions where tapping an open popover's trigger would cause immediate re-opening or jitter.
-- **Viewport & Physical Screen Anchoring**:
-  - `AnchorPositioning` calculates popover coordinates relative to `window.visualViewport` with automatic vertical and horizontal flip logic and safe margin clamping (accounting for on-screen keyboards and tablet UI bars).
+Antes de cambiar de dispositivo, ejecutar *Guardar tinta ahora*, esperar a que termine la sincronización y comprobar la nota en el destino. Evitar editar la misma nota simultáneamente. Para exportar una nota individual, usar *Export note as portable .apnote package*. Verificar el paquete en una copia del vault antes de depender de él.
 
+## Si falta tinta o falla el guardado
+
+1. Mantener abierta la sesión que todavía muestra los trazos. Pausar la sincronización y conservar una copia de los archivos de ambos dispositivos antes de reemplazar nada.
+2. Comprobar espacio disponible, permisos y ruta central. Si se ve la tinta, intentar exportar la nota y verificar el resultado. *Guardar tinta ahora* vacía la cola pendiente. Un aviso de éxito por sí solo no demuestra que se haya recuperado una escritura fallida.
+3. En una copia separada del vault, restaurar Markdown, manifiesto, tinta global y SVG de una misma revisión. Comprobar escritura libre, cajas y lectura tras reabrir. Conservar las dos versiones si hay conflicto.
+4. Reanudar la sincronización una vez verificado el contenido. Posponer migraciones y limpieza de recursos huérfanos mientras se investiga una pérdida.
+
+## Limitaciones conocidas
+
+La cola comparte un único guardado pendiente entre notas y todavía carece de recuperación automática fiable. Los cambios rápidos de documento requieren especial cuidado. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar la última transición de salida, rotación y teclado virtual. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.

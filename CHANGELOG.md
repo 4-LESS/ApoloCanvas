@@ -1,0 +1,28 @@
+# Registro de cambios · Apolo Canvas
+
+La versión declarada sigue siendo 0.1.0. Este registro comienza con la integración de zoom y Focus. Los grupos siguen el historial de Git y no representan versiones publicadas.
+
+## Sin publicar · feat/zoom-pan
+
+Cambios frente a `main` en `3e8e0ca`.
+
+### Escritura y navegación
+
+- Zoom y desplazamiento suaves con correcciones del gesto de pellizco (`c04c36b`).
+- Focus con papel dedicado, edición limitada a la caja activa y conservación del documento completo. La misma barra se desplaza al borde equivalente y vuelve a la nota (`7177bee`, `5f1d19b`, `9bd523f`).
+- Apertura inicial al 90 %, cámara recordada por caja, navegación entre 50 % y 400 % y crecimiento preventivo del papel. La reserva visual por sí sola no agranda la caja guardada (`87b32ac`, `bbf98fd`).
+- Transiciones interrumpibles al apoyar el lápiz. El editor se pinta antes del fundido de salida para evitar un intervalo sin tinta (`bf93809`, `bbf98fd`).
+
+### Controles y mantenimiento
+
+- Entrada y salida en la esquina izquierda, menú de página a la derecha. Retirados la opción redundante de pantalla completa y el tirador lateral. Se conserva el ajuste vertical (`71cc82b`, `b6ff53e`).
+- Eliminados la cámara antigua sin uso y estilos heredados. Se excluyeron del repositorio los archivos locales de herramientas (`a942475`).
+- Plan de implementación revisado y documentación de instalación, arquitectura, recuperación y validación consolidada en la fase 5.2.
+
+La limpieza 5.1 pasó 487 pruebas locales. Falta comprobar en la Galaxy Tab los últimos cambios visuales y validar una instalación limpia.
+
+## Base integrada en main · 3e8e0ca
+
+- Motores de lápices, perfiles, favoritos y herramientas de formas (`89fcce8`, `427f643`, `61ad0dd`).
+- Persistencia de notas y recursos asociados, exportación portátil y lectura de formatos anteriores (`8761722`).
+- Mejoras de sincronización y recarga de tinta en el editor sin depender de Shizuku (`3e8e0ca`).
