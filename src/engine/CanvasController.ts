@@ -634,8 +634,12 @@ export class CanvasController {
                 enableMouseDrawing: options.enableMouseDrawing,
                 shouldAcceptPointer: (event) => this.shouldAcceptDrawingPointer(event),
                 onStrokeStart: (point, barrel, rawEvent) => this.begin(point, barrel, rawEvent),
-                onStrokeMove: (points, barrel, rawEvent) => this.move(points, barrel, rawEvent),
-                onStrokeEnd: (point, barrel, rawEvent) => this.end(point, barrel, rawEvent.timeStamp, rawEvent),
+                onStrokeMove: (points, barrel, rawEvent) => this.metrics
+                    ? this.metrics.profile.time('penMove', () => this.move(points, barrel, rawEvent))
+                    : this.move(points, barrel, rawEvent),
+                onStrokeEnd: (point, barrel, rawEvent) => this.metrics
+                    ? this.metrics.profile.time('penUp', () => this.end(point, barrel, rawEvent.timeStamp, rawEvent))
+                    : this.end(point, barrel, rawEvent.timeStamp, rawEvent),
                 onStrokeCancel: () => this.cancel(),
                 onNonDrawingPointerDown: (event) => {
                     if (this.penEnabled) return;
@@ -1659,6 +1663,7 @@ export class CanvasController {
     }
 
     public setSpenDebugHud(enabled: boolean): void {
+        if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
         this.metrics?.stop();
         this.metrics = undefined;
         this.debugHudLogs.length = 0;
@@ -1677,6 +1682,7 @@ export class CanvasController {
     private ensureDebugHud(): void {
         if (this.debugInputHudEl) return;
         this.metrics = new TabletMetrics(() => this.refreshMetrics());
+        this.persistence.setProfile?.(this.file.path, this.metrics.profile);
         const hud = document.createElement('div');
         hud.className = 'apolo-spen-debug-hud';
         hud.style.cssText = 'position:absolute;bottom:12px;left:12px;z-index:1000;pointer-events:none;font:11px/1.3 monospace;white-space:pre;background:rgba(0,0,0,0.75);color:#00ff66;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,255,102,0.4)';
@@ -1688,13 +1694,24 @@ export class CanvasController {
         this.refreshMetrics();
     }
 
-    diagnosticReport() {
+    private transitionBytes = 0;
+    private backgroundBytes = 0;
+
+    private layerCopyBytes(): number {
+        return 4 * (this.dryCanvas.width * this.dryCanvas.height +
+            this.highlighterDryCanvas.width * this.highlighterDryCanvas.height);
+    }
+
+    diagnosticReport(includeProfile = true) {
         if (!this.metrics) return;
-        let pixels = 0;
-        for (const bitmap of [this.canvas, this.dryCanvas, this.highlighterDryCanvas, this.liveBakeState.liveBakeCanvas]) {
-            if (bitmap) pixels += bitmap.width * bitmap.height;
-        }
-        for (const bitmap of this.strokeCache.values()) pixels += bitmap.width * bitmap.height;
+        const bytes = (canvas: HTMLCanvasElement | null) => canvas ? canvas.width * canvas.height * 4 : 0;
+        let cache = 0;
+        for (const bitmap of this.strokeCache.values()) cache += bytes(bitmap);
+        const breakdownBytes = {
+            layers: bytes(this.canvas) + bytes(this.dryCanvas) + bytes(this.highlighterDryCanvas),
+            live: bytes(this.liveBakeState.liveBakeCanvas),
+            cache, transitions: this.transitionBytes + this.backgroundBytes,
+        };
         let visibleStrokes = 0;
         // paintInner includes a 200px prefetch margin. Report only the screen rectangle.
         const { clientWidth, clientHeight } = this.viewport;
@@ -1705,14 +1722,14 @@ export class CanvasController {
         }, []);
         for (const stroke of onscreen) if (stroke.type === 'stroke') visibleStrokes++;
         return this.metrics.snapshot({
-            visibleStrokes, bitmapBytes: pixels * 4, pendingNotes: this.persistence.pendingCount ?? 0,
+            visibleStrokes, breakdownBytes, bitmapBytes: this.metrics.profile.memory(breakdownBytes), pendingNotes: this.persistence.pendingCount ?? 0,
             zoomPercent: Math.round(100 * (this.focusView ? this.focusCamera.zoom : this.zoom)),
             focus: !!this.focusView,
-        });
+        }, includeProfile);
     }
 
     refreshMetrics(): void {
-        const data = this.diagnosticReport();
+        const data = this.diagnosticReport(false);
         if (!data || !this.debugInputHudEl) return;
         const f = data.frames[data.activity];
         this.metricLabel = [
@@ -3188,6 +3205,7 @@ export class CanvasController {
     onFileRenamed(newFile: TFile, oldPath: string): void {
         if (this.file.path === oldPath || this.document.notePath === oldPath) {
             this.file = newFile;
+            if (this.metrics) this.persistence.setProfile?.(newFile.path, this.metrics.profile);
             this.pageId = newFile.path;
             this.document.id = newFile.path;
             this.document.notePath = newFile.path;
@@ -3219,6 +3237,7 @@ export class CanvasController {
     destroy(): void {
         if (this.destroyed) return;
         if (this.focusedBoxId) this.closeBoxFullscreen();
+        if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
         this.metrics?.stop();
         this.metrics = undefined;
         this.destroyed = true;
@@ -4647,6 +4666,7 @@ export class CanvasController {
 
     /** Keep committed ink visible while the interactive canvases change parent and size. */
     private freezeInk(parent: HTMLElement): HTMLElement {
+        const start = this.metrics ? performance.now() : 0;
         const preview = document.createElement('div');
         preview.className = this.layer.className;
         preview.setAttribute('aria-hidden', 'true');
@@ -4662,10 +4682,16 @@ export class CanvasController {
             preview.appendChild(copy);
         }
         parent.appendChild(preview);
+        this.metrics?.profile.finish('freeze', start);
         return preview;
     }
 
     private openBoxFullscreen(boxId: string): void {
+        if (this.metrics) return this.metrics.profile.time('focusEnter', () => this.openBoxFullscreenInner(boxId));
+        return this.openBoxFullscreenInner(boxId);
+    }
+
+    private openBoxFullscreenInner(boxId: string): void {
         if (this.options.readonly || this.focusView || this.activeStart || this.destroyed) return;
         const source = this.findSpaceElementById(boxId);
         if (!source) return;
@@ -4692,7 +4718,10 @@ export class CanvasController {
             else this.openBoxMenuFor(boxId, view.settings);
         });
         this.focusCamera = view.projection.camera;
-        if (view.canAnimate) this.noteInkPreview = this.freezeInk(this.scroller);
+        if (view.canAnimate) {
+            this.noteInkPreview = this.freezeInk(this.scroller);
+            this.backgroundBytes = this.layerCopyBytes();
+        }
         view.viewport.appendChild(this.layer);
         this.uiRoot.classList.add('is-apolo-focusing');
         this.toolbar?.setFocusBounds(view.bounds);
@@ -4762,6 +4791,11 @@ export class CanvasController {
     }
 
     private closeBoxFullscreen(animate = false): void {
+        if (this.metrics && this.focusView) return this.metrics.profile.time('focusExit', () => this.closeBoxFullscreenInner(animate));
+        return this.closeBoxFullscreenInner(animate);
+    }
+
+    private closeBoxFullscreenInner(animate = false): void {
         const view = this.focusView;
         if (!view) return;
         this.cancelMotion();
@@ -4787,7 +4821,12 @@ export class CanvasController {
         const fade = animate && view.canAnimate;
         this.noteInkPreview?.remove();
         this.noteInkPreview = null;
-        if (fade) this.freezeInk(view.viewport);
+        this.backgroundBytes = 0;
+        const exitBytes = fade ? this.layerCopyBytes() : 0;
+        if (fade) {
+            this.freezeInk(view.viewport);
+            this.transitionBytes += exitBytes;
+        }
         this.scroller.appendChild(this.layer);
         this.focusView = null;
         this.focusedBoxId = null;
@@ -4807,7 +4846,10 @@ export class CanvasController {
         this.paint();
         if (fade) {
             const rect = id ? this.findSpaceElementById(id)?.getBoundingClientRect() : undefined;
-            view.leave(rect, () => view.destroy());
+            view.leave(rect, () => {
+                this.transitionBytes -= exitBytes;
+                view.destroy();
+            });
         }
         void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
     }
@@ -6002,6 +6044,11 @@ export class CanvasController {
     }
 
     private createHistorySnapshot(): HistorySnapshot {
+        if (this.metrics) return this.metrics.profile.time('history', () => this.createHistorySnapshotInner());
+        return this.createHistorySnapshotInner();
+    }
+
+    private createHistorySnapshotInner(): HistorySnapshot {
         return {
             elements: cloneElements(this.document.elements),
             boxHeights: this.getBoxHeightsSnapshot(),
@@ -6034,6 +6081,11 @@ export class CanvasController {
     }
 
     private rebuildIndex(): void {
+        if (this.metrics) return this.metrics.profile.time('index', () => this.rebuildIndexInner());
+        return this.rebuildIndexInner();
+    }
+
+    private rebuildIndexInner(): void {
         this.index.clear();
         for (const element of this.surfaceElements) {
             this.index.add(element, this.getElementDocBounds(element));
@@ -6622,7 +6674,8 @@ export class CanvasController {
         if (this.destroyed || this.liveBase) return;
         this.paintGeomCache = new Map();
         try {
-            this.paintInner();
+            if (this.metrics) this.metrics.profile.time(this.focusView ? 'focusPaint' : 'paint', () => this.paintInner());
+            else this.paintInner();
             this.metrics?.painted(performance.now());
         } finally {
             this.paintGeomCache = null;
@@ -6799,7 +6852,12 @@ export class CanvasController {
     private getOrCreateStrokeCache(el: StrokeElement): HTMLCanvasElement | null {
         const geom = this.getElementAnchorGeometry(el.blockId, el.anchorText);
         const ratio = Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
-        return getOrCreateStrokeSprite(el, this.strokeCache, geom, this.zoom, ratio);
+        const profile = this.metrics?.profile;
+        const prior = profile && this.strokeCache.get(el.id);
+        const start = profile ? performance.now() : 0;
+        const result = getOrCreateStrokeSprite(el, this.strokeCache, geom, this.zoom, ratio);
+        profile?.sprite(start, result, prior);
+        return result;
     }
 
     private isHighlighter(element: CanvasElement): boolean {

@@ -1,3 +1,4 @@
+import type { OperationProfile } from '../diagnostics/OperationProfile.ts';
 import type { DataAdapter, TFile, Vault } from 'obsidian';
 import type { DiskStamp } from './RecoveryJournal.ts';
 import { SaveBlockedError } from './DocumentSaveQueue.ts';
@@ -18,6 +19,7 @@ export async function readIfPresent(adapter: DataAdapter, path: string): Promise
 
 /** Track our own partial writes so a retry can finish without accepting a remote replacement. */
 export class InkWriteGuard {
+    profile?: OperationProfile;
     readonly stamps: DiskStamp;
     private readonly vault: Vault;
 
@@ -27,13 +29,19 @@ export class InkWriteGuard {
     }
 
     async read(path: string): Promise<string | null> {
-        const content = await readIfPresent(this.vault.adapter, path);
+        const content = await (this.profile
+            ? this.profile.wait('vaultRead', () => readIfPresent(this.vault.adapter, path))
+            : readIfPresent(this.vault.adapter, path));
         this.check(path, content);
         return content;
     }
 
+    stamp(content: string | null): string | null {
+        return this.profile ? this.profile.time('fingerprint', () => contentStamp(content)) : contentStamp(content);
+    }
+
     private check(path: string, content: string | null): void {
-        const current = contentStamp(content);
+        const current = this.stamp(content);
         if (Object.hasOwn(this.stamps, path) && current !== this.stamps[path]) {
             throw new InkConflictError('El archivo cambió fuera de Apolo Canvas: ' + path);
         }
@@ -41,7 +49,13 @@ export class InkWriteGuard {
     }
 
     /** Check again inside Obsidian's read-modify-write when updating an existing file. */
-    async write(path: string, data: string, indexed = false): Promise<void> {
+    write(path: string, data: string, indexed = false): Promise<void> {
+        return this.profile
+            ? this.profile.wait('vaultWrite', () => this.writeFile(path, data, indexed))
+            : this.writeFile(path, data, indexed);
+    }
+
+    private async writeFile(path: string, data: string, indexed: boolean): Promise<void> {
         const { adapter } = this.vault;
         const file = indexed ? this.vault.getAbstractFileByPath?.(path) as TFile | null : null;
         const update = (current: string) => {
@@ -63,6 +77,6 @@ export class InkWriteGuard {
     }
 
     record(path: string, content: string | null): void {
-        this.stamps[path] = contentStamp(content);
+        this.stamps[path] = this.stamp(content);
     }
 }

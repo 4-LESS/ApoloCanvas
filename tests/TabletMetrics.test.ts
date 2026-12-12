@@ -30,7 +30,11 @@ test('bounded event samples, rAF intervals, cancellation and peak size', t => {
         frame!(now += 10);
         frame!(now += 10);
         const report = metrics.snapshot({ ...surface, bitmapBytes: 1234 });
-        assert.deepEqual(report.eventToPaint, { n: SAMPLE_LIMIT, medianMs: 5, p95Ms: 5 });
+        assert.equal(report.eventToPaint.n, SAMPLE_LIMIT);
+        assert.equal(report.eventToPaint.sessionCount, SAMPLE_LIMIT + 1);
+        assert.equal(report.eventToPaint.medianMs, 5);
+        assert.equal(report.eventToPaint.p95Ms, 5);
+        assert.equal(report.eventToPaint.maxMs, 5);
         assert.equal(report.frames.ink.n, 2);
         assert.equal(report.frames.ink.p95Ms, 18);
         assert.equal(report.frames.ink.over120HzBudget, 1);

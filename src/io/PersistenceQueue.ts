@@ -1,3 +1,4 @@
+import type { OperationProfile } from '../diagnostics/OperationProfile.ts';
 import { InkRecovery } from './InkRecovery.ts';
 import { type DiskStamp, type RecoveryRecord, RecoveryJournal } from './RecoveryJournal.ts';
 import { contentStamp, InkWriteGuard, InkConflictError } from './InkWriteGuard.ts';
@@ -307,6 +308,7 @@ interface SaveContext {
 }
 
 interface PendingInk {
+    profile?: OperationProfile;
     document: PageDocument;
     file: TFile;
     context: SaveContext;
@@ -371,6 +373,16 @@ export class PersistenceQueue {
                 },
             });
         }
+    }
+
+    private activeProfile?: { path: string; profile: OperationProfile };
+
+    setProfile(path: string, profile: OperationProfile): void {
+        this.activeProfile = { path: normalizeVaultNotePath(path), profile };
+    }
+
+    clearProfile(profile: OperationProfile): void {
+        if (this.activeProfile?.profile === profile) this.activeProfile = undefined;
     }
 
     get pendingCount(): number { return this.saves.count; }
@@ -538,9 +550,12 @@ export class PersistenceQueue {
     private stage(document: PageDocument, file: TFile, pageId: string, moved?: SaveContext): void {
         // Different views can use different pageIds for the same Markdown file.
         const path = normalizeVaultNotePath(file.path);
+        const profile = this.activeProfile?.path === path ? this.activeProfile.profile : undefined;
+        const start = profile ? performance.now() : 0;
         const copy = JSON.parse(JSON.stringify({
             ...document, elements: stripTransientElementProps(document.elements),
         })) as PageDocument;
+        profile?.finish('snapshot', start);
         copy.notePath = path;
         this.cacheByPageId.set(path, copy);
         const view = normalizeVaultNotePath(pageId);
@@ -555,7 +570,7 @@ export class PersistenceQueue {
         // A concurrent reload must not change the baseline of a view still drawing.
         this.observed.set(document, context.guard.stamps);
         this.observed.set(copy, context.guard.stamps);
-        const value: PendingInk = { document: copy, file, context };
+        const value: PendingInk = { document: copy, file, context, profile };
         const { revision } = this.saves.put(path, value, this.debounceMs);
         if (this.journal) {
             // Start the local checkpoint immediately, including the debounce window.
@@ -563,13 +578,15 @@ export class PersistenceQueue {
                 id: context.sessionId, path, revision, savedAt: Date.now(), document: copy,
                 baseline: baseline ? { ...context.guard.stamps } : null,
             };
-            value.checkpoint = this.journal.put(value.record).then(() => true, () => false);
+            const record = value.record;
+            const put = profile ? profile.wait('idbPut', () => this.journal!.put(record, profile)) : this.journal.put(record);
+            value.checkpoint = put.then(() => true, () => false);
         }
     }
 
     private async writeRevision(save: SaveRevision<PendingInk>): Promise<void> {
         const { path, revision, value } = save;
-        const { record, context, document, file } = value;
+        const { record, context, document, file, profile } = value;
         if (this.journal && record) {
             const ready = await value.checkpoint;
             if (this.saves.get(path)?.value.context !== context) return;
@@ -577,15 +594,21 @@ export class PersistenceQueue {
                 // Never re-stage A1 over a newer A2. The scheduler will drain the replacement.
                 if (this.saves.get(path) !== save) throw new SaveBlockedError('Revisión sustituida');
                 // Retry a failed local checkpoint before touching any vault files.
-                await this.journal.put(record);
+                if (profile) await profile.wait('idbPut', () => this.journal!.put(record, profile));
+                else await this.journal.put(record);
                 value.checkpoint = Promise.resolve(true);
                 if (this.saves.get(path)?.value.context !== context) return;
             }
         }
-        await this.persist(document, file, path, context);
+        if (profile) {
+            context.guard.profile = profile;
+            try { await profile.wait('persist', () => this.persist(document, file, path, context)); }
+            finally { context.guard.profile = undefined; }
+        } else await this.persist(document, file, path, context);
         if (this.saves.get(path)?.value.context !== context) return;
         if (record && this.saves.get(path) === save) {
-            await this.journal?.confirm(record.id, revision);
+            if (profile) await profile.wait('idbConfirm', () => this.journal!.confirm(record.id, revision));
+            else await this.journal?.confirm(record.id, revision);
         }
     }
 
@@ -973,8 +996,10 @@ export class PersistenceQueue {
                 throw new InkConflictError('La tinta guardada no se puede leer: ' + v2GlobalPath);
             }
             if (!Array.isArray(existing?.elements)) throw new InkConflictError('Datos de tinta incompletos');
+            const compareStart = guard.profile ? performance.now() : 0;
             shouldWriteGlobal = existing.notePath !== split.mdPath ||
                 JSON.stringify(existing.elements) !== JSON.stringify(freehandElements);
+            guard.profile?.finish('serialize', compareStart);
         }
         // Check every box before writing the first satellite, including external replacements.
         const savedSvgPaths: string[] = [];
@@ -993,7 +1018,7 @@ export class PersistenceQueue {
                 elements: freehandElements,
             };
             this.markSelfWrite(v2GlobalPath);
-            const data = JSON.stringify(noteRecord);
+            const data = guard.profile ? guard.profile.time('serialize', () => JSON.stringify(noteRecord)) : JSON.stringify(noteRecord);
             await guard.write(v2GlobalPath, data);
         }
 
@@ -1001,8 +1026,10 @@ export class PersistenceQueue {
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
+            const svgStart = guard.profile ? performance.now() : 0;
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
-            if (guard.stamps[boxSvgPath] !== contentStamp(boxSvgContent)) {
+            guard.profile?.finish('svg', svgStart);
+            if (guard.stamps[boxSvgPath] !== guard.stamp(boxSvgContent)) {
                 this.markSelfWrite(boxSvgPath);
                 await guard.write(boxSvgPath, boxSvgContent, true);
             }
@@ -1017,8 +1044,9 @@ export class PersistenceQueue {
             await guard.write(v2ManifestPath, serializedManifest);
         }
 
+        const sync = () => this.syncEmbeds(file, path, currentMd, activeBoxes, { noteId, assetsDir: cleanAssetsDir });
         const finalMd = markdownBoxIds.size || existingSvgPaths.length
-            ? await this.syncEmbeds(file, path, currentMd, activeBoxes, { noteId, assetsDir: cleanAssetsDir })
+            ? await (guard.profile ? guard.profile.wait('embeds', sync) : sync())
             : currentMd;
         guard.record(path, finalMd);
 
@@ -1180,13 +1208,15 @@ export class PersistenceQueue {
         };
         const legacyGlobal = getGlobalInkPath(split.mdPath);
         await guard.read(legacyGlobal);
-        const data = JSON.stringify(noteRecord);
+        const data = guard.profile ? guard.profile.time('serialize', () => JSON.stringify(noteRecord)) : JSON.stringify(noteRecord);
         await guard.write(legacyGlobal, data);
 
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getBoxSvgPath(split.mdPath, boxId);
+            const svgStart = guard.profile ? performance.now() : 0;
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            guard.profile?.finish('svg', svgStart);
             await guard.read(boxSvgPath);
             await guard.write(boxSvgPath, boxSvgContent, true);
         }

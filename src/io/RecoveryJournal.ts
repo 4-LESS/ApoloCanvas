@@ -1,3 +1,4 @@
+import type { OperationProfile } from '../diagnostics/OperationProfile.ts';
 import type { App } from 'obsidian';
 import type { PageDocument } from '../core/types.ts';
 import { generateNoteId } from './ApnotePaths.ts';
@@ -78,8 +79,11 @@ export class RecoveryJournal {
         });
     }
 
-    async put(record: RecoveryRecord): Promise<void> {
-        await this.run('readwrite', store => { store.put(record); });
+    async put(record: RecoveryRecord, profile?: OperationProfile): Promise<void> {
+        await this.run('readwrite', store => {
+            if (profile) profile.time('idbClone', () => store.put(record));
+            else store.put(record);
+        });
     }
 
     async list(path?: string): Promise<RecoveryRecord[]> {

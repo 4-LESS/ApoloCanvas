@@ -1,17 +1,19 @@
+import { BUILD, buildLabel } from '../diagnostics/BuildInfo.ts';
 import { App, Modal, Notice, Setting } from 'obsidian';
 
 export class DiagnosticsModal extends Modal {
     private readonly report: object;
 
-    constructor(app: App, version: string, metrics: object) {
+    constructor(app: App, metrics: object) {
         super(app);
-        this.report = { version, orientation: window.innerWidth >= window.innerHeight ? 'horizontal' : 'vertical',
+        this.report = { ...BUILD, orientation: window.innerWidth >= window.innerHeight ? 'horizontal' : 'vertical',
             viewport: [window.innerWidth, window.innerHeight], pixelRatio: window.devicePixelRatio, metrics };
     }
 
     onOpen(): void {
-        this.setTitle('Diagnóstico de Apolo Canvas');
+        this.setTitle(buildLabel);
         this.contentEl.createEl('p', { text: 'Máximo de 600 muestras por serie. FPS de animación, latencia de software y memoria estimada de lienzos. El informe se copia solo al pulsar el botón.' });
+        this.contentEl.createEl('p', { text: 'Las duraciones se superponen. Una espera de guardado puede incluir dibujo, cálculo y acceso al disco.' });
         const field = (label: string, placeholder: string) => {
             const row = new Setting(this.contentEl).setName(label);
             const el = row.controlEl.createEl('input', { type: 'text', placeholder });

@@ -1,9 +1,11 @@
 {
   "id": "apolo-canvas",
   "name": "Apolo Canvas",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "milestone": "2.3.1",
   "minAppVersion": "1.5.0",
-  "description": "Draw anywhere, link everything. High-performance S-Pen ink for Obsidian.",
+  "description": "Tinta y diagramas con S-Pen. Hito 2.3.1 · Perfilado interno.",
   "author": "Apolo Canvas contributors",
-  "isDesktopOnly": false
+  "isDesktopOnly": false,
+  "build": "0c6972e27c21"
 }

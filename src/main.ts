@@ -1,3 +1,4 @@
+import { BUILD, buildLabel } from './diagnostics/BuildInfo.ts';
 import { createTabletScenes } from './diagnostics/TabletScenes.ts';
 import { DiagnosticsModal } from './ui/DiagnosticsModal.ts';
 import { App, editorLivePreviewField, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
@@ -1015,6 +1016,22 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.addCommand({
+            id: 'apolo-build-info',
+            name: 'Diagnóstico · Verificar build instalada',
+            callback: async () => {
+                let status = 'No se pudo leer el manifiesto en disco.';
+                try {
+                    const dir = this.manifest.dir ?? this.app.vault.configDir + '/plugins/' + this.manifest.id;
+                    const disk = JSON.parse(await this.app.vault.adapter.read(dir + '/manifest.json'));
+                    status = disk.version === BUILD.version && disk.build === BUILD.build && disk.milestone === BUILD.milestone
+                        ? 'Coincide con el manifiesto.'
+                        : 'El manifiesto indica ' + disk.version + ' · ' + (disk.build ?? 'sin identificador') + '. Revisa la sincronización y recarga el plugin.';
+                } catch (error) { console.warn('[ApoloCanvas] Manifest unavailable', error); }
+                new Notice(buildLabel + '\n' + status, 12000);
+            },
+        });
+
+        this.addCommand({
             id: 'apolo-diagnostic-scenes',
             name: 'Diagnóstico · Crear tres notas de prueba (incluye 8.000 trazos)',
             callback: async () => {
@@ -1042,7 +1059,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             callback: () => {
                 const data = this.controller?.diagnosticReport();
                 if (!data) { new Notice('Activa el diagnóstico S-Pen en una nota.'); return; }
-                new DiagnosticsModal(this.app, this.manifest.version, data).open();
+                new DiagnosticsModal(this.app, data).open();
             },
         });
 
