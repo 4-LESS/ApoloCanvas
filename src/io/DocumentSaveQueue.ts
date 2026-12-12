@@ -40,6 +40,8 @@ export class DocumentSaveQueue<T> {
         this.onFailure = onFailure;
     }
 
+    get count(): number { return this.entries.size; }
+
     get(path: string): SaveRevision<T> | undefined {
         return this.entries.get(path)?.latest;
     }

@@ -1,3 +1,4 @@
+import { TabletMetrics } from '../diagnostics/TabletMetrics.ts';
 import type { App, Editor, TFile } from 'obsidian';
 import type { EditorView } from '@codemirror/view';
 import { Transaction } from '@codemirror/state';
@@ -363,6 +364,9 @@ export class CanvasController {
         changed: boolean;
     } | null = null;
     private penDwellTimer: number | null = null;
+    private metrics?: TabletMetrics;
+    private metricLabel = '';
+    private lastDebugUpdate = -Infinity;
     private showSpenDebugHud = false;
     private debugInputHudEl: HTMLElement | null = null;
     private readonly debugHudLogs: string[] = [];
@@ -604,9 +608,7 @@ export class CanvasController {
             this.initBoxMenu();
 
             this.showSpenDebugHud = Boolean(options.showSpenDebugHud);
-            if (this.showSpenDebugHud) {
-                this.ensureDebugHud();
-            }
+
 
             this.scroller.addEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
             this.scroller.addEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
@@ -677,6 +679,7 @@ export class CanvasController {
             const currentLeft = this.currentScrollLeft;
             if (currentTop === this.lastScrollTop && currentLeft === this.lastScrollLeft) return;
 
+            this.metrics?.mark('pan');
             this.lastScrollTop = currentTop;
             this.lastScrollLeft = currentLeft;
             this.renderDirty = true;
@@ -728,6 +731,7 @@ export class CanvasController {
         this.positionLayer();
         this.resize();
         this.paint();
+        if (this.showSpenDebugHud) this.ensureDebugHud();
 
         if (this.options.readonly) {
             window.setTimeout(() => this.reanchorPreview(), 60);
@@ -1655,13 +1659,14 @@ export class CanvasController {
     }
 
     public setSpenDebugHud(enabled: boolean): void {
+        this.metrics?.stop();
+        this.metrics = undefined;
+        this.debugHudLogs.length = 0;
+        this.lastDebugUpdate = -Infinity;
         this.showSpenDebugHud = enabled;
-        if (!enabled) {
-            this.debugInputHudEl?.remove();
-            this.debugInputHudEl = null;
-        } else {
-            this.ensureDebugHud();
-        }
+        this.debugInputHudEl?.remove();
+        this.debugInputHudEl = null;
+        if (enabled) this.ensureDebugHud();
     }
 
     public toggleSpenDebugHud(): boolean {
@@ -1671,24 +1676,59 @@ export class CanvasController {
 
     private ensureDebugHud(): void {
         if (this.debugInputHudEl) return;
+        this.metrics = new TabletMetrics(() => this.refreshMetrics());
         const hud = document.createElement('div');
         hud.className = 'apolo-spen-debug-hud';
         hud.style.cssText = 'position:absolute;bottom:12px;left:12px;z-index:1000;pointer-events:none;font:11px/1.3 monospace;white-space:pre;background:rgba(0,0,0,0.75);color:#00ff66;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,255,102,0.4)';
         hud.textContent = 'S-Pen HUD Activo — Esperando eventos...';
         this.uiRoot.appendChild(hud);
         this.debugInputHudEl = hud;
+        hud.style.maxWidth = 'calc(100% - 24px)';
+        hud.style.overflow = 'hidden';
+        this.refreshMetrics();
+    }
+
+    diagnosticReport() {
+        if (!this.metrics) return;
+        let pixels = 0;
+        for (const bitmap of [this.canvas, this.dryCanvas, this.highlighterDryCanvas, this.liveBakeState.liveBakeCanvas]) {
+            if (bitmap) pixels += bitmap.width * bitmap.height;
+        }
+        for (const bitmap of this.strokeCache.values()) pixels += bitmap.width * bitmap.height;
+        let visibleStrokes = 0;
+        for (const stroke of this.visible) if (stroke.type === 'stroke') visibleStrokes++;
+        return this.metrics.snapshot({
+            visibleStrokes, bitmapBytes: pixels * 4, pendingNotes: this.persistence.pendingCount ?? 0,
+            zoomPercent: Math.round(100 * (this.focusView ? this.focusCamera.zoom : this.zoom)),
+            focus: !!this.focusView,
+        });
+    }
+
+    refreshMetrics(): void {
+        const data = this.diagnosticReport();
+        if (!data || !this.debugInputHudEl) return;
+        const f = data.frames[data.activity];
+        this.metricLabel = [
+            data.activity + ' · ' + (f.fps ?? '—') + ' FPS · p95 ' + (f.p95Ms ?? '—') + ' ms',
+            'Lápiz p95 ' + (data.eventToPaint.p95Ms ?? '—') + ' ms · ' + data.visibleStrokes + ' trazos',
+            (data.bitmapBytes / 1048576).toFixed(1) + ' MiB · ' + data.rejectedTouches + ' rechazos · ' + data.pendingNotes + ' pendientes',
+        ].join('\n');
+        this.debugInputHudEl.textContent = [this.metricLabel, ...this.debugHudLogs].join('\n');
     }
 
     private updateDebugHud(e: PointerEvent | MouseEvent, context?: string): void {
         if (!this.showSpenDebugHud) return;
         this.ensureDebugHud();
         if (!this.debugInputHudEl) return;
+        const now = performance.now();
+        if (e.type === 'pointermove' && !context && now - this.lastDebugUpdate < 150) return;
+        this.lastDebugUpdate = now;
         const pEvent = e as PointerEvent;
         const press = typeof pEvent.pressure === 'number' ? pEvent.pressure.toFixed(2) : '0.00';
         const line = `[${e.type}${context ? ` (${context})` : ''}] ptr=${pEvent.pointerType ?? 'mouse'} btn=${e.button ?? -1} btns=${e.buttons ?? 0} p=${press} tipDown=${this.isPenTipDown} barrel=${this.penBarrelPressed}`;
         this.debugHudLogs.push(line);
         if (this.debugHudLogs.length > 4) this.debugHudLogs.shift();
-        this.debugInputHudEl.textContent = this.debugHudLogs.join('\n');
+        this.debugInputHudEl.textContent = [this.metricLabel, ...this.debugHudLogs].join('\n');
     }
 
     private startHandleDrag(event: PointerEvent, handleEl: HTMLElement): void {
@@ -2171,6 +2211,7 @@ export class CanvasController {
         const clampedZoom = clampZoom(newZoom);
         if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
         if (live) this.beginLiveTransform();
+        this.metrics?.mark('zoom');
         this.zoom = clampedZoom;
         this.applyContentZoom(live);
         if (live) this.updateLiveTransform(); else this.endLiveTransform();
@@ -2227,6 +2268,7 @@ export class CanvasController {
     private applyFocusedBoxCamera(): void {
         const view = this.focusView;
         if (!view) return;
+        this.metrics?.mark(this.focusCamera.zoom === view.projection.camera.zoom ? 'pan' : 'zoom');
         this.focusCamera = view.project(this.focusCamera).camera;
         this.zoomPill?.setZoom(this.focusCamera.zoom);
         this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
@@ -3170,6 +3212,8 @@ export class CanvasController {
     destroy(): void {
         if (this.destroyed) return;
         if (this.focusedBoxId) this.closeBoxFullscreen();
+        this.metrics?.stop();
+        this.metrics = undefined;
         this.destroyed = true;
 
         this.clearHoldToSnap();
@@ -3676,6 +3720,7 @@ export class CanvasController {
         this.activeAnchor = this.anchorAt(docX, docY);
         this.activeBlockTop = this.activeAnchor.y;
 
+        if (rawEvent?.pointerType === 'pen') this.metrics?.pen(rawEvent.timeStamp);
         this.activeStart = { x: docX, y: docY, pressure: rawPoint.pressure, time: rawPoint.time };
 
         // Moving existing selection if tapped inside bounds (lasso, or a shape selected with the shape tool)
@@ -3723,6 +3768,7 @@ export class CanvasController {
 
     private move(rawPoints: Point[], barrel: boolean, rawEvent?: PointerEvent): void {
         if (!this.activeStart) return;
+        if (rawEvent?.pointerType === 'pen') this.metrics?.pen(rawEvent.timeStamp);
         if (rawEvent) {
             this.isShiftDown = Boolean(rawEvent.shiftKey);
             this.isCtrlDown = Boolean(rawEvent.ctrlKey || rawEvent.metaKey) || this.barrelSegmentSlideLatched;
@@ -3998,6 +4044,7 @@ export class CanvasController {
     }
 
     private cancel(): void {
+        this.metrics?.cancelPen();
         this.activeAlignmentGuides = [];
         if (this.handleDrag) {
             this.revertHandleDrag();
@@ -4630,6 +4677,7 @@ export class CanvasController {
         this.focusedBoxId = boxId;
         const view = new FocusView(source, width, height, this.toolbar?.getSlot() ?? this.toolbarSlot,
             () => this.leaveFocus(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
+        if (this.metrics) { this.metrics.focusEntries++; this.metrics.mark('focus'); }
         this.focusView = view;
         this.focusInitialBottom = this.getBoxInkBottom(boxId);
         view.settings.addEventListener('click', () => {
@@ -4710,6 +4758,7 @@ export class CanvasController {
         const view = this.focusView;
         if (!view) return;
         this.cancelMotion();
+        this.metrics?.mark('focus');
         if (this.focusedBoxId) this.focusBookmarks.set(this.focusedBoxId, view.bookmark());
         if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
         this.boxMenu?.hide();
@@ -6567,6 +6616,7 @@ export class CanvasController {
         this.paintGeomCache = new Map();
         try {
             this.paintInner();
+            this.metrics?.painted(performance.now());
         } finally {
             this.paintGeomCache = null;
         }
@@ -7363,6 +7413,7 @@ export class CanvasController {
         if (event.pointerType !== 'touch') return;
         if (this.focusView && (this.activeStart || this.input?.shouldRejectTouch()
             || this.input?.isPointerRejected(event.pointerId) || Math.min(event.width, event.height) >= 42)) {
+            if (this.metrics) this.metrics.rejected++;
             event.preventDefault();
             return;
         }
@@ -7384,6 +7435,7 @@ export class CanvasController {
             }
 
             if (isPenGated) {
+                if (this.metrics) this.metrics.rejected++;
                 // S-Pen is hovering or active: cancel single-finger touch immediately to prevent accidental screen jumping or ghost taps
                 event.preventDefault();
                 event.stopPropagation();

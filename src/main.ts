@@ -1,3 +1,4 @@
+import { DiagnosticsModal } from "./ui/DiagnosticsModal.ts";
 import { App, editorLivePreviewField, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
 import { EngineEventBus } from './core/events.ts';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, StrokeFavoriteProfile, ShapeFavoriteProfile, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
@@ -163,6 +164,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                 this.failedSaves.get(path)?.hide();
                 this.failedSaves.delete(path);
             }
+            if (this.settings.showSpenDebugHud) this.controller?.refreshMetrics();
             this.eventBus.emit('save:status', count > 0, Date.now());
         });
         this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
@@ -1011,6 +1013,29 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.addCommand({
+            id: 'apolo-diagnostic-report',
+            name: 'Diagnóstico · Ver y copiar informe',
+            callback: () => {
+                const data = this.controller?.diagnosticReport();
+                if (!data) { new Notice('Activa el diagnóstico S-Pen en una nota.'); return; }
+                new DiagnosticsModal(this.app, this.manifest.version, data).open();
+            },
+        });
+
+        this.addCommand({
+            id: 'apolo-diagnostic-reset',
+            name: 'Diagnóstico · Reiniciar mediciones',
+            callback: () => {
+                if (!this.controller || !this.settings.showSpenDebugHud) {
+                    new Notice('Activa el diagnóstico S-Pen en una nota.');
+                    return;
+                }
+                this.controller.setSpenDebugHud(true);
+                new Notice('Mediciones reiniciadas.');
+            },
+        });
+
+        this.addCommand({
             id: 'apolo-toggle-spen-debug-hud',
             name: 'Mostrar/Ocultar diagnóstico de eventos S-Pen en pantalla',
             callback: () => {
@@ -1696,7 +1721,7 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
 
         new Setting(containerEl)
             .setName('Diagnóstico de eventos S-Pen en pantalla')
-            .setDesc('Muestra un panel flotante semitransparente con los últimos eventos del lápiz (pointerdown, pointermove, contextmenu) para depuración en tabletas.')
+            .setDesc('Muestra eventos, FPS, latencia de software y memoria estimada. Usa «Diagnóstico · Ver y copiar informe» antes de cambiar de nota.')
             .addToggle(toggle => toggle
                 .setValue(this.plugin.settings.showSpenDebugHud ?? false)
                 .onChange(async value => {

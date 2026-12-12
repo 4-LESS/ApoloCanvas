@@ -373,6 +373,8 @@ export class PersistenceQueue {
         }
     }
 
+    get pendingCount(): number { return this.saves.count; }
+
     setOnSaveState(cb: (path: string, pending: boolean, count: number) => void): void {
         this.saves.onChange = cb;
     }
