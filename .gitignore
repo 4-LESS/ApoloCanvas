@@ -6,3 +6,9 @@ ui_bundle.txt
 .stfolder*/
 .stignore
 
+# Graphify outputs are machine-generated; keep the queryable graph and report.
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/manifest.json
+graphify-out/graph.html
+

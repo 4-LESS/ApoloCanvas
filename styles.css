@@ -222,6 +222,7 @@
 
 .apolo-canvas-dry { pointer-events: none; }
 .apolo-canvas-wet { pointer-events: auto; }
+.apolo-canvas-focus-ink { pointer-events: none; }
 
 .apolo-canvas-readonly,
 .apolo-canvas-layer.is-readonly,
@@ -6337,6 +6338,23 @@ button.apolo-profile-cancel-btn,
   z-index: 5;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
+
+/* Native focused-block presentation on tablet and mobile. Keep the original
+   note pane in place while its linked ink is promoted above the blurred scene. */
+.apolo-native-focus .apolo-canvas-dry,
+.apolo-native-focus .apolo-canvas-highlighter,
+.apolo-native-focus .apolo-canvas-wet {
+  filter: blur(7px);
+}
+.apolo-native-focus .apolo-canvas-focus-ink { filter: none; }
+.apolo-ui.apolo-native-focus .apolo-canvas-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 70;
+}
+.apolo-native-focus .apolo-focus-backdrop { background: rgba(0, 0, 0, 0.52); }
 
 @keyframes apoloFadeIn {
   from { opacity: 0; }
