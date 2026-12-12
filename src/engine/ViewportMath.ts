@@ -9,9 +9,9 @@ export interface FocusCamera { zoom: number; panX: number; panY: number }
 export function focusProjection(camera: FocusCamera, width: number, height: number,
     paperWidth: number, paperHeight: number) {
     const scale = width / Math.max(1, paperWidth) * camera.zoom;
-    const halfX = Math.max(0, (paperWidth * scale - width) / 2);
+    const halfX = (paperWidth * scale - width) / 2;
     const halfY = (paperHeight * scale - height) / 2;
-    const left = Math.max(0, Math.min(halfX * 2, halfX - camera.panX));
+    const left = halfX < 0 ? halfX : Math.max(0, Math.min(halfX * 2, halfX - camera.panX));
     const top = Math.max(0, Math.min(halfY * 2, halfY - camera.panY));
     return { scale, left, top, camera: { zoom: camera.zoom, panX: halfX - left, panY: halfY - top } };
 }
@@ -19,7 +19,7 @@ export function focusProjection(camera: FocusCamera, width: number, height: numb
 /** Focal points are offsets from the viewport center. Use the gesture's initial camera. */
 export function focusTransform(initial: FocusCamera, factor: number,
     from: { x: number; y: number }, to = from): FocusCamera {
-    const zoom = Math.max(1, Math.min(4, initial.zoom * factor));
+    const zoom = Math.max(0.5, Math.min(4, initial.zoom * factor));
     const scale = zoom / initial.zoom;
     return {
         zoom,

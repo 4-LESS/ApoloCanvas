@@ -14,7 +14,8 @@ export class FocusView {
     readonly root = document.createElement('div');
     readonly bounds = document.createElement('div');
     readonly viewport = document.createElement('div');
-    private readonly paper = document.createElement('div');
+    readonly paper = document.createElement('div');
+    readonly settings = document.createElement('button');
     private readonly observer: ResizeObserver;
     private readonly back = document.createElement('button');
     readonly width: number;
@@ -47,10 +48,16 @@ export class FocusView {
         this.back.textContent = '‹ Volver';
         this.back.addEventListener('click', close);
         this.viewport.appendChild(this.paper);
-        this.bounds.append(this.viewport, this.back);
+        this.settings.type = 'button';
+        this.settings.className = 'apolo-focus-settings';
+        this.settings.textContent = 'Página ⋯';
+        this.settings.setAttribute('aria-label', 'Opciones de página');
+        this.settings.dataset.apoloPopoverTrigger = 'true';
+        this.bounds.append(this.viewport, this.back, this.settings);
         this.root.appendChild(this.bounds);
         this.setSlot(slot);
         document.body.appendChild(this.root);
+        this.reserveSpace(height);
         this.projection = this.project(bookmark ? this.restoreCamera(bookmark) : { zoom: 1, panX: 0, panY: Infinity });
         this.observer = new ResizeObserver(() => {
             if (this.resizeFrame) return;
@@ -66,13 +73,23 @@ export class FocusView {
             const r = this.viewport.getBoundingClientRect();
             const inset = [box.top - r.top, r.right - box.right, r.bottom - box.bottom, box.left - r.left]
                 .map(n => Math.max(0, n) + 'px').join(' ');
-            this.viewport.animate([{ clipPath: 'inset(' + inset + ' round 12px)' }, { clipPath: 'inset(0 round 0px)' }],
-                { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+            this.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+            this.viewport.animate([{ clipPath: 'inset(' + inset + ' round 12px)' }, { clipPath: 'inset(0 round 8px)' }],
+                { duration: 380, easing: 'cubic-bezier(.2,.75,.25,1)' });
         }
     }
 
     setSlot(slot: ToolbarSlot): void {
         this.bounds.dataset.slot = slot;
+    }
+
+    /** Extra paper belongs to this view only. Never write its height to the note. */
+    reserveSpace(bottom: number): void {
+        const page = this.viewport.clientHeight * this.width / Math.max(1, this.viewport.clientWidth);
+        const lead = Math.max(100, page * 0.25);
+        if (bottom + lead > this.height || this.height < page) {
+            this.height = Math.max(this.height, Math.min(3000, Math.ceil(Math.max(page + lead, bottom + lead * 2))));
+        }
     }
 
     bookmark(): FocusBookmark {
@@ -105,6 +122,7 @@ export class FocusView {
         this.paper.style.setProperty('height', this.height + 'px', 'important');
         this.paper.style.transform = 'translate(' + -p.left + 'px,' + -p.top + 'px) scale(' + p.scale + ')';
         this.viewport.style.setProperty('--apolo-paper-bottom', Math.max(0, h - this.height * p.scale) + 'px');
+        this.viewport.style.setProperty('--apolo-paper-side', Math.max(0, -p.left) + 'px');
         return p;
     }
 

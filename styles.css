@@ -6348,8 +6348,8 @@ button.apolo-profile-cancel-btn,
 .apolo-focus-bounds[data-slot="tc"] .apolo-focus-viewport { top: 86px; }
 .apolo-focus-bounds[data-slot="bc"] .apolo-focus-viewport { bottom: 86px; }
 .apolo-focus-bounds[data-slot="tc"] { top: calc(48px + env(safe-area-inset-top, 0px)); }
-.apolo-focus-bounds[data-slot="tc"] .apolo-focus-back { top: -44px; }
-.apolo-focus-bounds .apolo-focus-back {
+.apolo-focus-bounds[data-slot="tc"] :is(.apolo-focus-back, .apolo-focus-settings) { top: -44px; }
+.apolo-focus-bounds :is(.apolo-focus-back, .apolo-focus-settings) {
   position: absolute;
   left: 16px;
   top: 8px;
@@ -6359,17 +6359,25 @@ button.apolo-profile-cancel-btn,
   font-weight: 500;
   touch-action: manipulation;
 }
+.apolo-focus-bounds button.apolo-focus-settings { left: 122px; }
+@media (max-width: 470px) {
+  .apolo-focus-bounds :is(.apolo-focus-back, .apolo-focus-settings) { padding: 0 6px; left: 4px; }
+  .apolo-focus-bounds button.apolo-focus-settings { left: 74px; }
+}
 .apolo-focus-viewport .apolo-focus-paper {
   position: absolute !important;
   inset: 0 auto auto 0;
   transform-origin: top left;
   margin: 0 !important;
   transition: none;
-  border-radius: 0 !important;
-  border: 0 !important;
+  border-radius: 8px !important;
+  background-origin: border-box;
+}
+.apolo-focus-viewport .apolo-focus-paper[data-apolo-accent="none"] {
+  border-left: 0 !important;
 }
 .apolo-focus-viewport .apolo-canvas-layer {
-  clip-path: inset(0 0 var(--apolo-paper-bottom, 0px));
+  clip-path: inset(0 var(--apolo-paper-side, 0px) var(--apolo-paper-bottom, 0px));
 }
 .apolo-ui.is-apolo-focusing .apolo-zoom-pill {
   right: max(16px, env(safe-area-inset-right, 0px));

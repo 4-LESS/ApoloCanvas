@@ -274,6 +274,7 @@ export class CanvasController {
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
     private focusView: FocusView | null = null;
+    private focusInitialBottom = 0;
     private readonly focusBookmarks = new Map<string, FocusBookmark>();
     private focusHistoryBoundary = new Set<HistorySnapshot>();
     private focusWasPenEnabled = true;
@@ -1148,6 +1149,7 @@ export class CanvasController {
 
         if (key === 'gridStyle') {
             BoxRegistry.setGridStyle(boxId, value as BoxGridStyle);
+            this.document.boxes[boxId].gridVisible = value !== 'none';
         } else if (key === 'bgTheme') {
             BoxRegistry.setBgTheme(boxId, value as BoxBgTheme);
         } else if (key === 'accentColor') {
@@ -1158,7 +1160,9 @@ export class CanvasController {
             BoxRegistry.setBorderOutline(boxId, !!value);
         }
 
-        for (const el of this.findSpaceElementsById(boxId)) {
+        const surfaces = this.findSpaceElementsById(boxId);
+        if (this.focusView && this.focusedBoxId === boxId) surfaces.push(this.focusView.paper);
+        for (const el of surfaces) {
             if (key === 'gridStyle') {
                 el.dataset.apoloGridStyle = String(value);
                 el.dataset.apoloGrid = value !== 'none' ? 'true' : 'false';
@@ -1222,6 +1226,10 @@ export class CanvasController {
     }
 
     private getBoxMinimumHeight(boxId: string): number {
+        return Math.max(120, Math.ceil(this.getBoxInkBottom(boxId) + 24));
+    }
+
+    private getBoxInkBottom(boxId: string): number {
         const spaceBlockId = `space:${boxId}`;
         const geom = this.getElementAnchorGeometry(spaceBlockId);
 
@@ -1236,10 +1244,9 @@ export class CanvasController {
         }
 
         if (hasContent && maxDocY > geom.originY) {
-            const inkHeight = maxDocY - geom.originY;
-            return Math.max(120, Math.ceil(inkHeight + 24));
+            return maxDocY - geom.originY;
         }
-        return 120;
+        return 0;
     }
 
     private clearBoxContent(boxId: string): void {
@@ -1259,6 +1266,7 @@ export class CanvasController {
         const anchorRect = anchorEl.getBoundingClientRect();
         const meta = this.document.boxes?.[boxId];
         const state: BoxMenuState = {
+            focused: this.focusedBoxId === boxId,
             gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
             bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
             customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
@@ -1327,12 +1335,6 @@ export class CanvasController {
             this.document.boxes[boxId] = { height: clampedHeight, gridVisible: true };
         } else {
             this.document.boxes[boxId].height = clampedHeight;
-        }
-
-        if (this.focusView && this.focusedBoxId === boxId) {
-            this.focusCamera.panY += (clampedHeight - this.focusView.height) * this.zoom / 2;
-            this.focusView.height = clampedHeight;
-            this.applyFocusedBoxCamera();
         }
 
         for (const el of this.findSpaceElementsById(boxId)) {
@@ -1787,8 +1789,7 @@ export class CanvasController {
         if (this.focusView && this.focusedBoxId) {
             if (this.tool !== 'pen' && this.tool !== 'highlighter' || this.movingSelection || this.barrelActive) return;
             const bottom = rawPoints.reduce((max, pt) => Math.max(max, (pt.y + this.currentScrollTop) / this.zoom), 0);
-            const h = this.focusView.height;
-            if (bottom > h - 40 && h < 3000) this.applyBoxHeight(this.focusedBoxId, Math.ceil(Math.max(bottom + 40, h + 80)));
+            this.reserveFocusSpace(bottom);
             return;
         }
         if (!this.activeAnchor || !this.activeAnchor.blockId.startsWith('space:') || rawPoints.length === 0) return;
@@ -3124,6 +3125,14 @@ export class CanvasController {
     }
 
     cancelSingleFingerTouch(): void {
+        if (this.focusView && this.touches.size > 0) {
+            // A palm resting beside the pen must not become a two-finger pinch.
+            this.touches.clear();
+            this.gestureDistance = this.gestureStartTime = 0;
+            this.lastSingleTouch = this.singleTouchStartCoords = null;
+            this.singleTouchPanned = false;
+            return;
+        }
         if (this.touches.size === 1) {
             this.palmRejectedSingleTouch = true;
             this.singleTouchStartCoords = null;
@@ -3273,6 +3282,7 @@ export class CanvasController {
     }
 
     private isEventInOverlayOrMenuButton(event: PointerEvent | TouchEvent): boolean {
+        if (this.focusView?.settings.contains(event.target as Node)) return true;
         const target = event.target;
         if (target instanceof Node) {
             if (
@@ -3457,7 +3467,9 @@ export class CanvasController {
         if (this.focusView) {
             const rect = this.canvas.getBoundingClientRect();
             const x = event.clientX - rect.left, y = event.clientY - rect.top;
+            const paperX = x + this.currentScrollLeft;
             return this.penEnabled && x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+                && paperX >= 0 && paperX <= this.focusView.width * this.zoom
                 && y + this.currentScrollTop <= this.focusView.height * this.zoom;
         }
         if (!this.penEnabled) return false;
@@ -3969,7 +3981,7 @@ export class CanvasController {
             this.checkAutoGrowth([rawPoint]);
             const spaceId = this.activeAnchor.blockId.slice(6);
             const finalHeight = BoxRegistry.getHeight(spaceId);
-            if (finalHeight) {
+            if (finalHeight && !this.focusView) {
                 this.queueSpaceMutation({ type: 'update', id: spaceId, height: finalHeight });
             }
         }
@@ -4616,6 +4628,11 @@ export class CanvasController {
         const view = new FocusView(source, width, height, this.toolbar?.getSlot() ?? this.toolbarSlot,
             () => this.closeBoxFullscreen(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
         this.focusView = view;
+        this.focusInitialBottom = this.getBoxInkBottom(boxId);
+        view.settings.addEventListener('click', () => {
+            if (this.boxMenu?.isOpen()) this.boxMenu.hide();
+            else this.openBoxMenuFor(boxId, view.settings);
+        });
         this.focusCamera = view.projection.camera;
         view.viewport.appendChild(this.layer);
         this.uiRoot.classList.add('is-apolo-focusing');
@@ -4649,9 +4666,21 @@ export class CanvasController {
         this.toolbar?.setPenEnabled(value);
     }
 
+    private reserveFocusSpace(bottom: number): void {
+        const view = this.focusView;
+        if (!view) return;
+        const oldHeight = view.height;
+        view.reserveSpace(bottom);
+        if (view.height === oldHeight) return;
+        this.focusCamera.panY += (view.height - oldHeight) * this.zoom / 2;
+        this.applyFocusedBoxCamera();
+    }
+
     private layoutFocus(): void {
         if (!this.focusView || this.destroyed) return;
-        this.focusCamera = this.focusView.restoreCamera(this.focusView.bookmark());
+        const bookmark = this.focusView.bookmark();
+        this.focusView.reserveSpace(0);
+        this.focusCamera = this.focusView.restoreCamera(bookmark);
         this.toolbar?.recalculateLayout();
         this.applyFocusedBoxCamera();
         this.resize();
@@ -4661,7 +4690,8 @@ export class CanvasController {
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        if (this.estuche?.isOpen()) this.estuche.close();
+        if (this.boxMenu?.isOpen()) this.boxMenu.hide();
+        else if (this.estuche?.isOpen()) this.estuche.close();
         else this.closeBoxFullscreen();
     };
 
@@ -4670,6 +4700,18 @@ export class CanvasController {
         if (!view) return;
         if (this.focusedBoxId) this.focusBookmarks.set(this.focusedBoxId, view.bookmark());
         if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
+        this.boxMenu?.hide();
+        const id = this.focusedBoxId;
+        if (id) {
+            const bottom = this.getBoxInkBottom(id);
+            const needed = Math.min(3000, Math.ceil(bottom + 24));
+            const previous = BoxRegistry.getHeight(id) ?? this.document.boxes?.[id]?.height ?? 120;
+            if (bottom > this.focusInitialBottom && bottom > previous && needed > previous) {
+                this.applyBoxHeight(id, needed);
+                this.queueSpaceMutation({ type: 'update', id, height: needed });
+                this.persistSoon();
+            }
+        }
         this.clearSurfaceInteraction();
         this.estuche?.close();
         window.removeEventListener('keydown', this.onFocusEsc, true);
@@ -7331,7 +7373,11 @@ export class CanvasController {
     // Touch gesture handling (Pinch-to-zoom & 2-finger navigation scroll with 1-finger palm rejection)
     private readonly onTouchDown = (event: PointerEvent): void => {
         if (event.pointerType !== 'touch') return;
-        if (this.focusView && this.activeStart) return;
+        if (this.focusView && (this.activeStart || this.input?.shouldRejectTouch()
+            || this.input?.isPointerRejected(event.pointerId) || Math.min(event.width, event.height) >= 42)) {
+            event.preventDefault();
+            return;
+        }
         const isPenGated = this.input ? this.input.shouldRejectTouch() : false;
         this.touches.set(event.pointerId, this.localTouch(event));
         this.cancelMotion();
@@ -7489,6 +7535,7 @@ export class CanvasController {
 
     private readonly onTouchEnd = (event: PointerEvent): void => {
         if (event.pointerType !== 'touch') return;
+        if (this.focusView && !this.touches.has(event.pointerId)) return;
         if (this.touchSlideState && event.pointerId === this.touchSlideState.pointerId) {
             if (this.touchSlideState.changed) {
                 this.recordHistory();

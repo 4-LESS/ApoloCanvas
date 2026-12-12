@@ -2,6 +2,75 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { focusProjection } from '../src/engine/ViewportMath.ts';
 import { createTestController, createTestToolbar, dragGesture, setupMockDom } from './helpers/mockDom.ts';
+import { BoxRegistry } from '../src/core/BoxRegistry.ts';
+
+function shortPaper(id: string) {
+    const { teardown } = setupMockDom();
+    const { controller, internals: c, scroller, mockDocument, canvas } = createTestController();
+    const source = mockDocument.createElement('div');
+    source.className = 'apolo-space-block';
+    source.dataset.apoloSpaceId = id;
+    source.dataset.h = '150';
+    scroller.appendChild(source);
+    c.syncBoxElements();
+    c.openBoxFullscreen(id);
+    return { c, canvas, source, finish: () => { controller.destroy(); teardown(); } };
+}
+
+test('extra paper stays temporary when navigating or undoing a low stroke', () => {
+    const { c, canvas, source, finish } = shortPaper('undo-height');
+    try {
+        assert.ok(c.focusView.height > 600);
+        dragGesture(canvas, [100, 480], [300, 530]);
+        assert.equal(source.dataset.apoloHeight, '150');
+        assert.equal(c.pendingSpaceMutations.length, 0);
+        c.undo();
+        c.closeBoxFullscreen();
+        assert.equal(BoxRegistry.getHeight('undo-height'), 150);
+        assert.equal(c.pendingSpaceMutations.length, 0);
+    } finally { finish(); }
+});
+
+test('reserve paper without a camera jump and save just the ink extent on exit', () => {
+    const { c, canvas, source, finish } = shortPaper('grow-height');
+    try {
+        const start = c.focusView.height;
+        c.focusCamera.panY -= 130;
+        c.applyFocusedBoxCamera();
+        const top = c.currentScrollTop;
+        dragGesture(canvas, [100, 440], [210, 540]);
+        assert.ok(c.focusView.height > start);
+        assert.equal(c.currentScrollTop, top);
+        assert.equal(source.dataset.apoloHeight, '150');
+        const expected = Math.ceil(c.getBoxInkBottom('grow-height') + 24);
+        assert.ok(expected < c.focusView.height);
+        c.closeBoxFullscreen();
+        assert.equal(BoxRegistry.getHeight('grow-height'), expected);
+        assert.equal(c.pendingSpaceMutations.length, 1);
+    } finally { finish(); }
+});
+
+test('zoom out centers the paper, rejects margin ink and keeps page settings live', () => {
+    const { c, source, finish } = shortPaper('page-settings');
+    try {
+        for (let i = 0; i < 5; i++) c.stepZoom(-1);
+        assert.equal(c.focusCamera.zoom, 0.5);
+        assert.equal(c.currentScrollLeft, -200);
+        assert.equal(c.shouldAcceptDrawingPointer({ clientX: 50, clientY: 50 }), false);
+        assert.equal(c.shouldAcceptDrawingPointer({ clientX: 400, clientY: 50 }), true);
+        c.focusView.settings.dispatchEvent({ type: 'click' });
+        assert.ok(c.boxMenu.isOpen());
+        c.updateBoxProperty('page-settings', 'accentColor', 'blue');
+        c.updateBoxProperty('page-settings', 'gridStyle', 'ruled');
+        for (const el of [source, c.focusView.paper]) {
+            assert.equal(el.dataset.apoloAccent, 'blue');
+            assert.equal(el.dataset.apoloGridStyle, 'ruled');
+        }
+        c.closeBoxFullscreen();
+        assert.equal(c.boxMenu.isOpen(), false);
+        assert.equal(c.zoom, 1);
+    } finally { finish(); }
+});
 
 test('fit width renders the top of short and tall paper, and clamps both edges', () => {
     const start = { zoom: 1, panX: 0, panY: Infinity };

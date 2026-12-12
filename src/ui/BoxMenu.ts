@@ -20,6 +20,7 @@ export interface BoxMenuCallbacks {
 }
 
 export interface BoxMenuState {
+    focused?: boolean;
     gridStyle: BoxGridStyle;
     gridDensity: number;
     accentColor?: BoxAccentColor;
@@ -355,7 +356,7 @@ export class BoxMenu implements PopoverInstance {
 
     private isEventOnOptionsBtn(e: Event): boolean {
         const targetEl = (e.target && typeof (e.target as any).closest === 'function') ? (e.target as Element) : null;
-        if (targetEl?.closest?.('.apolo-box-options-btn')) {
+        if (targetEl?.closest?.('.apolo-box-options-btn, .apolo-focus-settings')) {
             return true;
         }
         const coords = this.getEventCoords(e);
@@ -660,7 +661,7 @@ export class BoxMenu implements PopoverInstance {
         });
         actionsRow.appendChild(fitBtn);
 
-        if (this.callbacks.onFullscreen) {
+        if (this.callbacks.onFullscreen && !state.focused) {
             const fsBtn = document.createElement('button');
             fsBtn.className = 'apolo-box-menu-action-btn';
             fsBtn.type = 'button';
@@ -701,7 +702,7 @@ export class BoxMenu implements PopoverInstance {
             this.callbacks.onDeleteBox(id);
             this.hide();
         });
-        actionsRow.appendChild(delBtn);
+        if (!state.focused) actionsRow.appendChild(delBtn);
 
         this.container.appendChild(actionsRow);
     }

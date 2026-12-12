@@ -29,7 +29,7 @@ test('zoom limits keep the off-center focal point fixed', () => {
     const initial = { zoom: 2, panX: 10, panY: -10 };
     const focus = { x: 50, y: 30 };
     assert.deepEqual(focusTransform(initial, 5, focus), { zoom: 4, panX: -30, panY: -50 });
-    assert.deepEqual(focusTransform(initial, 0.1, focus), { zoom: 1, panX: 30, panY: 10 });
+    assert.deepEqual(focusTransform(initial, 0.1, focus), { zoom: 0.5, panX: 40, panY: 20 });
 });
 
 test('focused ink uses the scaled DOM width exactly once', () => {
