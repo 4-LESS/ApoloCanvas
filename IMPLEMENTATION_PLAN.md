@@ -1,189 +1,94 @@
-# Rebuild Master Plan: Apolo Canvas 2.0 (From Scratch)
-## "Draw Anywhere, Link Everything" — High-Performance Engineering Engine
+# Apolo Canvas · Plan de implementación
 
----
+Actualizado el 11 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
-## Executive Architectural Summary
+**Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
-We are rebuilding the plugin from the ground up to support **heavy engineering usage** on the **Samsung Galaxy Tab S10** (120Hz S-Pen digitizer, Android WebView), structured around three non-negotiable rules:
-1. **The Motor (No React)**: Raw TypeScript + HTML5 Canvas 2D double-buffered renderer with zero-allocation `Float32Array` buffers, spatial R-Tree culling, and 120Hz/240Hz `getCoalescedEvents()` sampling.
-2. **The UI (Preact / React)**: Lightweight declarative shell for the dockable toolbar, pencil case, color swatch manager, and floating lasso selection menu.
-3. **The Philosophy ("Draw Anywhere, Link Everything")**: Freeform inking anywhere across notes, smart block-level anchoring to prevent text-drift, bidirectional Obsidian Knowledge Graph linking (`metadataCache`), and companion SVG generation for graceful deactivation.
+Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La publicación en Git queda pendiente.
 
----
+## Punto de partida
 
-## User Review Required
+- Existen escritura libre, bloques anclados, motores de lápices y formas, lazo, historial, perfiles, favoritos, vistas SVG y navegación con zoom. Conservar la lectura de documentos existentes y el formato V2 durante las extracciones.
+- Focus usa papel propio, cámara por caja y la misma barra y capa de tinta. Mantener los controles simétricos, la entrada inicial al 90 %, el retorno a la cámara recordada y el crecimiento persistente solo cuando la tinta lo exige o el usuario ajusta la altura.
+- La última salida de Focus compone el editor antes del fundido. Las copias temporales de tinta y resaltador tienen un coste de memoria que falta medir. Comprobar el parpadeo en la tablet.
+- [CanvasController](src/engine/CanvasController.ts) aún coordina entrada, renderizado, historial, navegación y DOM. [styles.css](styles.css) mezcla reglas globales y componentes. [PersistenceQueue](src/io/PersistenceQueue.ts) comparte una única operación pendiente entre notas.
+- Base local de la limpieza 5.1 con 487 pruebas aprobadas, compilación de producción y análisis sintáctico de CSS sin advertencias. Las pruebas con DOM simulado no acreditan rendimiento, composición de pantalla ni sincronización real.
 
-> [!IMPORTANT]
-> **Key Decisions to Lock Before Phase 1:**
-> 1. **Rebuild Directory / Clean Slate**: Because this is a complete rewrite from scratch, we will develop cleanly in a dedicated directory structure, deprecating the legacy codebase.
-> 2. **Preact vs. React**: Confirming the use of **Preact** (`preact/compat`) to keep the mobile runtime bundle under 250KB total while maintaining full React JSX/Hooks syntax.
-> 3. **Non-blocking Async Persistence**: Saving will be decoupled from the note lifecycle into an independent background worker queue, guaranteeing zero data loss when switching notes rapidly.
+## Cómo trabajar mientras se refina la interfaz
 
----
+En cada iteración elegir una tarea real, registrar el comportamiento actual y cambiar una sola interacción. Guardar una prueba de regresión para la lógica y un resultado en tablet para la parte visual. Separar el cambio de comportamiento del commit de extracción interna. Usar ramas como `bug/save-per-note`, `feat/tablet-gestures` o `refactor/camera`.
 
-## Phased Implementation Roadmap
+Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2 antes de optimizar el renderizador. En fase 3 volver a ejecutar la misma escena después de cada extracción. Si aparece una regresión, revertir únicamente esa extracción y conservar el caso de prueba.
 
-```
-+---------------------------------------------------------------------------------------------------+
-|                                  INCREMENTAL REBUILD PHASES                                       |
-+---------------------------------------------------------------------------------------------------+
-| Phase 0: Project Scaffolding & Contract Interfaces                                                |
-| Phase 1: 120Hz S-Pen Input Loop & Focus Guard (Tab S10 Hardware Foundation)                       |
-| Phase 2: Double-Buffered Motor & Spatial R-Tree (Culling 10,000+ Engineering Strokes)             |
-| Phase 3: Smart Block Anchoring & CodeMirror 6 Editor Synchronization                              |
-| Phase 4: Resilient Async Persistence & Companion SVG Generator (Zero-JS Deactivation)               |
-| Phase 5: Knowledge Graph Integration (Stroke Linking, Graph View & Backlinks)                    |
-| Phase 6: Engineering Toolset (Profiles, Reticle Eraser, Scribble-to-Erase, Hold-to-Snap, Grid)      |
-| Phase 7: Preact UI Shell (Dockable Toolbar, Pencil Case, Swatch Manager, Selection Menu)          |
-+---------------------------------------------------------------------------------------------------+
-```
+### Interacciones que deben sobrevivir a cada cambio
 
----
+| Tarea en la tablet | Resultado observable |
+|---|---|
+| Anotar en mitad de una clase | El primer punto coincide con la punta, incluso al interrumpir el zoom. Apoyar la palma no desplaza la página ni interrumpe el trazo. |
+| Pasar de escribir a navegar | Dos dedos conservan el punto bajo el gesto. Levantar un dedo o recibir una cancelación no deja tinta, saltos ni capturas de puntero activas. |
+| Abrir una caja con la barra vertical sobre la sidebar | La misma barra se desplaza al borde equivalente, conserva herramienta, color y grosor y vuelve a su lugar al salir. Repetir en ambos lados y en horizontal. |
+| Editar o salir de Focus | Entrada y salida a la izquierda, opciones a la derecha. El acento sigue visible. Probar al 50 %, 90 %, 100 % y 400 %, con resaltador y con tinta fuera de pantalla. Sin fotogramas vacíos ni duplicados. |
+| Escribir junto al borde inferior | El papel se amplía antes de alcanzar el límite. Abrir y cerrar sin escribir no agranda el bloque. Tras crecer, los bloques siguientes conservan sus anclajes. |
+| Cambiar a teclado y rotar | El texto conserva el cursor, los menús permanecen alcanzables y la barra evita el teclado. El modo lápiz no abre el teclado por accidente. |
+| Cambiar tema o reducir movimiento | Comprobar tema claro y oscuro, contraste, estados pulsado y seleccionado, etiquetas accesibles e interacción sin animación. |
 
-### Phase 0: Project Scaffolding & Core Architecture Contracts
-*Goal: Set up the clean green-field structure, build pipeline, and bridge contracts.*
+## Fase 1 · Estabilidad e integridad de datos
 
-1. **Build Tooling & Dependencies**:
-   - `esbuild` pipeline configured with TypeScript + Preact JSX aliasing (`preact/compat`).
-   - Core lightweight utilities: Spatial R-Tree library (`flatbush` or `rbush`), geometric vector helpers.
-2. **Directory Structure**:
-   ```
-   src/
-   ├── core/           # Data contracts, interfaces, serialization schemas
-   ├── engine/         # Pure TS high-performance motor (input, render, spatial)
-   ├── editor/         # CodeMirror 6 integration & smart block anchoring
-   ├── io/             # Async background persistence & companion SVG export
-   ├── graph/          # Obsidian MetadataCache & link injection worker
-   ├── tools/          # Pen profiles, erasers, shape recognition, grid snapping
-   └── ui/             # Preact components (Toolbar, Menus, Modals)
-   ```
-3. **Bridge Contract**:
-   - Define a strictly typed, unidirectional `EngineEventBus` so the Engine emits high-level events (`toolChanged`, `selectionChanged`) to Preact without exposing the high-frequency pointer loop.
+**Primera rama propuesta** `bug/save-per-note`. El fallo que se busca prevenir es que escribir en B reemplace una edición de A durante el intervalo de guardado.
 
----
+1. [ ] Escribir primero una prueba con reloj y adaptador controlables. Intercalar A1, B1 y A2, bloquear la primera escritura y comprobar desde disco que quedan A2 y B1. Repetir con dos vistas de una misma nota.
+2. [ ] Sustituir el único pendiente por entradas por documento con identidad estable, revisión creciente y última instantánea. Mantener inicialmente la serialización de escrituras físicas. Fusionar solo las pendientes de la misma nota. Permitir vaciar una nota o todas y esperar también los trabajos en vuelo.
+3. [ ] Conservar la última revisión hasta confirmar los archivos necesarios. Inyectar fallos al escribir tinta global, SVG y manifiesto. Reintentar con espera limitada, impedir que una revisión antigua sobrescriba una nueva y ofrecer reintento manual con aviso persistente.
+4. [ ] Definir recuperación local ante cierre inesperado. Registrar la revisión recuperable antes de iniciar la escritura, retirarla al confirmar y comparar con cambios externos al reabrir. Ante conflicto conservar ambas versiones y pedir elección. Probar renombre, movimiento, borrado y descarga del plugin sin recrear notas borradas.
+5. [ ] Cerrar regresiones visuales de zoom, nitidez, scroll y restauración de Focus. Insertar cinco párrafos antes de un esquema y verificar posición en edición, lectura y reapertura. Comprobar el SVG con el plugin desactivado.
 
-### Phase 1: 120Hz S-Pen Input Loop & Focus Lock (Tab S10 Foundation)
-*Goal: Solve S-Pen latency, palm rejection, barrel buttons, and swipe interference on Android WebView.*
+**Cierre.** Alternar rápidamente diez notas con marcas identificables, vaciar, destruir la instancia y abrir desde almacenamiento sin reutilizar caché. Comparar identificadores, geometría, estilos y cajas. Tras un fallo inducido, cada edición debe quedar confirmada o recuperable con aviso visible. Bloquear la siguiente migración del guardado si alguna se pierde silenciosamente.
 
-1. **High-Frequency Pointer Consumer**:
-   - Listen to native `pointerdown`, `pointermove`, `pointerup`, `pointercancel`.
-   - On `pointermove`, extract all intermediate points via `e.getCoalescedEvents()` (capturing true 120Hz–240Hz S-Pen hardware points).
-   - Low-latency Kalman/velocity predictor to eliminate tip visual lag.
-2. **Focus & Drawer Interference Guard**:
-   - Apply `touch-action: none` and stop propagation on horizontal pen swipes to prevent accidentally pulling open Obsidian’s left/right navigation drawers.
-3. **S-Pen Hardware Button & Palm Gating**:
-   - Detect S-Pen barrel button (`e.buttons === 2` or Pen button flags) to activate temporary lasso or eraser.
-   - Intelligent touch gating: When stylus hover or contact is detected, immediately reject finger touches for the stroke duration + 400ms cooldown.
+## Fase 2 · Experiencia nativa y medición en Galaxy Tab
 
----
+- [ ] Ampliar el HUD opcional del S-Pen con intervalos de fotogramas, tiempo de evento a dibujo, trazos visibles, tamaño estimado de mapas de bits, descartes de palma y guardados pendientes. Limitar las muestras en memoria. Desactivado, evitar recopilar trazas y contenido de notas.
+- [ ] Preparar tres notas reproducibles con una caja corta, una clase mixta y una nota de estrés de diez páginas con 8.000 trazos. Registrar versión, dispositivo, frecuencia activa, orientación y zoom. Ejecutar tres recorridos iguales de escritura, desplazamiento, pellizco y apertura de Focus.
+- [ ] Informar mediana y percentil 95 por operación, fotogramas que exceden el intervalo de pantalla y memoria antes y después de 30 entradas a Focus. A 120 Hz el presupuesto es 8,33 ms por fotograma. Medir punta a pantalla con cámara externa si está disponible. El HUD solo mide el tramo de software.
+- [ ] Repetir la tabla de interacciones con palma, S-Pen y dedos. Registrar falsos rechazos, interrupciones y zonas incómodas. Priorizar el problema más frecuente, ajustar una variable por prueba y repetir la escena.
+- [ ] Probar una clase de dos horas, suspensión y reanudación. Sincronizar tablet → PC → tablet y verificar también ediciones simultáneas sobre copias de prueba. Comparar trazos, enlaces, fondos, acentos y alturas tras reabrir.
+- [ ] Investigar primero los costes medidos. Si crecen las cachés, limitar por bytes y liberar al cerrar. Si domina la salida de Focus, evaluar reutilizar el fondo solo cuando coincidan revisión, geometría, scroll, escala y tema. Recomponer si cambia cualquiera de ellos.
 
-### Phase 2: Double-Buffered Motor & Spatial Index (Heavy Engineering Scale)
-*Goal: Guarantee rock-solid 120 FPS on notes with 5,000+ complex engineering strokes and schematics.*
+**Cierre.** Adjuntar resultados por escena y fijar presupuestos de rendimiento a partir de la línea base real. Exigir memoria estabilizada tras ciclos repetidos, cero pérdida de tinta y ausencia de saltos reproducibles en las tareas diarias. Los antiguos objetivos de 120 FPS y menos de 5 ms quedan como aspiraciones hasta disponer de mediciones comparables.
 
-1. **Zero-Allocation Data Buffers**:
-   - Active drawing points stored in pre-allocated `Float32Array` chunks `[x, y, pressure, time]`, eliminating V8 Garbage Collection pauses.
-2. **Two-Layer Double Buffering**:
-   - **Wet Canvas**: Lightweight transient canvas that draws only the active stroke at 120fps.
-   - **Dry Canvas**: High-resolution backing canvas holding all committed strokes with Catmull-Rom / Bezier smoothing.
-3. **Spatial R-Tree Viewport Culling**:
-   - Index all committed strokes in an R-Tree (`RBush`).
-   - During pan/zoom on the Tab S10, query the visible bounding box in <0.5ms and cull all off-screen strokes.
+## Fase 3 · Arquitectura y refactorización incremental
 
----
+**Regla de dependencia.** La entrada produce intenciones. La sesión decide qué operación aplicar. El documento conserva la tinta y su historial. La cámara proyecta coordenadas. El renderizador recibe una vista de solo lectura. Los adaptadores de Obsidian y almacenamiento quedan en los bordes. Una vista filtrada de Focus nunca sustituye al documento completo que se guarda.
 
-### Phase 3: Smart Block Anchoring & CodeMirror 6 Synchronization
-*Goal: Deliver "draw anywhere" without drawings drifting when text is edited.*
+| Orden y módulo propuesto | Responsabilidad que se extrae | Prueba que permite retirar la ruta anterior |
+|---|---|---|
+| 3.1 · CameraController | Reutilizar [ViewportMath](src/engine/ViewportMath.ts). Una cámara por superficie con zoom, límites, proyección inversa, gestos y cancelación de animaciones. Sin DOM. | Ida y vuelta entre pantalla y documento, punto focal estable, zoom sin acumulación y cambio de tamaño. |
+| 3.2 · FocusSession | Administrar entrada, edición, salida y cancelación. [FocusView](src/ui/FocusView.ts) conserva DOM y animación. Recibir la barra y las capas existentes desde la sesión. | Salir con botón, Escape, cambio de nota o destrucción durante una transición. Una barra, cero observadores huérfanos y restauración del editor. |
+| 3.3 · InputController | Clasificar lápiz, palma, desplazamiento, pellizco y selección. Resolver prioridad y captura del puntero sin acceder al almacenamiento. | Reproducir secuencias de eventos con cancelación, cambio de herramienta y lápiz durante una animación. |
+| 3.4 · InkRenderer | Poseer capas, cachés, densidad de píxeles, recorte e invalidación. Consumir geometría calculada una vez por fotograma. | Dibujar, borrar y resaltar a distintas escalas. Comparar con las escenas de fase 2 y verificar liberación de recursos. |
+| 3.5 · DocumentSession e historial | Centralizar cambios, revisiones, selección y deshacer por documento. Conectar la cola de fase 1 mediante una interfaz pequeña. | Deshacer en Focus conserva tinta externa. Cambiar de archivo no mezcla historial ni persistencia. |
+| 3.6 · Adaptador del editor | Encapsular CodeMirror, anclajes, scroll y medición de bloques. Mantener CanvasController como coordinador de creación, conexión y cierre. | Insertar texto, plegar, rotar y alternar lectura sin deriva o listeners duplicados. |
+| 3.7 · Estilos por componente | Extraer tokens, base, superficies, barra, estuche, menús y Focus. Generar un único styles.css en desarrollo y producción con orden de cascada explícito. | Comparar capturas antes y después en ambos temas y orientaciones. Verificar que la compilación repetida sea idéntica. |
 
-1. **CodeMirror 6 Overlay ViewPlugin**:
-   - Mount the canvas engine as an editor extension that tracks the note scroller’s exact matrix, scroll position, and zoom.
-2. **Paragraph/Block-Level Anchoring**:
-   - Each stroke or shape records the CodeMirror block index / line range where it was created.
-   - **Text Added Above**: CodeMirror transaction listener detects block displacement \(\Delta y\); engine instantly shifts downstream strokes down by \(\Delta y\).
-   - **Text Deleted Above**: Strokes pull upward in real time.
-   - **Within-Block Editing**: Strokes maintain relative local block coordinates, preventing horizontal distortion while preserving visual association.
-3. **Insert Space Tool**:
-   - Dedicated drag tool to insert vertical breathing room, shifting text and ink downwards synchronously.
+**Método de extracción.** Para cada fila, capturar primero el comportamiento público, introducir el módulo detrás de la llamada existente, mover el estado junto a sus operaciones y eliminar el camino sustituido. Evitar pasar el controlador completo como dependencia. Cada módulo libera sus propios temporizadores, eventos y observadores. Migrar gradualmente las pruebas que dependen de campos privados.
 
----
+**Cierre.** Cambiar los límites de zoom solo requiere tocar la cámara y sus pruebas. Ajustar el rechazo de palma solo afecta a entrada. Cambiar la posición de un botón queda en la vista y sus estilos. El coordinador deja de contener algoritmos de dibujo, reconocimiento de gestos y escritura de archivos. Revisar dependencias circulares y repetir fases 1 y 2.
 
-### Phase 4: Resilient Async Persistence & Companion SVG Safety Net
-*Goal: Fix file-switch save cancellation and ensure 100% native preview when plugin is deactivated.*
+## Fase 4 · Preparación de versión estable
 
-1. **Detached Async Write Queue**:
-   - Decouple saving from the Obsidian leaf/view.
-   - Save requests enter a FIFO background worker with debouncing and retry logic. Switching notes mid-save never cancels in-flight file writes.
-2. **Two-Artifact Persistence**:
-   - **Engine Sidecar**: `.apolocanvas/data/<page-id>.json` (point data, styles, transforms).
-   - **Companion SVG**: `assets/ink/<Note-Name>.ink.svg` (rendered vector graphic).
-3. **Deactivation Safety Net**:
-   - Frontmatter tag: `apolo-page-id: <uuid>`.
-   - Maintained native callout block at note bottom:
-     ```markdown
-     > [!note]- 🖋️ Handwritten Notes & Diagrams
-     > ![[assets/ink/Note.ink.svg]]
-     > **Graph Links in Ink:** [[Database Engine]], [[Auth API]]
-     ```
-   - Active plugin hides this callout in Live Preview; deactivation lets Obsidian render the full vector drawing and parse the wiki-links natively.
-4. **Reading Mode Sync**:
-   - In Reading Mode, hide editing toolbars and display the canvas fixed/centered, matching the global view mode.
+- [ ] Actualizar README con instalación personal, ubicación real de datos, recuperación y límites conocidos. Unificar nombres y versión en manifiesto, paquetes y etiqueta. Mantener CHANGELOG por versión.
+- [ ] Automatizar en una instalación limpia con Node compatible con los tests TypeScript. Ejecutar `npm ci`, `npm test`, `npm run build`, validación CSS y comprobación de artefactos versionados. Fallar si el build deja diferencias inesperadas.
+- [ ] Preparar diagnóstico local exportable con versión, métricas agregadas y errores sin rutas, texto o trazos personales. Comprobar que pueda apagarse.
+- [ ] Ensayar actualización y vuelta a la versión previa sobre una copia del vault. Preservar los lectores de formatos anteriores y probar recuperación antes de modificar el formato en disco.
+- [ ] Registrar la matriz final con commit, dispositivo, escena, medición, resultado y problemas pendientes. Adjuntar el procedimiento de restauración y los artefactos probados.
 
----
+**Decisión de 1.0.** Requerir las cuatro fases verificadas, dos sesiones reales de clase sin pérdida de datos, sincronización de ida y vuelta, recuperación tras fallo inducido y rendimiento dentro de los presupuestos acordados. Bloquean la versión la corrupción, la pérdida de trazos, el desplazamiento persistente de anclajes y los gestos que impiden seguir escribiendo. Registrar los detalles cosméticos restantes para la siguiente actualización.
 
-### Phase 5: Knowledge Graph Integration (Stroke Linking)
-*Goal: Turn engineering schematics and handwritten text into first-class Obsidian graph nodes.*
+## Alcance heredado y seguimiento
 
-1. **Lasso Selection Subsystem**:
-   - Polygon lasso hit-testing against the R-Tree to select arbitrary strokes, math equations, or shapes.
-   - Emits selection bounding box to the Preact bridge.
-2. **WikiLink & URL Binding**:
-   - Assign internal note targets (`[[Note]]` or `[[Note#Heading]]`) to selected stroke groups.
-3. **GraphCacheWorker Integration**:
-   - Injects linked stroke targets into `app.metadataCache.resolvedLinks` and `unresolvedLinks`.
-   - Links appear in Obsidian’s **Graph View** and the target note’s **Backlinks Panel**.
-4. **Hover Previews & Click Navigation**:
-   - Hovering over a linked stroke opens native Obsidian Page Previews.
-   - Clicking navigates directly to the target note.
+Conservar como regresiones del plan anterior los enlaces de lazo, navegación y backlinks, lectura de SVG, perfiles, borrado parcial y reconocimiento de formas. Verificar qué funciona en el vault antes de ampliar integración con el grafo, gestos de tachado o reconocimiento por pausa. Evaluar cambios de índice espacial, buffers y framework de UI solo con un problema reproducible. Shizuku queda fuera del alcance.
 
----
+Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la validación pendiente.
 
-### Phase 6: Engineering Toolset & Intelligence
-*Goal: Shape snapping, reticle slicing, scribble erase, smart grid, and physical pen profiles.*
-
-1. **Pen Profiles (`PenProfileRegistry`)**:
-   - Fountain Pen, Calligraphy Chisel, Ballpoint, Textured Pencil, Rounded and Square Highlighters.
-2. **Dual Eraser Engine + Scribble Gesture**:
-   - Whole stroke erase mode.
-   - **Reticle / Path-Splitting Mode**: Slices intersected strokes into independent sub-strokes at eraser radius boundaries.
-   - **Scribble to Erase**: Detects high-frequency back-and-forth zigzag motion to quickly delete underlying elements.
-3. **Hold-to-Snap Recognition**:
-   - Detect 300ms stationary dwell at stroke end. Classify into geometric Line, Arrow, Rectangle, Rounded Rect, Circle, or Triangle.
-4. **Smart Anchor Grid**:
-   - Replaces rigid coordinate snapping with magnetic alignment points (enabling clean diagonals, angle snapping, and connector pins for schematics).
-
----
-
-### Phase 7: Preact UI Shell & Polish
-*Goal: Build a modern, responsive, dockable interface for the S10 tablet.*
-
-1. **Floating Dockable Toolbar**:
-   - 3x3 edge/corner snapping with drag grip and auto-collapse on narrow split-views.
-   - Quick Pen Favorites (up to 4 starred preset chips with hotkey bindings).
-   - Stylus-to-Caret passthrough toggle (`Pen on / off`) to tap-to-type without drawing dots.
-2. **Pencil Case & Color Swatch Manager**:
-   - Preact modal and popovers for custom palette creation, HEX pickers, and tool-specific presets.
-3. **Lasso Selection Menu**:
-   - Floating context popup above selected strokes: *Copy, Paste, Link, Bring to Front, Send to Back, Style (Color, Width, Dash/Dot)*.
-
----
-
-## Verification & Acceptance Plan
-
-| Milestone | Acceptance Criteria | Test Target |
-| :--- | :--- | :--- |
-| **Phase 1-2** | 120 FPS drawing with zero stutters; S-Pen tip stays pinned to glass; barrel button triggers tool toggle. | Samsung Tab S10 (Android WebView) |
-| **Phase 3** | Typing 5 paragraphs above an inked diagram moves the diagram down smoothly by the exact height; no drift. | Live Preview Note Editor |
-| **Phase 4** | Rapidly switching between 10 notes while writing saves 100% of ink without data loss; deactivating plugin displays full vector SVG. | Persistence Stress Test |
-| **Phase 5** | Linked strokes visibly connect notes in Obsidian global Graph View and appear in Backlinks panel. | Vault Metadata Cache |
-| **Phase 6** | Drawing a box and dwelling 300ms converts to crisp vector rectangle; cutting stroke splits into two sub-strokes. | Engineering Schematics Test |
-| **Stress Test** | 10-page dense calculus & circuit schematic note (8,000+ strokes): smooth 120 FPS zoom/pan with <5ms latency. | Heavy Usage Acceptance Test |
+| Fecha | Hito y commit | Evidencia | Pendiente |
+|---|---|---|---|
+| 2026-12-11 | Integración 5.1 · `a942475` | Cámara antigua y estilos obsoletos retirados, herramientas locales ignoradas, sin referencias a Shizuku en código ni dependencias. Build y 487 pruebas correctas. | Verificación visual en Galaxy Tab, fases 5.2 a 5.4 de integración. |
