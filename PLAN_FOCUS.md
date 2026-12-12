@@ -2,6 +2,13 @@
 
 Plan de implementación para `feat/zoom-pan` · 11 de diciembre de 2026
 
+## Cuarta entrega · Zoom inicial y continuidad de la tinta
+
+- Cada caja nueva abre al 90 %. Al regresar se recupera la cámara de esa caja. Ajustar al ancho sigue llevando al 100 %.
+- Durante la entrada se conserva una copia de las capas visibles de tinta y resaltador de la nota. Cambiar de superficie conserva la caché de trazos compatibles.
+- Al salir se congela la imagen de Focus y se pinta la nota antes del fundido. El editor vuelve a componer la zona visible porque el encuadre de Focus puede omitir trazos y el crecimiento de la caja puede desplazar los siguientes bloques. Con movimiento reducido se omiten las copias.
+- Verificación local de bbf98fd completada con build y 487 pruebas. En tablet queda comprobar la salida con tinta fuera de la caja, resaltadores, zoom superior al 100 % y crecimiento de la página. Vigilar parpadeos y demora al tocar salir.
+
 ## Tercera entrega · Controles del canvas
 
 - `71cc82b` deja el ancho a cargo de la columna de la nota. El tirador inferior conserva el ajuste vertical.
