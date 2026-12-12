@@ -6387,35 +6387,3 @@ button.apolo-profile-cancel-btn,
 @media (prefers-reduced-motion: reduce) {
   .apolo-canvas-toolbar { transition: none !important; }
 }
-
-/* Single bottom-right corner handle (width + height) */
-.apolo-box-corner-handle {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 40px;
-  height: 40px;
-  cursor: nwse-resize;
-  pointer-events: auto;
-  touch-action: none;
-  z-index: 10;
-  opacity: 0.45;
-  transition: opacity 0.15s ease;
-}
-
-.apolo-box-corner-handle::after {
-  content: '';
-  position: absolute;
-  right: 7px;
-  bottom: 7px;
-  width: 12px;
-  height: 12px;
-  border-right: 2.5px solid var(--text-muted, #888);
-  border-bottom: 2.5px solid var(--text-muted, #888);
-  border-bottom-right-radius: 3px;
-}
-
-.apolo-box-corner-handle:hover,
-.apolo-box-corner-handle:active {
-  opacity: 0.9;
-}
