@@ -1696,7 +1696,14 @@ export class CanvasController {
         }
         for (const bitmap of this.strokeCache.values()) pixels += bitmap.width * bitmap.height;
         let visibleStrokes = 0;
-        for (const stroke of this.visible) if (stroke.type === 'stroke') visibleStrokes++;
+        // paintInner includes a 200px prefetch margin. Report only the screen rectangle.
+        const { clientWidth, clientHeight } = this.viewport;
+        const left = this.currentScrollLeft, top = this.currentScrollTop;
+        const onscreen = this.index.query({
+            minX: left / this.zoom, minY: top / this.zoom,
+            maxX: (left + clientWidth) / this.zoom, maxY: (top + clientHeight) / this.zoom,
+        }, []);
+        for (const stroke of onscreen) if (stroke.type === 'stroke') visibleStrokes++;
         return this.metrics.snapshot({
             visibleStrokes, bitmapBytes: pixels * 4, pendingNotes: this.persistence.pendingCount ?? 0,
             zoomPercent: Math.round(100 * (this.focusView ? this.focusCamera.zoom : this.zoom)),
@@ -7418,6 +7425,7 @@ export class CanvasController {
             return;
         }
         const isPenGated = this.input ? this.input.shouldRejectTouch() : false;
+        if (isPenGated && this.metrics) this.metrics.rejected++;
         this.touches.set(event.pointerId, this.localTouch(event));
         this.cancelMotion();
 
@@ -7435,7 +7443,6 @@ export class CanvasController {
             }
 
             if (isPenGated) {
-                if (this.metrics) this.metrics.rejected++;
                 // S-Pen is hovering or active: cancel single-finger touch immediately to prevent accidental screen jumping or ghost taps
                 event.preventDefault();
                 event.stopPropagation();

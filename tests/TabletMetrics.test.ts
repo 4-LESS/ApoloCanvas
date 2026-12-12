@@ -48,10 +48,15 @@ test('diagnostics are off by default, reset in place and never expose document d
     try {
         assert.equal(controller.diagnosticReport(), undefined);
         controller.setSpenDebugHud(true);
-        c.metrics.rejected++;
+        c.index.add({ type: 'stroke', id: 'on' }, { minX: 2, maxX: 5, minY: 2, maxY: 5 });
+        c.index.add({ type: 'stroke', id: 'margin' }, { minX: -50, maxX: -30, minY: 2, maxY: 5 });
+        c.input.shouldRejectTouch = () => true;
+        c.onTouchDown({ pointerType: 'touch', pointerId: 1, width: 50, height: 50, clientX: 20, clientY: 20,
+            preventDefault() {}, stopPropagation() {} });
         c.persistence.pendingCount = 2;
         const report = controller.diagnosticReport()!;
         assert.ok(report.bitmapBytes > 0);
+        assert.equal(report.visibleStrokes, 1);
         assert.equal(report.pendingNotes, 2);
         assert.equal(report.rejectedTouches, 1);
         assert.doesNotMatch(JSON.stringify(report), /Private|pointerId|points|anchorText/);

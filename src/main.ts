@@ -1,4 +1,5 @@
-import { DiagnosticsModal } from "./ui/DiagnosticsModal.ts";
+import { createTabletScenes } from './diagnostics/TabletScenes.ts';
+import { DiagnosticsModal } from './ui/DiagnosticsModal.ts';
 import { App, editorLivePreviewField, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
 import { EngineEventBus } from './core/events.ts';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, StrokeFavoriteProfile, ShapeFavoriteProfile, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
@@ -117,6 +118,7 @@ export const DEFAULT_SETTINGS: ApoloCanvasSettings = {
 export default class ApoloCanvasPlugin extends Plugin {
     settings: ApoloCanvasSettings = { ...DEFAULT_SETTINGS };
     readonly eventBus = new EngineEventBus();
+    private creatingScenes = false;
     private persistence!: PersistenceQueue;
     private controller: CanvasController | null = null;
     private mountedScroller: HTMLElement | null = null;
@@ -1009,6 +1011,28 @@ export default class ApoloCanvasPlugin extends Plugin {
             name: 'Cambiar al siguiente perfil de favoritos de la herramienta activa',
             callback: () => {
                 this.cycleActiveToolProfile();
+            },
+        });
+
+        this.addCommand({
+            id: 'apolo-diagnostic-scenes',
+            name: 'Diagnóstico · Crear tres notas de prueba (incluye 8.000 trazos)',
+            callback: async () => {
+                if (this.creatingScenes) return;
+                this.creatingScenes = true;
+                const status = new Notice('Preparando notas de prueba…', 0);
+                try {
+                    const folder = await createTabletScenes(this.app.vault, this.persistence, name => {
+                        status.setMessage('Creando ' + name + '…');
+                    });
+                    new Notice('Notas listas en ' + folder, 9000);
+                } catch (error) {
+                    console.error('[ApoloCanvas] Scene creation failed', error);
+                    new Notice('Creación incompleta. Revisa la carpeta de pruebas y los guardados pendientes.', 9000);
+                } finally {
+                    status.hide();
+                    this.creatingScenes = false;
+                }
             },
         });
 
