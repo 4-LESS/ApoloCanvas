@@ -222,6 +222,7 @@
 
 .apolo-canvas-dry { pointer-events: none; }
 .apolo-canvas-wet { pointer-events: auto; }
+.apolo-canvas-focus-ink { pointer-events: none; }
 
 .apolo-canvas-readonly,
 .apolo-canvas-layer.is-readonly,
@@ -6305,4 +6306,88 @@ button.apolo-profile-cancel-btn,
 .mk-path-tree .mk-tree-node.apolo-satellite-hidden,
 .mk-path-tree .mk-tree-wrapper.apolo-satellite-hidden {
   display: none;
+}
+
+/* Native Focus / Fullscreen Box Mode (Approach C) */
+.apolo-focus-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: apoloFadeIn 0.2s ease;
+}
+
+.apolo-focus-close-btn {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--apolo-border, rgba(255, 255, 255, 0.14));
+  background: var(--apolo-bg-elevated, rgba(24, 24, 30, 0.9));
+  color: var(--apolo-text, #fff);
+  font-size: 12px;
+  cursor: pointer;
+  z-index: 55;
+}
+
+.is-focused-box {
+  position: relative;
+  z-index: 5;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+/* Native focused-block presentation on tablet and mobile. Keep the original
+   note pane in place while its linked ink is promoted above the blurred scene. */
+.apolo-native-focus .apolo-canvas-dry,
+.apolo-native-focus .apolo-canvas-highlighter {
+  filter: blur(7px);
+}
+.apolo-native-focus .apolo-canvas-focus-ink { filter: none; }
+.apolo-ui.apolo-native-focus .apolo-canvas-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 70;
+}
+.apolo-native-focus .apolo-focus-backdrop { background: rgba(0, 0, 0, 0.52); }
+
+@keyframes apoloFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Single bottom-right corner handle (width + height) */
+.apolo-box-corner-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 40px;
+  height: 40px;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 10;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.apolo-box-corner-handle::after {
+  content: '';
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 12px;
+  height: 12px;
+  border-right: 2.5px solid var(--text-muted, #888);
+  border-bottom: 2.5px solid var(--text-muted, #888);
+  border-bottom-right-radius: 3px;
+}
+
+.apolo-box-corner-handle:hover,
+.apolo-box-corner-handle:active {
+  opacity: 0.9;
 }

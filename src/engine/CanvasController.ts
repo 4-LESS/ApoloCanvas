@@ -119,6 +119,7 @@ import {
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
+import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, focusTransform, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
 import { PopoverController } from '../ui/kit/index.ts';
 import { createDotsIcon, DEFAULT_FAVORITES, isDarkTheme, PEN_PROFILES } from '../ui/theme.ts';
@@ -261,9 +262,11 @@ export class CanvasController {
     private readonly canvas = document.createElement('canvas');
     private readonly dryCanvas = document.createElement('canvas');
     private readonly highlighterDryCanvas = document.createElement('canvas');
+    private readonly focusCanvas = document.createElement('canvas');
     private readonly context: CanvasRenderingContext2D;
     private readonly dryContext: CanvasRenderingContext2D;
     private readonly highlighterDryContext: CanvasRenderingContext2D;
+    private readonly focusContext: CanvasRenderingContext2D;
 
     // UI Components
     private readonly uiRoot = document.createElement('div');
@@ -271,6 +274,14 @@ export class CanvasController {
     private estuche: ToolEstuche | null = null;
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
+    private focusBackdrop: HTMLElement | null = null;
+    private focusedBoxId: string | null = null;
+    private focusCamera = { zoom: 1, panX: 0, panY: 0 };
+    private focusGestureStart = { ...this.focusCamera };
+    private focusedBoxStyle: { position: string; left: string; top: string; width: string; height: string; transform: string; transformOrigin: string; zIndex: string } | null = null;
+    private preFocusState: { zoom: number; sx: number; sy: number; pos: string; inset: string; z: string; bg: string; width: string; height: string } | null = null;
+    private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
+    private boxWidths = new Map<string, number>();
     private toast: Toast | null = null;
     private boxMenu: BoxMenu | null = null;
     private readonly popoverController = new PopoverController();
@@ -426,6 +437,15 @@ export class CanvasController {
     private zoom = 1.0;
     private lastAppliedZoom = -1;
     private gestureDistance = 0;
+    private zoomAnimRaf = 0;
+    private wheelCommitTimer = 0;
+    private flingRaf = 0;
+    private panSample = { t: 0, vx: 0, vy: 0 };
+    private gestureStartTime = 0;
+    private gestureStartCenter = { x: 0, y: 0 };
+    private gestureStartDistance = 0;
+    private gestureMoved = false;
+    private gestureDirty = false;
     private gestureZoom = 1;
     private gestureWorldX = 0;
     private gestureWorldY = 0;
@@ -550,6 +570,9 @@ export class CanvasController {
         const highlighterDryContext = this.highlighterDryCanvas.getContext('2d', { alpha: true, desynchronized: false });
         if (!highlighterDryContext) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
         this.highlighterDryContext = highlighterDryContext;
+        const focusContext = this.focusCanvas.getContext('2d', { alpha: true, desynchronized: false });
+        if (!focusContext) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
+        this.focusContext = focusContext;
 
         this.originalScrollerPosition = scroller.style.position;
         this.originalScrollerOverflow = scroller.style.overflow;
@@ -562,7 +585,8 @@ export class CanvasController {
         this.canvas.className = 'apolo-canvas-surface apolo-canvas-wet';
         this.dryCanvas.className = 'apolo-canvas-surface apolo-canvas-dry';
         this.highlighterDryCanvas.className = 'apolo-canvas-surface apolo-canvas-highlighter apolo-canvas-dry';
-        this.layer.append(this.highlighterDryCanvas, this.dryCanvas, this.canvas);
+        this.focusCanvas.className = 'apolo-canvas-surface apolo-canvas-focus-ink';
+        this.layer.append(this.highlighterDryCanvas, this.dryCanvas, this.canvas, this.focusCanvas);
         scroller.appendChild(this.layer);
 
         // Mount decoupled UI components if not readonly
@@ -634,6 +658,7 @@ export class CanvasController {
             this.canvas.addEventListener('pointercancel', this.onTouchEnd, { passive: false });
             this.canvas.addEventListener('dblclick', this.onCanvasDblClick);
             this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+            this.scroller.addEventListener('wheel', this.onWheel, { capture: true, passive: false });
             window.addEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
             window.addEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
             window.addEventListener('keydown', this.onDocumentKeyDown);
@@ -651,6 +676,7 @@ export class CanvasController {
             this.lastScrollTop = currentTop;
             this.lastScrollLeft = currentLeft;
             this.renderDirty = true;
+            if (!this.liveBase) this.positionLayer(); // sync, no one-frame lag
             this.schedulePaint();
             this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
         };
@@ -1075,6 +1101,9 @@ export class CanvasController {
             },
             onDeleteBox: (boxId) => {
                 this.deleteBox(boxId);
+            },
+            onFullscreen: (boxId) => {
+                this.openBoxFullscreen(boxId);
             },
             onExportSvg: () => {
                 this.toast?.show('Exportación SVGcompanion disponible en paso d');
@@ -1905,6 +1934,57 @@ export class CanvasController {
                     handle.appendChild(bar);
                     el.appendChild(handle);
                 }
+
+                // 3. Single bottom-right corner handle: resizes width & height simultaneously
+                if (!el.querySelector('.apolo-box-corner-handle')) {
+                    const ch = document.createElement('div');
+                    ch.className = 'apolo-box-corner-handle';
+                    ch.setAttribute('role', 'separator');
+                    ch.setAttribute('aria-label', 'Redimensionar ancho y alto de la caja');
+                    ch.addEventListener('pointerdown', (ev: PointerEvent) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        const startX = ev.clientX;
+                        const startY = ev.clientY;
+                        const startW = el.offsetWidth;
+                        const startH = el.offsetHeight;
+                        const maxW = Math.max(startW, this.scroller.clientWidth - 24);
+                        const onMove = (me: PointerEvent) => {
+                            const nw = Math.max(280, Math.min(maxW, Math.round(startW + (me.clientX - startX) * 2 / this.zoom)));
+                            const nh = Math.max(120, Math.round(startH + (me.clientY - startY) / this.zoom));
+                            this.boxWidths.set(id, nw);
+                            BoxRegistry.setHeight(id, nh);
+                            el.style.setProperty('width', `${nw}px`, 'important');
+                            el.style.setProperty('max-width', 'none', 'important');
+                            el.style.setProperty('margin-left', '50%', 'important');
+                            el.style.setProperty('transform', 'translateX(-50%)', 'important');
+                            el.style.setProperty('height', `${nh}px`, 'important');
+                            el.style.setProperty('min-height', `${nh}px`, 'important');
+                            el.dataset.apoloHeight = String(nh);
+                            this.renderDirty = true;
+                            this.schedulePaint();
+                        };
+                        const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                            this.strokeCache.clear();
+                            this.rebuildIndex();
+                            this.persistSoon();
+                            this.renderDirty = true;
+                            this.schedulePaint();
+                        };
+                        window.addEventListener('pointermove', onMove);
+                        window.addEventListener('pointerup', onUp, { once: true });
+                    });
+                    el.appendChild(ch);
+                }
+                const customW = this.boxWidths.get(id);
+                if (customW) {
+                    el.style.setProperty('width', `${customW}px`, 'important');
+                    el.style.setProperty('max-width', 'none', 'important');
+                    el.style.setProperty('margin-left', '50%', 'important');
+                    el.style.setProperty('transform', 'translateX(-50%)', 'important');
+                }
             }
         }
     }
@@ -1922,10 +2002,11 @@ export class CanvasController {
         }
     }
 
-    private applyContentZoom(): void {
+    private applyContentZoom(live = false): void {
         const sizer = this.getSizerElement();
         if (!sizer) return;
 
+        const zoomChanged = this.lastAppliedZoom !== this.zoom;
         if (this.zoom <= 1.0) {
             if (this.lastAppliedZoom !== 1.0) {
                 sizer.style.transform = '';
@@ -1942,33 +2023,171 @@ export class CanvasController {
             }
             const baseHeight = sizer.offsetHeight;
             const baseWidth = sizer.offsetWidth;
-            const mb = `${Math.round(baseHeight * (this.zoom - 1))}px`;
-            const mr = `${Math.round(baseWidth * (this.zoom - 1))}px`;
-            if (sizer.style.marginBottom !== mb) sizer.style.marginBottom = mb;
-            if (sizer.style.marginRight !== mr) sizer.style.marginRight = mr;
+            // NOTE: no margins. margin-right on an auto-width block SHRINKS it (text reflows narrower
+            // -> sizer observer -> feedback loop). A transformed child already extends the scrollable
+            // overflow area, so the scroll extent is correct without any margin.
+            if (sizer.style.marginBottom) sizer.style.marginBottom = '';
+            if (sizer.style.marginRight) sizer.style.marginRight = '';
 
-            // Pan horizontal y vertical limitado estrictamente a los bordes
-            const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-            if (this.scroller.scrollLeft > maxScrollX) this.scroller.scrollLeft = maxScrollX;
-            if (this.scroller.scrollTop > maxScrollY) this.scroller.scrollTop = maxScrollY;
+            this.syncScrollSpacer();
+            const lim0 = this.scrollLimits();
+            if (this.scroller.scrollLeft > lim0.x) this.scroller.scrollLeft = lim0.x;
+            if (this.scroller.scrollTop > lim0.y) this.scroller.scrollTop = lim0.y;
 
             this.lastAppliedZoom = this.zoom;
         }
 
-        if (this.editor) {
+        if (this.editor && zoomChanged && !live) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             cm?.requestMeasure?.();
         }
     }
 
-    private setZoomLevel(newZoom: number): void {
-        const clampedZoom = Math.max(1.0, Math.min(3.0, newZoom));
-        if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
-        this.zoom = clampedZoom;
-        this.applyContentZoom();
+    /** Expensive, once-per-gesture work: caches, spatial index, CodeMirror measure, crisp re-raster. */
+    private commitZoom(): void {
+        this.gestureDirty = false;
+        this.endLiveTransform();
         this.blockPositionCache.clear();
         this.rebuildIndex();
+        const cm = (this.editor as any)?.cm as EditorView | undefined;
+        cm?.requestMeasure?.();
+        this.renderDirty = true;
+        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+        this.paint();
+    }
+
+    /** Max scroll from the real sizer size (works for any zoom). */
+    private scrollLimits(): { x: number; y: number } {
+        return {
+            x: Math.max(0, this.scroller.scrollWidth - this.scroller.clientWidth),
+            y: Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight),
+        };
+    }
+
+    private setScrollForFocal(worldX: number, worldY: number, focalX: number, focalY: number): void {
+        if (this.zoom <= 1.0) {
+            this.scroller.scrollLeft = 0;
+            return;
+        }
+        const lim = this.scrollLimits();
+        this.scroller.scrollLeft = focalScroll(worldX, this.zoom, focalX, lim.x);
+        this.scroller.scrollTop = focalScroll(worldY, this.zoom, focalY, lim.y);
+    }
+
+    private cancelMotion(): void {
+        if (this.zoomAnimRaf) { cancelAnimationFrame(this.zoomAnimRaf); this.zoomAnimRaf = 0; }
+        if (this.flingRaf) { cancelAnimationFrame(this.flingRaf); this.flingRaf = 0; }
+        if (this.gestureDirty) this.commitZoom();
+    }
+
+    /** Smooth animated zoom around a screen focal point (scroller-local px). */
+    private animateZoomTo(target: number, focalX: number, focalY: number, durationMs = 220): void {
+        const goal = clampZoom(target);
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom;
+        if (Math.abs(goal - from) < 0.005) return;
+        const worldX = (focalX + this.currentScrollLeft) / from;
+        const worldY = (focalY + this.currentScrollTop) / from;
+        const t0 = performance.now();
+        const step = (now: number): void => {
+            const t = Math.min(1, (now - t0) / durationMs);
+            const z = from + (goal - from) * easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(z, true);
+            this.setScrollForFocal(worldX, worldY, focalX, focalY);
+            if (t < 1) {
+                this.zoomAnimRaf = requestAnimationFrame(step);
+            } else {
+                this.zoomAnimRaf = 0;
+                this.setZoomLevel(goal, true);
+                this.setScrollForFocal(worldX, worldY, focalX, focalY);
+                this.commitZoom();
+            }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(step);
+    }
+
+    private startFling(vx: number, vy: number): void {
+        const state: FlingState = { vx, vy };
+        let last = performance.now();
+        const tick = (now: number): void => {
+            const dt = Math.min(48, now - last);
+            last = now;
+            const r = flingStep(state, dt);
+            const prevL = this.scroller.scrollLeft;
+            const prevT = this.scroller.scrollTop;
+            this.scroller.scrollLeft = prevL + r.dx;
+            this.scroller.scrollTop = prevT + r.dy;
+            const stuckX = Math.abs(this.scroller.scrollLeft - prevL) < 0.01;
+            const stuckY = Math.abs(this.scroller.scrollTop - prevT) < 0.01;
+            if (stuckX) state.vx = 0;
+            if (stuckY) state.vy = 0;
+            if (r.done || (stuckX && stuckY)) { this.flingRaf = 0; return; }
+            this.flingRaf = requestAnimationFrame(tick);
+        };
+        this.flingRaf = requestAnimationFrame(tick);
+    }
+
+    /** Two-finger tap: back to 100% if zoomed, otherwise fit the box under the fingers. */
+    private twoFingerTapToggle(cx: number, cy: number): void {
+        if (this.zoom > 1.05) {
+            this.animateZoomTo(1, cx, cy);
+            return;
+        }
+        const scrollerRect = this.scroller.getBoundingClientRect();
+        const boxes = Array.from(this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'));
+        let best: HTMLElement | null = null;
+        let bestDist = Infinity;
+        for (const el of boxes) {
+            const r = el.getBoundingClientRect();
+            const y = scrollerRect.top + cy;
+            const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+            if (d < bestDist) { bestDist = d; best = el; }
+        }
+        if (!best) {
+            this.animateZoomTo(2, cx, cy);
+            return;
+        }
+        const r = best.getBoundingClientRect();
+        const target = fitZoom(this.scroller.clientWidth, this.scroller.clientHeight, r.width, r.height);
+        const boxCx = r.left - scrollerRect.left + r.width / 2;
+        const boxCy = r.top - scrollerRect.top + r.height / 2;
+        const worldX = (boxCx + this.currentScrollLeft) / this.zoom;
+        const worldY = (boxCy + this.currentScrollTop) / this.zoom;
+        const focalX = this.scroller.clientWidth / 2;
+        const focalY = this.scroller.clientHeight / 2;
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        const from = this.zoom;
+        const sx0 = this.currentScrollLeft;
+        const sy0 = this.currentScrollTop;
+        const t0 = performance.now();
+        const run = (now: number): void => {
+            const t = Math.min(1, (now - t0) / 240);
+            const e = easeOutCubic(t);
+            this.gestureDirty = true;
+            this.setZoomLevel(from + (target - from) * e, true);
+            const lim = this.scrollLimits();
+            const tx = focalScroll(worldX, this.zoom, focalX, lim.x);
+            const ty = focalScroll(worldY, this.zoom, focalY, lim.y);
+            this.scroller.scrollLeft = sx0 + (tx - sx0) * e;
+            this.scroller.scrollTop = sy0 + (ty - sy0) * e;
+            if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
+            else { this.zoomAnimRaf = 0; this.commitZoom(); }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(run);
+    }
+
+    private setZoomLevel(newZoom: number, live = false): void {
+        const clampedZoom = clampZoom(newZoom);
+        if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
+        if (live) this.beginLiveTransform();
+        this.zoom = clampedZoom;
+        this.applyContentZoom(live);
+        if (live) this.updateLiveTransform(); else this.endLiveTransform();
+        if (!live) {
+            this.blockPositionCache.clear();
+            this.rebuildIndex();
+        }
         this.zoomPill?.setZoom(this.zoom);
         this.options.eventBus?.emit('zoom:changed', this.zoom);
         this.renderDirty = true;
@@ -1977,64 +2196,67 @@ export class CanvasController {
     }
 
     private readonly onWheel = (event: WheelEvent): void => {
+        if (this.focusedBoxId && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            const rect = this.scroller.getBoundingClientRect();
+            this.focusCamera = focusTransform(this.focusCamera, Math.exp(-event.deltaY * 0.01), {
+                x: event.clientX - rect.left - this.scroller.clientWidth / 2,
+                y: event.clientY - rect.top - this.scroller.clientHeight / 2,
+            });
+            this.applyFocusedBoxCamera();
+            return;
+        }
         if (event.ctrlKey || event.metaKey) {
             event.preventDefault();
-            const factor = event.deltaY < 0 ? 1.08 : 0.92;
-            const newZoom = Math.max(1.0, Math.min(3.0, this.zoom * factor));
-            if (Math.abs(newZoom - this.zoom) < 0.005) return;
+            this.cancelMotion();
+            const factor = Math.exp(-event.deltaY * 0.01);
+            const newZoom = clampZoom(this.zoom * factor);
+            if (Math.abs(newZoom - this.zoom) < 0.002) return;
 
             const rect = this.scroller.getBoundingClientRect();
             const mouseX = event.clientX - rect.left;
             const mouseY = event.clientY - rect.top;
-            const oldZoom = this.zoom;
-            const worldX = (mouseX + this.currentScrollLeft) / oldZoom;
-            const worldY = (mouseY + this.currentScrollTop) / oldZoom;
+            const worldX = (mouseX + this.currentScrollLeft) / this.zoom;
+            const worldY = (mouseY + this.currentScrollTop) / this.zoom;
 
-            this.setZoomLevel(newZoom);
-
-            if (newZoom > 1.0) {
-                const sizer = this.getSizerElement();
-                const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-                const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-                const maxScrollX = Math.max(0, Math.round(baseWidth * newZoom - this.scroller.clientWidth));
-                const maxScrollY = Math.max(0, Math.round(baseHeight * newZoom - this.scroller.clientHeight));
-
-                this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(worldX * newZoom - mouseX)));
-                this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, Math.round(worldY * newZoom - mouseY)));
-            } else {
-                this.scroller.scrollLeft = 0;
-            }
+            this.gestureDirty = true;
+            this.setZoomLevel(newZoom, true);
+            this.setScrollForFocal(worldX, worldY, mouseX, mouseY);
+            if (this.wheelCommitTimer) window.clearTimeout(this.wheelCommitTimer);
+            this.wheelCommitTimer = window.setTimeout(() => { this.wheelCommitTimer = 0; this.commitZoom(); }, 120);
         }
     };
 
+    private applyFocusedBoxCamera(): void {
+        const id = this.focusedBoxId;
+        if (!id) return;
+        const el = this.findSpaceElementById(id);
+        if (!el) return;
+        const w = el.offsetWidth, h = el.offsetHeight, z = this.focusCamera.zoom;
+        const left = (this.scroller.clientWidth - w * z) / 2 + this.focusCamera.panX;
+        const top = (this.scroller.clientHeight - h * z) / 2 + this.focusCamera.panY;
+        el.style.setProperty('position', 'fixed', 'important');
+        el.style.setProperty('left', `${this.scroller.getBoundingClientRect().left + left}px`, 'important');
+        el.style.setProperty('top', `${this.scroller.getBoundingClientRect().top + top}px`, 'important');
+        el.style.setProperty('width', `${w}px`, 'important');
+        el.style.setProperty('height', `${h}px`, 'important');
+        el.style.transformOrigin = 'top left';
+        el.style.setProperty('transform', `scale(${z})`, 'important');
+        this.renderDirty = true;
+        this.schedulePaint();
+    }
+
     private stepZoom(dir: number): void {
         const levels = [1.0, 1.25, 1.5, 2.0, 3.0];
-        const currentIdx = levels.findIndex(lvl => Math.abs(lvl - this.zoom) < 0.1);
-        let nextIdx = (currentIdx === -1 ? 0 : currentIdx) + dir;
-        nextIdx = Math.max(0, Math.min(levels.length - 1, nextIdx));
-        const newZoom = levels[nextIdx];
-        if (Math.abs(newZoom - this.zoom) < 0.01) return;
-
-        const oldZoom = this.zoom;
-        const centerX = this.scroller.clientWidth / 2;
-        const centerY = this.scroller.clientHeight / 2;
-        const worldX = (centerX + this.currentScrollLeft) / oldZoom;
-        const worldY = (centerY + this.currentScrollTop) / oldZoom;
-
-        this.setZoomLevel(newZoom);
-
-        if (newZoom > 1.0) {
-            const sizer = this.getSizerElement();
-            const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-            const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-            const maxScrollX = Math.max(0, Math.round(baseWidth * newZoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * newZoom - this.scroller.clientHeight));
-
-            this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(worldX * newZoom - centerX)));
-            this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, Math.round(worldY * newZoom - centerY)));
+        let idx = 0;
+        if (dir > 0) {
+            if (!levels.some(l => l > this.zoom + 0.02)) return;
+            idx = levels.findIndex(l => l > this.zoom + 0.02);
         } else {
-            this.scroller.scrollLeft = 0;
+            for (let i = 0; i < levels.length; i++) if (levels[i] < this.zoom - 0.02) idx = i;
         }
+        this.cancelMotion();
+        this.animateZoomTo(levels[idx], this.scroller.clientWidth / 2, this.scroller.clientHeight / 2);
     }
 
     private selectColorSlot(index: number): void {
@@ -2897,6 +3119,7 @@ export class CanvasController {
 
     destroy(): void {
         if (this.destroyed) return;
+        if (this.focusedBoxId) this.closeBoxFullscreen();
         this.destroyed = true;
 
         this.clearHoldToSnap();
@@ -2950,12 +3173,16 @@ export class CanvasController {
         this.canvas.removeEventListener('pointercancel', this.onTouchEnd);
         this.canvas.removeEventListener('dblclick', this.onCanvasDblClick);
         this.canvas.removeEventListener('wheel', this.onWheel);
+        this.scroller.removeEventListener('wheel', this.onWheel, { capture: true });
         window.removeEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
         window.removeEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
         window.removeEventListener('keydown', this.onDocumentKeyDown);
         window.removeEventListener('keyup', this.onDocumentKeyUp);
 
         if (this.frame) cancelAnimationFrame(this.frame);
+        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
+        if (this.flingRaf) cancelAnimationFrame(this.flingRaf);
+        if (this.wheelCommitTimer) window.clearTimeout(this.wheelCommitTimer);
 
         this.toolbar?.destroy();
         this.estuche?.destroy();
@@ -4251,12 +4478,20 @@ export class CanvasController {
 
                     const clampedLineNum = Math.min(cm.state.doc.lines, Math.max(1, targetLine + 1));
                     const line = cm.state.doc.line(clampedLineNum);
-                    const lineBlock = cm.lineBlockAt(line.from);
-                    const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                    const contentTop = contentEl
-                        ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                        : 0;
-                    const top = contentTop + lineBlock.top;
+                    // Use coordsAtPos when the line is mounted: cm.lineBlockAt().top is distorted
+                    // when CM6's requestMeasure() reads scaled getBoundingClientRect() under CSS zoom.
+                    const coords = cm.coordsAtPos(line.from);
+                    let top: number;
+                    if (coords) {
+                        top = (coords.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
+                    } else {
+                        const lineBlock = cm.lineBlockAt(line.from);
+                        const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
+                        const contentTop = contentEl
+                            ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
+                            : 0;
+                        top = contentTop + lineBlock.top / this.zoom;
+                    }
                     this.blockPositionCache.set(cacheKey, top);
                     this.blockPositionCache.set(blockId, top);
                     return top;
@@ -4284,6 +4519,121 @@ export class CanvasController {
     }
 
     private getElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
+        const cache = this.paintGeomCache;
+        if (!cache) return this.computeElementAnchorGeometry(blockId, anchorText);
+        const key = `${blockId}\u0000${anchorText ?? ''}`;
+        let hit = cache.get(key);
+        if (!hit) {
+            hit = this.computeElementAnchorGeometry(blockId, anchorText);
+            cache.set(key, hit);
+        }
+        return hit;
+    }
+
+    private openBoxFullscreen(boxId: string): void {
+        if (this.focusedBoxId) { this.closeBoxFullscreen(); return; }
+        const spaceEl = this.findSpaceElementById(boxId);
+        if (!spaceEl) return;
+
+        this.cancelMotion();
+        this.focusedBoxId = boxId;
+        this.focusCamera = { zoom: 1, panX: 0, panY: 0 };
+        this.focusedBoxStyle = { position: spaceEl.style.position, left: spaceEl.style.left, top: spaceEl.style.top, width: spaceEl.style.width, height: spaceEl.style.height, transform: spaceEl.style.transform, transformOrigin: spaceEl.style.transformOrigin, zIndex: spaceEl.style.zIndex };
+        const mobileFocus = document.body.classList.contains('is-mobile') || document.body.classList.contains('is-tablet');
+        this.preFocusState = {
+            zoom: this.zoom,
+            sx: this.currentScrollLeft,
+            sy: this.currentScrollTop,
+            pos: this.scroller.style.position,
+            inset: this.scroller.style.inset,
+            z: this.scroller.style.zIndex,
+            bg: this.scroller.style.background,
+            width: this.scroller.style.width,
+            height: this.scroller.style.height,
+        };
+        this.scroller.style.position = 'fixed';
+        const leaf = mobileFocus ? this.scroller.closest<HTMLElement>('.workspace-leaf') : null;
+        const viewport = leaf?.getBoundingClientRect();
+        this.scroller.style.inset = viewport ? `${viewport.top}px auto auto ${viewport.left}px` : '0';
+        if (viewport) {
+            this.scroller.style.width = `${viewport.width}px`;
+            this.scroller.style.height = `${viewport.height}px`;
+        }
+        this.scroller.style.zIndex = '45';
+        this.scroller.style.background = 'transparent';
+        this.scroller.classList.add('apolo-focus-mode');
+        this.uiRoot.classList.add('apolo-focus-mode');
+        this.scroller.classList.toggle('apolo-native-focus', mobileFocus);
+        this.uiRoot.classList.toggle('apolo-native-focus', mobileFocus);
+
+        // Blurred backdrop over the rest of the note
+        const backdrop = document.createElement('div');
+        backdrop.className = 'apolo-focus-backdrop';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'apolo-focus-close-btn';
+        closeBtn.textContent = 'Cerrar (Esc)';
+        closeBtn.addEventListener('click', () => this.closeBoxFullscreen());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) this.closeBoxFullscreen(); });
+        backdrop.appendChild(closeBtn);
+        this.scroller.appendChild(backdrop);
+        this.focusBackdrop = backdrop;
+        this.uiRoot.style.zIndex = '60';
+
+        spaceEl.classList.add('is-focused-box');
+        window.addEventListener('keydown', this.onFocusEsc);
+
+        this.applyFocusedBoxCamera();
+    }
+
+    private readonly onFocusEsc = (e: KeyboardEvent): void => {
+        if (e.key === 'Escape') { e.preventDefault(); this.closeBoxFullscreen(); }
+    };
+
+    private closeBoxFullscreen(): void {
+        window.removeEventListener('keydown', this.onFocusEsc);
+        if (this.focusedBoxId) {
+            const focused = this.findSpaceElementById(this.focusedBoxId);
+            focused?.classList.remove('is-focused-box');
+            if (focused && this.focusedBoxStyle) Object.assign(focused.style, this.focusedBoxStyle);
+            this.focusedBoxId = null;
+        }
+        this.focusedBoxStyle = null;
+        this.focusBackdrop?.remove();
+        this.focusBackdrop = null;
+        this.uiRoot.style.zIndex = '';
+        const prev = this.preFocusState;
+        this.preFocusState = null;
+        if (!prev) return;
+        this.scroller.style.position = prev.pos;
+        this.scroller.style.inset = prev.inset;
+        this.scroller.style.zIndex = prev.z;
+        this.scroller.style.background = prev.bg;
+        this.scroller.style.width = prev.width;
+        this.scroller.style.height = prev.height;
+        this.scroller.classList.remove('apolo-focus-mode');
+        this.uiRoot.classList.remove('apolo-focus-mode');
+        this.scroller.classList.remove('apolo-native-focus');
+        this.uiRoot.classList.remove('apolo-native-focus');
+        this.renderDirty = true;
+        this.schedulePaint();
+    }
+
+    /** Adjusts a box's local camera (Approach E). */
+    public setBoxCamera(boxId: string, zoom: number, panX = 0, panY = 0): void {
+        const z = Math.max(1, Math.min(4, zoom));
+        if (z <= 1.001 && Math.abs(panX) < 0.5 && Math.abs(panY) < 0.5) {
+            this.boxCameras.delete(boxId);
+        } else {
+            this.boxCameras.set(boxId, { zoom: z, panX, panY });
+        }
+        this.strokeCache.clear();
+        this.rebuildIndex();
+        this.renderDirty = true;
+        this.schedulePaint();
+    }
+
+    private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
         const scrollerRect = this.scroller.getBoundingClientRect();
         if (blockId.startsWith('space:')) {
             const spaceId = blockId.slice(6);
@@ -4291,9 +4641,11 @@ export class CanvasController {
             const spaceEl = this.findSpaceElementById(spaceId);
             if (spaceEl) {
                 const rect = spaceEl.getBoundingClientRect();
-                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom;
-                const scaleWidth = Math.max(1, rect.width / this.zoom);
-                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
+                // The focused element's DOM rect already includes the CSS scale.
+                const cam = spaceId === this.focusedBoxId ? undefined : this.boxCameras.get(spaceId);
+                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom + (cam?.panX ?? 0);
+                const scaleWidth = Math.max(1, rect.width / this.zoom) * (cam?.zoom ?? 1);
+                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (cam?.panY ?? 0);
                 const elH = Math.max(120, rect.height / this.zoom);
                 return { originX, scaleWidth, originY, boxHeight: elH || boxH, isBox: true };
             }
@@ -5949,8 +6301,6 @@ export class CanvasController {
     private positionLayer(): void {
         this.layer.style.top = `${this.currentScrollTop}px`;
         this.layer.style.left = `${this.currentScrollLeft}px`;
-        this.updateGridStepProperty();
-        this.syncBoxElements();
     }
 
     private resize(): void {
@@ -5969,6 +6319,8 @@ export class CanvasController {
         this.dryCanvas.style.height = `${height}px`;
         this.highlighterDryCanvas.style.width = `${width}px`;
         this.highlighterDryCanvas.style.height = `${height}px`;
+        this.focusCanvas.style.width = `${width}px`;
+        this.focusCanvas.style.height = `${height}px`;
 
         const maxDim = 4096;
         const targetW = Math.min(maxDim, Math.round(width * ratio));
@@ -5981,6 +6333,8 @@ export class CanvasController {
             this.dryCanvas.height = targetH;
             this.highlighterDryCanvas.width = targetW;
             this.highlighterDryCanvas.height = targetH;
+            this.focusCanvas.width = targetW;
+            this.focusCanvas.height = targetH;
             this.renderDirty = true;
         }
     }
@@ -5990,9 +6344,82 @@ export class CanvasController {
         this.frame = requestAnimationFrame(this.onAnimationFrame);
     }
 
+    private paintGeomCache: Map<string, { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean }> | null = null;
+    private lastPaintState = { zoom: 1, sx: 0, sy: 0 };
+    private liveBase: { zoom: number; sx: number; sy: number; ox: number; oy: number } | null = null;
+    private scrollSpacer: HTMLElement | null = null;
+
+    /** Sizer origin in scroller content coordinates (the transform-origin of the zoom). */
+    private sizerOrigin(): { x: number; y: number } {
+        const sizer = this.getSizerElement();
+        if (!sizer) return { x: 0, y: 0 };
+        const r = sizer.getBoundingClientRect();
+        const s = this.scroller.getBoundingClientRect();
+        return { x: r.left - s.left + this.scroller.scrollLeft, y: r.top - s.top + this.scroller.scrollTop };
+    }
+
+    /** Extends scrollable overflow so the right/bottom edge gets the same gutter as the left. */
+    private syncScrollSpacer(): void {
+        const sizer = this.getSizerElement();
+        if (!sizer) return;
+        if (!this.scrollSpacer) {
+            const sp = document.createElement('div');
+            sp.className = 'apolo-scroll-spacer';
+            sp.setAttribute('aria-hidden', 'true');
+            sp.style.cssText = 'position:absolute;width:1px;height:1px;visibility:hidden;pointer-events:none;';
+            this.scroller.appendChild(sp);
+            this.scrollSpacer = sp;
+        }
+        if (this.zoom <= 1.0) {
+            this.scrollSpacer.style.display = 'none';
+            return;
+        }
+        const o = this.sizerOrigin();
+        const gutterX = Math.max(0, o.x);
+        this.scrollSpacer.style.display = '';
+        this.scrollSpacer.style.left = `${Math.round(o.x + sizer.offsetWidth * this.zoom + gutterX)}px`;
+        this.scrollSpacer.style.top = `${Math.round(o.y + sizer.offsetHeight * this.zoom)}px`;
+    }
+
+    /** Freeze the current ink bitmap; the GPU transforms it while the gesture runs. */
+    private beginLiveTransform(): void {
+        if (this.liveBase) return;
+        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+        if (this.renderDirty) this.paint();
+        const o = this.sizerOrigin();
+        this.liveBase = { ...this.lastPaintState, ox: o.x, oy: o.y };
+        this.layer.style.transformOrigin = '0 0';
+        this.layer.style.willChange = 'transform';
+    }
+
+    private updateLiveTransform(): void {
+        const b = this.liveBase;
+        if (!b) return;
+        const k = this.zoom / b.zoom;
+        this.layer.style.transform = `translate(${(b.sx - b.ox) * (k - 1)}px, ${(b.sy - b.oy) * (k - 1)}px) scale(${k})`;
+    }
+
+    private endLiveTransform(): void {
+        if (!this.liveBase) return;
+        this.liveBase = null;
+        this.layer.style.transform = '';
+        this.layer.style.willChange = '';
+    }
+
     private paint(): void {
+        if (this.destroyed || this.liveBase) return;
+        this.paintGeomCache = new Map();
+        try {
+            this.paintInner();
+        } finally {
+            this.paintGeomCache = null;
+        }
+        this.lastPaintState = { zoom: this.zoom, sx: this.currentScrollLeft, sy: this.currentScrollTop };
+    }
+
+    private paintInner(): void {
         if (this.destroyed) return;
-        this.applyContentZoom();
+        if (this.lastAppliedZoom !== this.zoom) this.applyContentZoom();
         this.positionLayer();
 
         const ratio = Math.max(1, window.devicePixelRatio || 1);
@@ -6009,6 +6436,8 @@ export class CanvasController {
             this.dryContext.clearRect(0, 0, this.dryCanvas.width, this.dryCanvas.height);
             this.highlighterDryContext.setTransform(1, 0, 0, 1, 0, 0);
             this.highlighterDryContext.clearRect(0, 0, this.highlighterDryCanvas.width, this.highlighterDryCanvas.height);
+            this.focusContext.setTransform(1, 0, 0, 1, 0, 0);
+            this.focusContext.clearRect(0, 0, this.focusCanvas.width, this.focusCanvas.height);
 
             const m0 = ratio * this.zoom;
             const m3 = ratio * this.zoom;
@@ -6017,6 +6446,7 @@ export class CanvasController {
 
             this.dryContext.setTransform(m0, 0, 0, m3, m4, m5);
             this.highlighterDryContext.setTransform(m0, 0, 0, m3, m4, m5);
+            this.focusContext.setTransform(m0, 0, 0, m3, m4, m5);
 
             const buffer = 200;
             const viewport: BoundingBox = {
@@ -6038,7 +6468,11 @@ export class CanvasController {
                         continue;
                     }
                 }
-                if (this.isHighlighter(element)) {
+                const isFocusedInk = !!this.focusedBoxId && element.blockId === `space:${this.focusedBoxId}`;
+                if (isFocusedInk) {
+                    if (this.isHighlighter(element)) this.paintHighlighterStroke(element as StrokeElement, this.focusContext, isDark);
+                    else this.paintElement(element, this.focusContext);
+                } else if (this.isHighlighter(element)) {
                     this.paintHighlighterStroke(element as StrokeElement, this.highlighterDryContext, isDark);
                 } else {
                     this.paintElement(element, this.dryContext);
@@ -6789,8 +7223,10 @@ export class CanvasController {
         if (event.pointerType !== 'touch') return;
         const isPenGated = this.input ? this.input.shouldRejectTouch() : false;
         this.touches.set(event.pointerId, this.localTouch(event));
+        this.cancelMotion();
 
         if (this.touches.size === 1) {
+            this.panSample = { t: performance.now(), vx: 0, vy: 0 };
             const timeSinceLast = Date.now() - this.lastTouchEndTime;
             const distSinceLast = Math.hypot(
                 event.clientX - this.lastTouchEndPos.x,
@@ -6908,14 +7344,22 @@ export class CanvasController {
 
                 if (this.singleTouchPanned) {
                     event.preventDefault();
-                    const sizer = this.getSizerElement();
-                    const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-                    const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
-                    const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-                    const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-
-                    this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, this.scroller.scrollLeft - dx));
-                    this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, this.scroller.scrollTop - dy));
+                    if (this.focusedBoxId) {
+                        this.focusCamera.panX += dx;
+                        this.focusCamera.panY += dy;
+                        this.applyFocusedBoxCamera();
+                        return;
+                    }
+                    // Native-like: scroller clamps itself; no integer rounding; track velocity for fling.
+                    this.scroller.scrollLeft -= dx;
+                    this.scroller.scrollTop -= dy;
+                    const now = performance.now();
+                    const dt = Math.max(1, now - this.panSample.t);
+                    this.panSample = {
+                        t: now,
+                        vx: 0.6 * (-dx / dt) + 0.4 * this.panSample.vx,
+                        vy: 0.6 * (-dy / dt) + 0.4 * this.panSample.vy,
+                    };
                 }
             }
         } else if (this.touches.size >= 2) {
@@ -6955,10 +7399,29 @@ export class CanvasController {
         }
 
         if (this.touches.size < 2) {
-            this.gestureDistance = 0;
-            // On releasing two-finger pinch gesture, re-rasterize dry canvas to zoom * devicePixelRatio
-            this.renderDirty = true;
-            this.schedulePaint();
+            if (this.gestureDistance && this.gestureStartTime && !this.gestureMoved
+                && performance.now() - this.gestureStartTime < 300 && !wasPalmRejected) {
+                // Two-finger tap: toggle fit-to-box / 100%
+                this.gestureStartTime = 0;
+                this.gestureDistance = 0;
+                if (this.focusedBoxId) {
+                    this.focusCamera = { zoom: 1, panX: 0, panY: 0 };
+                    this.applyFocusedBoxCamera();
+                } else this.twoFingerTapToggle(this.gestureStartCenter.x, this.gestureStartCenter.y);
+            } else {
+                this.gestureDistance = 0;
+                this.gestureStartTime = 0;
+                // Single commit per gesture: crisp re-raster, caches, CodeMirror measure.
+                if (this.gestureDirty) this.commitZoom();
+                else { this.renderDirty = true; this.schedulePaint(); }
+            }
+        }
+
+        if (!this.focusedBoxId && wasPanned && this.touches.size === 0 && !wasPalmRejected) {
+            const age = performance.now() - this.panSample.t;
+            if (age < 80 && Math.hypot(this.panSample.vx, this.panSample.vy) > 0.05) {
+                this.startFling(this.panSample.vx, this.panSample.vy);
+            }
         }
         try { if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId); } catch { /* best effort */ }
 
@@ -7015,9 +7478,14 @@ export class CanvasController {
         const dy = points[1].y - points[0].y;
         this.gestureDistance = Math.max(1, Math.hypot(dx, dy));
         this.gestureZoom = this.zoom;
+        this.focusGestureStart = { ...this.focusCamera };
         const centerX = (points[0].x + points[1].x) / 2;
         const centerY = (points[0].y + points[1].y) / 2;
         this.lastGestureCenter = { x: centerX, y: centerY };
+        this.gestureStartTime = performance.now();
+        this.gestureStartCenter = { x: centerX, y: centerY };
+        this.gestureStartDistance = this.gestureDistance;
+        this.gestureMoved = false;
         this.gestureWorldX = (centerX + this.currentScrollLeft) / this.zoom;
         this.gestureWorldY = (centerY + this.currentScrollTop) / this.zoom;
     }
@@ -7036,25 +7504,31 @@ export class CanvasController {
         const deltaY = centerY - this.lastGestureCenter.y;
         this.lastGestureCenter = { x: centerX, y: centerY };
 
-        const sizer = this.getSizerElement();
-        const baseWidth = sizer?.offsetWidth ?? this.scroller.clientWidth;
-        const baseHeight = sizer?.offsetHeight ?? this.scroller.clientHeight;
+        if (!this.gestureMoved
+            && (Math.hypot(centerX - this.gestureStartCenter.x, centerY - this.gestureStartCenter.y) > 14
+                || Math.abs(distance - this.gestureStartDistance) > 14)) {
+            this.gestureMoved = true;
+        }
+        if (!this.gestureMoved) return;
 
-        const distanceRatio = distance / this.gestureDistance;
-        const isPinch = Math.abs(distanceRatio - 1.0) > 0.05;
-        if (isPinch) {
-            const newZoom = Math.max(1.0, Math.min(3.0, (this.gestureZoom * distance) / this.gestureDistance));
-            this.setZoomLevel(newZoom);
+        if (this.focusedBoxId) {
+            const cx = this.scroller.clientWidth / 2, cy = this.scroller.clientHeight / 2;
+            this.focusCamera = focusTransform(this.focusGestureStart, distance / this.gestureDistance,
+                { x: this.gestureStartCenter.x - cx, y: this.gestureStartCenter.y - cy },
+                { x: centerX - cx, y: centerY - cy });
+            this.applyFocusedBoxCamera();
+            return;
+        }
+
+        // Continuous pinch (no dead zone). Live = cheap path; heavy commit happens on release.
+        const newZoom = clampZoom((this.gestureZoom * distance) / this.gestureDistance);
+        if (Math.abs(newZoom - this.zoom) > 0.0005) {
+            this.gestureDirty = true;
+            this.setZoomLevel(newZoom, true);
         }
 
         if (this.zoom > 1.0) {
-            const maxScrollX = Math.max(0, Math.round(baseWidth * this.zoom - this.scroller.clientWidth));
-            const maxScrollY = Math.max(0, Math.round(baseHeight * this.zoom - this.scroller.clientHeight));
-
-            const targetScrollLeft = Math.max(0, Math.min(maxScrollX, Math.round(this.gestureWorldX * this.zoom - centerX)));
-            const targetScrollTop = Math.max(0, Math.min(maxScrollY, Math.round(this.gestureWorldY * this.zoom - centerY)));
-            this.scroller.scrollLeft = targetScrollLeft;
-            this.scroller.scrollTop = targetScrollTop;
+            this.setScrollForFocal(this.gestureWorldX, this.gestureWorldY, centerX, centerY);
         } else {
             // At 1.0 zoom: two-finger scroll navigation
             const maxScrollX = Math.max(0, this.scroller.scrollWidth - this.scroller.clientWidth);

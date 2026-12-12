@@ -16,6 +16,7 @@ export interface BoxMenuCallbacks {
     onSetBgTheme?: (boxId: string, theme: BoxBgTheme) => void;
     onToggleBorderOutline?: (boxId: string, outline: boolean) => void;
     onExportSvg?: (boxId: string) => void;
+    onFullscreen?: (boxId: string) => void;
 }
 
 export interface BoxMenuState {
@@ -658,6 +659,21 @@ export class BoxMenu implements PopoverInstance {
             this.hide();
         });
         actionsRow.appendChild(fitBtn);
+
+        if (this.callbacks.onFullscreen) {
+            const fsBtn = document.createElement('button');
+            fsBtn.className = 'apolo-box-menu-action-btn';
+            fsBtn.type = 'button';
+            fsBtn.title = 'Pantalla completa';
+            fsBtn.setAttribute('aria-label', 'Abrir caja en pantalla completa');
+            fsBtn.textContent = '⛶';
+            this.bindButtonAction(fsBtn, () => {
+                const id = this.currentBoxId;
+                this.hide();
+                this.callbacks.onFullscreen?.(id);
+            });
+            actionsRow.appendChild(fsBtn);
+        }
 
         // Action 2: Limpiar trazos
         const clearBtn = document.createElement('button');
