@@ -144,18 +144,18 @@
    Scoped Button Reset (Zero !important, High Specificity against Obsidian)
    Neutralizes Obsidian button:not(.clickable-icon) and .is-tablet styles.
    ========================================================================== */
-.apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-tablet .apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-tablet .apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-tablet .apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-tablet .apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-mobile .apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-mobile .apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-mobile .apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
-.is-mobile .apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.apolo-card-menu-btn):not(.apolo-card-rename-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn) {
+.apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-tablet .apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-tablet .apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-tablet .apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-tablet .apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-mobile .apolo-ui button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-mobile .apolo-space-block button:not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-mobile .apolo-ui button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn),
+.is-mobile .apolo-space-block button:not(.clickable-icon):not(.apolo-box-options-btn):not(.apolo-toolbar-btn):not(.popover-swatch-circle):not(.color-picker-sample-swatch):not(.color-quick-circle):not(.color-matrix-cell):not(.apolo-swatch-btn):not(.apolo-box-menu-close):not(.apolo-box-menu-tile):not(.apolo-box-menu-seg-btn):not(.apolo-box-menu-swatch):not(.apolo-box-menu-action-btn):not(.shape-btn):not(.shape-grid-btn):not(.prop-btn):not(.line-chip):not(.fill-chip):not(.fill-swatch):not(.shape-pager-btn):not(.color-picker-tab-btn):not(.seg-btn):not(.cell):not(.swatch):not(.ibtn):not(.cp-action):not(.color-action-btn):not(.color-eyedropper-btn):not(.hl-tip-btn) {
   all: unset;
   box-sizing: border-box;
   display: inline-flex;
@@ -223,7 +223,6 @@
 .apolo-canvas-dry { pointer-events: none; }
 .apolo-canvas-wet { pointer-events: auto; }
 
-.apolo-canvas-readonly,
 .apolo-canvas-layer.is-readonly,
 .apolo-canvas-layer.is-readonly .apolo-canvas-surface,
 .apolo-canvas-layer.is-readonly .apolo-canvas-wet,
@@ -440,7 +439,6 @@
 /* Tool icon wrapper */
 .apolo-tool-icon-wrap {
   position: relative;
-  z-1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -583,10 +581,6 @@
   border-radius: 50%;
   transition: all 0.12s ease;
 }
-
-.apolo-thick-fine .apolo-thickness-dot { width: 5px; height: 5px; }
-.apolo-thick-medium .apolo-thickness-dot { width: 9px; height: 9px; }
-.apolo-thick-thick .apolo-thickness-dot { width: 14px; height: 14px; }
 
 /* Grid button */
 .apolo-ui .apolo-canvas-toolbar button.apolo-grid-btn.is-active,
@@ -1138,196 +1132,10 @@
   -webkit-backdrop-filter: blur(25px);
 }
 
-.apolo-estuche-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-
-.apolo-estuche-title-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.apolo-estuche-icon {
-  color: var(--apolo-accent);
-}
-
-.apolo-estuche-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--apolo-text);
-  margin: 0;
-}
-
-.apolo-ui .apolo-estuche-close-btn {
-  background: transparent;
-  border: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 18px;
-  cursor: pointer;
-  color: var(--apolo-text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.apolo-ui .apolo-estuche-close-btn:hover {
-  background: var(--apolo-bg-alt);
-  color: var(--apolo-text);
-}
-
-/* Profiles Grid */
-.apolo-profiles-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.apolo-profile-card {
-  text-align: left;
-  border: 1px solid var(--apolo-border);
-  background: var(--apolo-bg);
-  border-radius: 14px;
-  padding: 10px 12px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  transition: all 0.12s ease;
-  min-height: 80px;
-}
-
-.apolo-profile-card:hover {
-  background: var(--apolo-bg-alt);
-}
-
-.apolo-profile-card.is-active {
-  border: 2px solid var(--apolo-accent);
-  background: var(--apolo-accent-subtle);
-  padding: 9px 11px;
-}
-
 .apolo-profile-name {
   font-size: 13px;
   font-weight: 600;
   color: var(--apolo-text);
-}
-
-.apolo-profile-wave {
-  width: 100%;
-  height: 38px;
-}
-
-/* Shapes Row (5 icons without text) */
-.apolo-shapes-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.apolo-shape-icon-btn {
-  height: 60px;
-  border-radius: 14px;
-  border: 1px solid var(--apolo-border);
-  background: var(--apolo-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--apolo-text);
-  transition: all 0.12s ease;
-  padding: 0;
-}
-
-.apolo-shape-icon-btn:hover {
-  background: var(--apolo-bg-alt);
-}
-
-.apolo-shape-icon-btn.is-active {
-  border: 2px solid var(--apolo-accent);
-  background: var(--apolo-accent-subtle);
-  color: var(--apolo-accent);
-}
-
-/* Eraser Modes */
-.apolo-eraser-modes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.apolo-eraser-mode-card {
-  text-align: left;
-  border: 1px solid var(--apolo-border);
-  background: var(--apolo-bg);
-  border-radius: 14px;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  min-height: 70px;
-}
-
-.apolo-eraser-mode-card:hover {
-  background: var(--apolo-bg-alt);
-}
-
-.apolo-eraser-mode-card.is-active {
-  border: 2px solid var(--apolo-accent);
-  background: var(--apolo-accent-subtle);
-}
-
-.apolo-eraser-mode-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--apolo-text);
-}
-
-.apolo-eraser-mode-desc {
-  margin-top: 2px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--apolo-text-muted);
-}
-
-.apolo-eraser-size-section {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--apolo-border);
-}
-
-.apolo-eraser-size-wrap {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.apolo-eraser-preview-dot {
-  border-radius: 50%;
-  border: 2px solid var(--apolo-text);
-  box-sizing: border-box;
-  display: inline-block;
-  flex-shrink: 0;
-}
-
-/* Sliders */
-.apolo-sliders-list {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.apolo-slider-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
 }
 
 .apolo-slider-label {
@@ -1335,14 +1143,6 @@
   font-weight: 600;
   color: var(--apolo-text);
   flex-shrink: 0;
-}
-
-.apolo-slider-track-wrap {
-  flex: 1;
-  position: relative;
-  height: 6px;
-  display: flex;
-  align-items: center;
 }
 
 .apolo-slider-input {
@@ -1358,14 +1158,6 @@
   outline: none;
 }
 
-.apolo-slider-value {
-  width: 48px;
-  text-align: right;
-  color: var(--apolo-text-muted);
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
 .apolo-section-label {
   font-size: 13px;
   font-weight: 700;
@@ -1373,127 +1165,11 @@
   margin-top: 14px;
 }
 
-/* Colors & HEX */
-.apolo-colors-row {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.apolo-palette-swatch {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  position: relative;
-  transition: transform 0.12s ease;
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
-}
-
-.apolo-palette-swatch:hover {
-  transform: scale(1.1);
-}
-
-.apolo-ui .apolo-palette-swatch.is-active,
-.apolo-palette-swatch.is-active {
-  box-shadow: 0 0 0 2px var(--apolo-bg), 0 0 0 4px var(--apolo-accent);
-}
-
-.apolo-add-color-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--apolo-bg);
-  border: 1.5px dashed var(--apolo-text-muted);
-  color: var(--apolo-text-muted);
-  font-size: 18px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-}
-
-.apolo-hex-group {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.apolo-hex-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--apolo-text);
-}
-
-.apolo-hex-input {
-  width: 110px;
-  height: 36px;
-  border: 1px solid var(--apolo-border);
-  border-radius: 10px;
-  padding: 0 10px;
-  font-size: 14px;
-  color: var(--apolo-text);
-  background: var(--apolo-bg);
-  box-sizing: border-box;
-  outline: none;
-}
-
-/* Favorites section inside Estuche */
-.apolo-favorites-section {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--apolo-border);
-}
-
 .apolo-favorites-list {
   margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.apolo-favorite-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.apolo-fav-card-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
-}
-
-.apolo-favorite-row-label {
-  flex: 1;
-  font-size: 13px;
-  color: var(--apolo-text);
-}
-
-.apolo-fav-action-btn {
-  border: 1px solid var(--apolo-border);
-  background: transparent;
-  color: var(--apolo-text);
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.apolo-fav-action-btn:hover {
-  background: var(--apolo-bg-alt);
 }
 
 /* Toggles */
@@ -2226,20 +1902,21 @@
 }
 
 /* ==========================================================================
-   Drawing Box Options Button (Top-right 3-dots) & Resize Handle (Bottom)
+   Box controls: focus on the left, options on the right, height below
    Visible únicamente en Modo Edición
    ========================================================================== */
+.apolo-focus-viewport > button.apolo-box-options-btn,
 .is-tablet .apolo-space-block .apolo-box-options-btn,
 .is-mobile .apolo-space-block .apolo-box-options-btn,
 .apolo-space-block .apolo-box-options-btn,
 .apolo-box-options-btn {
   display: inline-flex;
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 2px;
+  right: 6px;
   left: auto;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border-radius: 6px;
   align-items: center;
   justify-content: center;
@@ -2249,7 +1926,7 @@
   color: var(--text-muted);
   cursor: pointer;
   z-index: 5;
-  opacity: 0.35;
+  opacity: .65;
   transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
   padding: 0;
   pointer-events: auto;
@@ -2258,10 +1935,13 @@
   -webkit-user-select: none;
 }
 
-.apolo-box-options-btn::before {
-  content: "";
-  position: absolute;
-  inset: -6px;
+:is(.apolo-space-block, .apolo-space, .apolo-space-widget, [data-apolo-space], .apolo-focus-viewport) button.apolo-box-options-btn:is(.apolo-box-expand, .apolo-focus-back) {
+  right: auto;
+  left: 6px;
+}
+
+.apolo-focus-viewport > button.apolo-box-options-btn {
+  z-index: calc(var(--apolo-layer-canvas, 6) + 1);
 }
 
 .apolo-box-options-btn svg,
@@ -5406,18 +5086,6 @@ button.apolo-profile-cancel-btn,
   border-top: 2px solid var(--accent);
 }
 
-/* ---- Compatibilidad con botones heredados en tests ---- */
-.apolo-ui .apolo-favorite-reorder-btn,
-.apolo-favorite-reorder-btn {
-  all: unset;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  color: var(--apolo-text-muted, #888);
-  cursor: pointer;
-}
-
 /* =========================================================================
    Apolo Estuche de Formas (Mockup Compact Refactor)
    Target: Galaxy Tab S10 with S-Pen & touch priority
@@ -6305,4 +5973,59 @@ button.apolo-profile-cancel-btn,
 .mk-path-tree .mk-tree-node.apolo-satellite-hidden,
 .mk-path-tree .mk-tree-wrapper.apolo-satellite-hidden {
   display: none;
+}
+
+/* Dedicated paper sits outside the editor. Only the ink layer changes parents. */
+.apolo-focus-view,
+.apolo-ui.is-apolo-focusing {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.apolo-ui.is-apolo-focusing { z-index: 1001; pointer-events: none; }
+.apolo-focus-view {
+  background: var(--background-primary-alt, var(--background-primary));
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+}
+.apolo-focus-bounds {
+  position: absolute;
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+         env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.apolo-focus-viewport {
+  position: absolute;
+  inset: 64px 16px 16px;
+  overflow: hidden;
+  contain: strict;
+}
+.apolo-focus-bounds[data-slot="ml"] .apolo-focus-viewport { left: 88px; }
+.apolo-focus-bounds[data-slot="mr"] .apolo-focus-viewport { right: 88px; }
+.apolo-focus-bounds[data-slot="tc"] .apolo-focus-viewport { top: 86px; }
+.apolo-focus-bounds[data-slot="bc"] .apolo-focus-viewport { bottom: 86px; }
+.apolo-focus-bounds[data-slot="tc"] { top: calc(48px + env(safe-area-inset-top, 0px)); }
+.apolo-focus-viewport .apolo-focus-paper {
+  position: absolute !important;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+  margin: 0 !important;
+  transition: none;
+  border-radius: 8px !important;
+  background-origin: border-box;
+}
+.apolo-focus-viewport .apolo-focus-paper[data-apolo-accent="none"] {
+  border-left: 0 !important;
+}
+.apolo-focus-viewport .apolo-canvas-layer {
+  clip-path: inset(0 var(--apolo-paper-side, 0px) var(--apolo-paper-bottom, 0px));
+}
+.apolo-ui.is-apolo-focusing .apolo-zoom-pill {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apolo-canvas-toolbar { transition: none !important; }
 }

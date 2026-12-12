@@ -19,6 +19,7 @@ export interface BoxMenuCallbacks {
 }
 
 export interface BoxMenuState {
+    focused?: boolean;
     gridStyle: BoxGridStyle;
     gridDensity: number;
     accentColor?: BoxAccentColor;
@@ -685,7 +686,7 @@ export class BoxMenu implements PopoverInstance {
             this.callbacks.onDeleteBox(id);
             this.hide();
         });
-        actionsRow.appendChild(delBtn);
+        if (!state.focused) actionsRow.appendChild(delBtn);
 
         this.container.appendChild(actionsRow);
     }

@@ -97,6 +97,7 @@ export function createMockEnvironment(options: MockEnvironmentOptions = {}): any
             overflowX: '',
             overflowY: '',
             setProperty: (k: string, v: string) => { styleObj[k] = v; },
+            removeProperty: (k: string) => { delete styleObj[k]; },
             getPropertyValue: (k: string) => styleObj[k] ?? '',
         };
 

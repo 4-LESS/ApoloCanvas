@@ -378,7 +378,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
                 // En modo lectura no se muestran asas ni botones de menú; sólo la caja y sus trazos
                 const existingHandle = s.querySelector('.apolo-box-handle');
-                const existingOptions = s.querySelector('.apolo-box-options-btn');
+                const existingOptions = s.querySelector('.apolo-box-options-btn:not(.apolo-box-expand)');
                 if (isPreview) {
                     if (existingHandle) existingHandle.remove();
                     if (existingOptions) existingOptions.remove();
@@ -626,6 +626,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     setPenInput(value: boolean): void {
+        if (this.controller?.isBoxFocused) return;
         this.settings.penInputEnabled = value;
         if (this.settings.toolState) {
             this.settings.toolState.penEnabled = value;
@@ -859,6 +860,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             id: 'apolo-focus-editor',
             name: 'Enfocar editor de texto',
             callback: () => {
+                if (this.controller?.isBoxFocused) return;
                 this.controller?.setPenEnabled(false);
                 const view = this.app.workspace.getActiveViewOfType(MarkdownView);
                 view?.editor?.focus();
@@ -1002,6 +1004,8 @@ export default class ApoloCanvasPlugin extends Plugin {
             return;
         }
 
+        // While the paper owns input, keep typing shortcuts away from the underlying note.
+        if (this.controller?.isBoxFocused) return;
         // Printable text key press -> switch to text editing mode automatically
         if (this.settings.penInputEnabled && !event.ctrlKey && !event.altKey && !event.metaKey && (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Enter')) {
             const view = this.app.workspace.getActiveViewOfType(MarkdownView);

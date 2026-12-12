@@ -1,0 +1,46 @@
+# Fase 5.3 · Validación de integración
+
+12 de diciembre de 2026 · `feat/zoom-pan` · revisión ejecutable `4d41b86` · base `main` y remoto `3e8e0ca`.
+
+**Resultado.** Validación de integración aprobada para preparar 5.4. La validación en tablet se realizó con la versión 0.1.0, antes del cambio de metadatos de 5.4. Esta comprobación cubre la distribución y navegación de Focus. Los criterios de estabilidad de 1.0 siguen en el [plan](IMPLEMENTATION_PLAN.md).
+
+## Reproducción en PC
+
+1. Exportar los archivos versionados a un directorio vacío mediante `git archive --format=tar -o source.tar 4d41b86` y extraer con `tar -xf source.tar -C <directorio>`. Usar Node 24.15.0 y npm 11.4.2 en Windows.
+2. Desde la copia ejecutar `npm ci --no-audit --no-fund` y `npm test`. Se instalaron 41 paquetes. Pasaron 488 pruebas en 92 suites, sin fallos, omisiones ni cancelaciones.
+3. Ejecutar dos veces `npm run build` y `node --check main.js`. Ambos ciclos de TypeScript y esbuild finalizaron correctamente. Comparar los tres archivos con `Get-FileHash` y con `sha256sum` en Android. Los hashes siguientes corresponden a los archivos de distribución de Windows y Android, incluidos sus finales de línea.
+4. Analizar el CSS con esbuild en modo CSS. Cero advertencias. El bundle de producción carece de referencia a sourcemap y de Shizuku. Sus módulos externos detectados son `obsidian`, `@codemirror/state` y `@codemirror/view`.
+
+| Archivo | Bytes | SHA-256 |
+|---|---:|---|
+| main.js | 624449 | `fea9ae608a0d2f04c70d90fd9fae94b95d55e7a07b348522d9a1c2f6128b87df` |
+| styles.css | 182484 | `b36ccc5f398856026b4eac1f9b44e09225335ddbb00dee416783d333a50021a5` |
+| manifest.json | 272 | `c825c2f54e19e0b25815447833d3bc74ca5082866940b7b72fa0dbe992ff67e7` |
+
+## Revisión frente a main
+
+- `git diff --check main...4d41b86` sin errores. La revisión abarca 24 archivos antes del informe. Sin commits exclusivos de main en el momento de verificar.
+- Revisados los cambios en navegación, cámara, rasterización, límites de historial, retorno al editor, controles, estilos, pruebas y documentación. La ruta de edición filtra por caja y el guardado conserva el documento completo. La cola compartida y el formato V2 quedan fuera de los cambios de esta rama.
+- La primera instalación limpia pasó 487 pruebas, pero el lockfile declaraba 2.0.0 en dos campos raíz. Se alinearon con 0.1.0 sin alterar dependencias. [Prueba añadida](tests/ReleaseMetadata.test.ts) para cotejar identificador y versión en los tres archivos de metadatos. Se repitió la instalación desde cero tras la corrección.
+
+## Galaxy Tab S10+ · SM-X820
+
+Android 17, Obsidian 1.15.1, orientación horizontal, 2800 × 1752, tema oscuro. Verificación mediante ADB sobre una nota existente con dos cajas, escritura libre y diagramas. Sin instalación adicional ni edición de contenido.
+
+| Caso | Resultado observado |
+|---|---|
+| Recarga | Los tres archivos instalados coincidían con el build, pero la sesión abierta aún mostraba los controles anteriores. Tras reiniciar Obsidian aparecieron los iconos correctos y desapareció el tirador lateral. |
+| Entrada | Primera apertura al 90 %, acento completo, barra inferior reubicada y herramienta seleccionada conservada. |
+| Controles | Salida a la izquierda y menú a la derecha. Se abrió el panel de fondo, espaciado y acento sin cambiar opciones. |
+| Cámara | Reducción hasta 50 %, reapertura al 50 %, ajuste al 100 % y ampliación hasta 400 % con los botones. |
+| Retorno | Salida por icono y por Escape. Regresaron la barra, el zoom del editor al 100 %, las cajas y la tinta exterior. Se restauró el modo lectura. |
+| Transición | En una captura de salida al 50 % se decodificaron 30 fotogramas a 1400 × 876. La región central mantuvo píxeles de tinta visibles. Es una comprobación puntual, sin medición de FPS ni garantía de continuidad de cada trazo. |
+| Integridad | Las huellas del Markdown, JSON global y manifiesto permanecieron iguales desde antes del reinicio. Las de ambos SVG permanecieron iguales desde antes de la primera salida hasta el regreso a lectura. |
+
+**Pendiente para la validación de uso diario.** Lápiz físico y palma, pellizco multitáctil, teclado, rotación, movimiento reducido, edición persistente, sincronización entre dispositivos y sesiones prolongadas. Ver [matriz de Focus](PLAN_FOCUS.md).
+
+## Fase 5.4 · Verificación de v0.2.0
+
+Se actualizaron los metadatos de npm y Obsidian. La compilación de producción mantiene el mismo JavaScript y los estilos de la validación en tablet. El manifiesto 0.2.0 en Windows mide 272 bytes y su SHA-256 es 12a661d607b304b85afc0e4b204e3011126a0bb1c3b7d293633597033debbf47.
+
+En una exportación limpia con core.autocrlf activo, Git convertía los saltos de línea del JavaScript a CRLF y esbuild volvía a LF. Se fijó LF para main.js en .gitattributes. El control de entrega compara las huellas de los tres artefactos antes y después de compilar, ejecuta las 488 pruebas y verifica la sintaxis de JavaScript y CSS. La referencia de Git para reproducir esta entrega es v0.2.0.

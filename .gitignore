@@ -6,3 +6,7 @@ ui_bundle.txt
 .stfolder*/
 .stignore
 
+# Local tooling, hooks and generated analysis
+/.codex/
+/graphify-out/
+/graphify-temp/
