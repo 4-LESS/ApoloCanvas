@@ -49,19 +49,33 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 - [x] **2.1** Ampliar el HUD opcional del S-Pen con intervalos de fotogramas, tiempo de evento a dibujo, trazos visibles, tamaño estimado de mapas de bits, descartes de palma y guardados pendientes. Limitar las muestras en memoria. Desactivado, evitar recopilar trazas y contenido de notas.
 - [x] **2.2** Preparar tres notas reproducibles con una caja corta, una clase mixta y una nota de estrés de diez páginas con 8.000 trazos. Registrar versión, dispositivo, frecuencia activa, orientación y zoom.
-- [ ] **2.2 · Validación del usuario.** Ejecutar [tres recorridos por escena](../releases/TABLET_TESTS.md) de escritura, desplazamiento, pellizco y apertura de Focus.
-- [ ] Informar mediana y percentil 95 por operación, fotogramas que exceden el intervalo de pantalla y memoria antes y después de 30 entradas a Focus. A 120 Hz el presupuesto es 8,33 ms por fotograma. Medir punta a pantalla con cámara externa si está disponible. El HUD solo mide el tramo de software.
-- [ ] Repetir la tabla de interacciones con palma, S-Pen y dedos. Registrar falsos rechazos, interrupciones y zonas incómodas. Priorizar el problema más frecuente, ajustar una variable por prueba y repetir la escena.
-- [ ] Probar una clase de dos horas, suspensión y reanudación. Sincronizar tablet → PC → tablet y verificar también ediciones simultáneas sobre copias de prueba. Comparar trazos, enlaces, fondos, acentos y alturas tras reabrir.
-- [ ] Investigar primero los costes medidos. Si crecen las cachés, limitar por bytes y liberar al cerrar. Si domina la salida de Focus, evaluar reutilizar el fondo solo cuando coincidan revisión, geometría, scroll, escala y tema. Recomponer si cambia cualquiera de ellos.
+- [x] **2.2 · Primera medición.** [Resultados de la tablet](../releases/VALIDATION.md#primera-medición-en-tablet). Se puede comenzar 2.3.1.
+
+### 2.3 · Rendimiento y refactorización selectiva
+
+Mantener el formato V2 y la recuperación de fase 1. Separar en commits la extracción interna y el cambio de comportamiento. Comparar antes y después con la misma escena. El orden de optimización es provisional hasta completar 2.3.1.
+
+- [ ] **2.3.1 · Perfilado interno.** Medir por separado tiempo de CPU y espera de E/S en captura de revisiones, IndexedDB, serialización y generación de SVG. Cronometrar historial, índice espacial, dibujo, caché, entrada y salida de Focus. Registrar mediana, P95, máximo, tamaño de muestra y pausas superiores a 50 y 100 ms. Distinguir escritura continua de levantar el lápiz. Separar memoria de capas, caché y copias de transición. Medir también con el HUD apagado mediante perfilado externo cuando sea posible.
+- [ ] **2.3.2 · Caché gráfica de 3.4.** Extraer la gestión de imágenes de trazos. Si domina el pico, limitar por bytes y descartar primero las menos recientes. Comprobar liberación al cerrar, nitidez al ampliar y coste de volver a una página ya visitada. Conservar la geometría vectorial.
+- [ ] **2.3.3 · Cambios por documento de 3.5.** Registrar por revisión las altas, modificaciones, bajas y cajas afectadas. Incluir la caja de origen y destino al mover tinta. Invalidar también por cambios de estilo y geometría. Evitar regenerar SVG intactos. Conservar la última revisión recuperable hasta confirmar todos los archivos. Repetir fallos inducidos, cambios externos y reapertura de diez notas.
+- [ ] **2.3.4 · Historial de 3.5.** Reutilizar esos cambios para operaciones reversibles. Empezar por añadir y borrar. Probar movimientos, estilos, borrado parcial y acciones agrupadas. Mantener las instantáneas para operaciones aún sin migrar. Verificar que deshacer en Focus conserva los trazos externos.
+- [ ] **2.3.5 · Trabajo visual de 3.2 y 3.4.** Medir el índice de la superficie activa y limitar la actualización a elementos afectados. Reutilizar el fondo solo si coinciden revisión, geometría, desplazamiento, escala y tema. Conservar el documento completo al guardar. Comprobar retorno sin parpadeos y restauración de ambos ejes.
+- [ ] **2.3.6 · Comparación.** Hacer [tres recorridos por escena](../releases/TABLET_TESTS.md) antes y después de optimizar y 30 ciclos de Focus. Registrar memoria inicial, máxima y final. A 120 Hz el presupuesto es 8,33 ms. Medir punta a pantalla con cámara externa si está disponible. El HUD solo mide el tramo de software.
+
+### 2.4 y 2.5 · Interacciones y uso diario
+
+- [ ] **2.4** Repetir la tabla de interacciones con palma, S-Pen, dedos, rotación y teclado. Registrar falsos rechazos, interrupciones y zonas incómodas. Ajustar una variable por prueba.
+- [ ] **2.5** Probar una clase de dos horas, suspensión y reanudación. Sincronizar tablet → PC → tablet y verificar ediciones simultáneas sobre copias de prueba. Comparar trazos, enlaces, fondos, acentos y alturas tras reabrir.
 
 **Cierre.** Adjuntar resultados por escena y fijar presupuestos de rendimiento a partir de la línea base real. Exigir memoria estabilizada tras ciclos repetidos, cero pérdida de tinta y ausencia de saltos reproducibles en las tareas diarias. Los antiguos objetivos de 120 FPS y menos de 5 ms quedan como aspiraciones hasta disponer de mediciones comparables.
 
 ### Experimento opcional de sincronización
 
-Tras medir la línea base, ensayar [tinta en vivo sobre Tailscale](../architecture/LIVE_SYNC.md) en memoria. Reservar la integración del documento colaborativo y del escritor único para la fase 3.
+Tras 2.3.4, ensayar [tinta en vivo sobre Tailscale](../architecture/LIVE_SYNC.md) en una capa temporal. En fase 3 evaluar la colaboración con 3.5 y 3.6. Antes de activar escrituras compartidas probar desconexiones y relevo del escritor en copias aisladas.
 
 ## Fase 3 · Arquitectura y refactorización incremental
+
+Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completar el ciclo de vida de Focus. En 3.4 integrar caché y capas. En 3.5 incorporar el historial incremental y centralizar la sesión. Si alguna extracción se pospuso, retomarla en su fila original.
 
 **Regla de dependencia.** La entrada produce intenciones. La sesión decide qué operación aplicar. El documento conserva la tinta y su historial. La cámara proyecta coordenadas. El renderizador recibe una vista de solo lectura. Los adaptadores de Obsidian y almacenamiento quedan en los bordes. Una vista filtrada de Focus nunca sustituye al documento completo que se guarda.
 

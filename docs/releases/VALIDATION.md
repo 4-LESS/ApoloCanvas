@@ -64,4 +64,16 @@ El usuario confirmó el funcionamiento general en tablet. Recorrido de referenci
 
 ## Madurez 2.1 y 2.2
 
-12 de diciembre de 2026 · feat/tablet-diagnostics · 63e4289. Pasaron 533 pruebas en 92 suites y la compilación de producción. En Chromium 159 con IndexedDB real y vault simulado se reabrieron 24, 396 y 8.000 trazos sin revisiones pendientes. Se registraron intervalos en las cuatro categorías de animación. Falta [la medición en Galaxy Tab](TABLET_TESTS.md).
+12 de diciembre de 2026 · feat/tablet-diagnostics · 63e4289. Pasaron 533 pruebas en 92 suites y la compilación de producción. En Chromium 159 con IndexedDB real y vault simulado se reabrieron 24, 396 y 8.000 trazos sin revisiones pendientes. Se registraron intervalos en las cuatro categorías de animación. Queda repetir [el protocolo en Galaxy Tab](TABLET_TESTS.md).
+
+### Primera medición en tablet
+
+Informes del usuario del 12 de diciembre de 2026. Vista horizontal de 1400 × 876 y densidad 2. El primer informe identifica S10 a 120 Hz. Se asume que la segunda muestra sin etiqueta corresponde a la escena corta y que se mantuvo el dispositivo. Los FPS estiman intervalos de animación. La latencia mide evento a pintado en software.
+
+| Escena | FPS escritura | FPS desplazamiento | FPS zoom | Latencia mediana / P95 | Pico gráfico estimado |
+|---|---:|---:|---:|---:|---:|
+| Corta | 120 | 116 | 107 | 11,6 / 13,1 ms | 71,6 MiB |
+| Mixta | 120 | 118 | Sin muestra | 11,6 / 13,4 ms | 103,6 MiB |
+| Estrés | 68 | 92 | 70 | 12,2 / 20,6 ms | 460,7 MiB |
+
+El zoom de la corta procede de la primera pasada sin escritura. En estrés, 30 de 600 intervalos de escritura superaron 16,67 ms. Focus registró solo cinco intervalos, uno de 499,9 ms. El usuario observó mayor lentitud en edición y dentro de Focus. Faltan muestras para caracterizar la escritura sostenida en Focus. El pico de memoria por sí solo no identifica una fuga ni el coste de una caché concreta.

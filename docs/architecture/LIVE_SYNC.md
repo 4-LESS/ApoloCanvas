@@ -4,7 +4,7 @@ Propuesta experimental del 12 de diciembre de 2026. La versión actual mantiene 
 
 ## Cuándo empezar
 
-Después de recoger la línea base de 2.2, probar un prototipo aislado con dos dispositivos. Integrar la colaboración en la fase 3 al separar la sesión, los cambios del documento y el almacenamiento. Mantenerlo opcional hasta superar las pruebas de reconexión de la fase 4.
+Tras 2.3.4, probar un prototipo aislado con dos dispositivos aprovechando las operaciones de tinta. Integrar la colaboración en la fase 3 al separar la sesión, los cambios del documento y el almacenamiento. Mantenerlo opcional hasta superar las pruebas de reconexión de la fase 4.
 
 ## Primer experimento
 
