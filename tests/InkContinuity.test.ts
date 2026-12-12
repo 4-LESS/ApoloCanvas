@@ -65,12 +65,11 @@ for (const [format, block] of formats) {
             files.set(path, text.toString());
             controller.onEditorChange();
             c.getBlockTop('space:c_a');
-            c.reanchor();
+            await controller.flush();
             assert.equal(free.blockId, 'line:10');
             assert.equal(ink.blockId, 'space:c_a');
             assert.equal(c.getElementDocBounds(free).minY - oldFree.minY, 240);
             assert.equal(c.getElementDocBounds(ink).minY - oldBox.minY, 240);
-            await controller.flush();
             const cold = await new PersistenceQueue(app).loadNoteInk(file);
             assert.deepEqual(cold.elements.map(el => el.blockId), ['line:10', 'space:c_a']);
             assert.deepEqual(cold.elements[1].points, ink.points);
@@ -195,5 +194,26 @@ test('replacing a note from disk clears undo and selection from the previous rev
         assert.notEqual(c.blockPositionCache.get('line:0'), 300);
         controller.undo();
         assert.equal(controller.getDocument().elements[0].id, 'remote');
+    } finally { controller.destroy(); teardown(); }
+});
+
+test('switching before the reanchor timer fires uses the text of the edited note', async () => {
+    const { teardown } = setupMockDom();
+    const { controller, internals: c, docModel } = createTestController();
+    try {
+        const title = 'Esquema de referencia';
+        docModel.elements = [{ ...makeStroke('free'), anchorText: title }];
+        let text = Text.of(['Párrafo A', '', title]);
+        c.editor = {
+            cm: { state: { get doc() { return text; } }, coordsAtPos: () => ({ top: 24 }) },
+            lineCount: () => text.lines,
+            getLine: (i: number) => text.line(i + 1).text,
+        };
+        let saved = '';
+        c.persistence.enqueue = (doc: typeof docModel) => { saved = doc.elements[0].blockId; };
+        controller.onEditorChange();
+        text = Text.of(['Nota B', '', 'Texto de B', '', title]);
+        await controller.flush();
+        assert.equal(saved, 'line:2');
     } finally { controller.destroy(); teardown(); }
 });

@@ -326,6 +326,7 @@ export class CanvasController {
     private scrollHandler: ((event?: Event) => void) | null = null;
     private lastScrollTop = -1;
     private lastScrollLeft = -1;
+    private pendingText?: EditorView['state']['doc'];
     private reanchorTimer: number | null = null;
     private frame = 0;
     private readonly onAnimationFrame = (): void => {
@@ -2922,6 +2923,7 @@ export class CanvasController {
     reloadDocument(nextDoc: PageDocument): void {
         if (this.destroyed) return;
         if (this.focusView) this.closeBoxFullscreen();
+        this.pendingText = undefined;
         this.focusBookmarks.clear();
         this.clearSurfaceInteraction();
         // Undo snapshots belong to the version that was just replaced.
@@ -3093,6 +3095,8 @@ export class CanvasController {
     redo(): void { if (!this.options.readonly) this.performRedo(); }
 
     onEditorChange(): void {
+        // CodeMirror may reuse this editor for another note before the debounce fires.
+        this.pendingText = ((this.editor as any)?.cm as EditorView | undefined)?.state?.doc;
         this.blockPositionCache.clear();
         if (!this.options.readonly) this.scheduleReanchor();
     }
@@ -3142,8 +3146,17 @@ export class CanvasController {
         }
     }
 
-    async flush(): Promise<void> {
+    prepareForSave(): void {
         this.commitActiveStroke();
+        if (this.pendingText && !this.focusView) {
+            if (this.reanchorTimer !== null) window.clearTimeout(this.reanchorTimer);
+            this.reanchorTimer = null;
+            this.reanchor();
+        }
+    }
+
+    async flush(): Promise<void> {
+        this.prepareForSave();
         this.updateDocumentLayoutHint();
         this.updateBoxesMetadata();
         if (this.spacerDebounceTimer !== null) {
@@ -6036,13 +6049,13 @@ export class CanvasController {
         if (this.document.elements.length === 0) return;
 
         let changed = false;
-        const lineCount = this.editor.lineCount();
-        const allLines: string[] = [];
-        for (let l = 0; l < lineCount; l++) {
-            allLines.push(this.editor.getLine(l));
-        }
+        const snapshot = this.pendingText;
+        this.pendingText = undefined;
+        const allLines = snapshot?.toJSON() ?? Array.from({ length: this.editor.lineCount() }, (_, i) => this.editor!.getLine(i));
         const boxes = scanApoloSpaceLines(allLines.join('\n'));
-        const cm = (this.editor as any)?.cm as EditorView | undefined;
+        const current = (this.editor as any)?.cm as EditorView | undefined;
+        const detached = snapshot && snapshot !== current?.state.doc;
+        const cm = detached ? undefined : current;
         const { width: contentWidth } = this.getContentGeometry();
 
         for (const element of this.document.elements) {
@@ -6094,6 +6107,10 @@ export class CanvasController {
             }
         }
 
+        if (detached) {
+            if (changed) this.queueSave(this.file);
+            return;
+        }
         this.blockPositionCache.clear();
         this.rebuildIndex();
         if (changed) {

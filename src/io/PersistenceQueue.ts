@@ -320,7 +320,7 @@ export class PersistenceQueue {
     readonly recovery?: InkRecovery;
     private readonly journal?: RecoveryJournal;
     private readonly deleted = new WeakSet<TFile>();
-    private readonly observed = new Map<string, DiskStamp>();
+    private readonly observed = new WeakMap<PageDocument, DiskStamp>();
     private debounceMs: number;
     private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
     private readonly internalRenamePaths = new Set<string>();
@@ -357,7 +357,7 @@ export class PersistenceQueue {
                 restore: async (doc, file, source) => {
                     if (this.hasPendingFor(file.path)) throw new InkConflictError('Hay tinta pendiente en la nota.');
                     if (file.path === source.path && source.baseline) {
-                        this.observed.set(file.path, { ...source.baseline });
+                        this.observed.set(doc, { ...source.baseline });
                     }
                     this.enqueue(doc, file, file.path);
                     await this.flush(file.path);
@@ -423,7 +423,6 @@ export class PersistenceQueue {
         if (!notePath) {
             this.cacheByPageId.clear();
             this.viewPaths.clear();
-            this.observed.clear();
             this.cachedSvgPathsByPageId.clear();
             this.cacheFingerprintByPageId.clear();
             return;
@@ -433,7 +432,6 @@ export class PersistenceQueue {
             if (path === norm) this.viewPaths.delete(view);
         }
         const split = splitNotePath(norm);
-        this.observed.delete(norm);
         this.cacheByPageId.delete(notePath);
         this.cacheByPageId.delete(norm);
         this.cacheByPageId.delete(split.mdPath);
@@ -523,7 +521,11 @@ export class PersistenceQueue {
     getDocument(pageId: string): PageDocument | null {
         const path = this.resolvePath(pageId);
         const latest = this.saves.get(path)?.value.document ?? this.cacheByPageId.get(path);
-        return latest ? JSON.parse(JSON.stringify(latest)) as PageDocument : null;
+        if (!latest) return null;
+        const copy = JSON.parse(JSON.stringify(latest)) as PageDocument;
+        const baseline = this.observed.get(latest);
+        if (baseline) this.observed.set(copy, baseline);
+        return copy;
     }
 
     enqueue(document: PageDocument, file: TFile, pageId: string): void {
@@ -541,12 +543,16 @@ export class PersistenceQueue {
         this.cacheByPageId.set(path, copy);
         const view = normalizeVaultNotePath(pageId);
         if (view && view !== path && !/\.md$/i.test(view)) this.viewPaths.set(view, path);
-        const baseline = this.observed.get(path);
+        const seen = this.observed.get(document);
+        const baseline = seen && Object.hasOwn(seen, path) ? seen : undefined;
         const context = this.saves.get(path)?.value.context ?? {
             sessionId: moved?.sessionId ?? generateNoteId(),
             noteId: moved?.noteId,
             guard: new InkWriteGuard(this.app.vault, baseline),
         };
+        // A concurrent reload must not change the baseline of a view still drawing.
+        this.observed.set(document, context.guard.stamps);
+        this.observed.set(copy, context.guard.stamps);
         const value: PendingInk = { document: copy, file, context };
         const { revision } = this.saves.put(path, value, this.debounceMs);
         if (this.journal) {
@@ -576,7 +582,6 @@ export class PersistenceQueue {
         }
         await this.persist(document, file, path, context);
         if (this.saves.get(path)?.value.context !== context) return;
-        this.observed.set(path, context.guard.stamps);
         if (record && this.saves.get(path) === save) {
             await this.journal?.confirm(record.id, revision);
         }
@@ -810,7 +815,7 @@ export class PersistenceQueue {
         };
         // Local input can arrive while an external reload awaits I/O.
         if (this.hasPendingFor(filePath)) return this.getDocument(filePath)!;
-        this.observed.set(filePath, observed);
+        this.observed.set(doc, observed);
         this.cacheByPageId.set(filePath, doc);
         this.cachedSvgPathsByPageId.set(filePath, loadedSvgPaths);
         this.cachedSvgPathsByPageId.set(split.mdPath, loadedSvgPaths);

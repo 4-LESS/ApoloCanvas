@@ -515,12 +515,14 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.addSettingTab(new ApoloCanvasSettingsTab(this.app, this));
         this.registerCommands();
 
-        this.registerEvent(this.app.workspace.on('editor-change', () => this.controller?.onEditorChange()));
+        this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
+            if (info.file?.path === this.mountedFilePath && info.editor === editor) this.controller?.onEditorChange();
+        }));
 
         // App closing / tab hiding / lifecycle hooks: ensure immediate flush of all pending ink data
         const flushOnHide = () => {
             if (this.isShuttingDown) return;
-            this.controller?.commitActiveStroke();
+            this.controller?.prepareForSave();
             void this.persistence.flush().catch(() => { /* reported per document */ });
         };
         this.registerDomEvent(window, 'beforeunload', flushOnHide);
@@ -876,7 +878,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     private async saveNow(path?: string): Promise<void> {
-        this.controller?.commitActiveStroke();
+        this.controller?.prepareForSave();
         try {
             await this.persistence.flush(path);
             new Notice('Apolo Canvas: tinta guardada');

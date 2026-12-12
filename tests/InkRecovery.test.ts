@@ -459,3 +459,24 @@ test('deleting a box and its ink together is still a valid save', async () => {
     assert.deepEqual(await journal.list(), []);
     await queue.close();
 });
+
+test('a disk change while the pen is down cannot erase the loaded baseline', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { session, files, file } = setup();
+    const { queue, recovery } = session();
+    const doc = mark(await queue.loadNoteInk(path), 'A1');
+    queue.enqueue(doc, file, path);
+    await queue.flush();
+    const external = String(files.get(globalPath)).replace('"A1"', '"B1"');
+    files.set(globalPath, external);
+    queue.invalidateCache(path);
+    // The asynchronous read can complete while the mounted controller still owns A1.
+    assert.equal((await queue.loadNoteInk(path)).elements[0].id, 'B1');
+    queue.enqueue(mark(doc, 'A2'), file, path);
+    await assert.rejects(queue.flush(path), InkConflictError);
+    assert.equal(files.get(globalPath), external);
+    const [record] = await recovery.list(path);
+    await recovery.recover(record, 'copy');
+    assert.equal(files.get(globalPath), external);
+    await queue.close();
+});
