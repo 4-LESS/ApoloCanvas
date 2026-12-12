@@ -1,0 +1,144 @@
+# Apolo Canvas · Enfoque de escritura
+
+Plan de implementación para `feat/zoom-pan` · 11 de diciembre de 2026
+
+## La experiencia que queremos probar
+
+Estás en clase. Anotas una flecha sobre un párrafo, bajas hasta un ejercicio y tocas **Enfocar** en su caja. La hoja se expande desde ese lugar hasta ocupar el ancho útil de la tablet. Puedes escribir la siguiente línea inmediatamente. Al volver, ves el ejercicio resuelto en la misma caja y la flecha sigue donde estaba. Durante todo el recorrido conservas el lápiz, el color y los favoritos.
+
+La prueba decisiva es poder hacer ese recorrido sin ajustar el zoom de la nota, buscar de nuevo el párrafo ni confirmar un guardado.
+
+| Dónde estás | Qué se mueve con los dedos | Dónde escribe el lápiz |
+| --- | --- | --- |
+| Nota abierta | La nota, con su zoom general actual | Tinta libre o caja bajo la punta, según las reglas actuales |
+| Caja enfocada | Solo la hoja enfocada | Exclusivamente en la caja elegida |
+
+El enfoque es una acción explícita. Escribir dentro de una caja pequeña sigue siendo posible directamente en la nota. La primera versión prioriza Galaxy Tab en horizontal, S-Pen y Live Preview. Se mantiene la lectura sin edición.
+
+## Diseño de la hoja
+
+~~~text
+┌──────────────────────────────────────────────────────────────┐
+│  ‹ Volver                                                    │
+│         ┌────────────────────────────────────────────────┐   │
+│  ╭───╮  │                                                │   │
+│  │ ⋮ │  │   La misma tinta, el mismo fondo y la misma    │   │
+│  │ ✎ │  │   cuadrícula que en la caja de la nota.        │   │
+│  │ ◇ │  │                                                │   │
+│  │ ↶ │  │   Espacio de escritura hasta el borde inferior.│   │
+│  │ ↷ │  │                                                │   │
+│  ╰───╯  └────────────────────────────────────────────────┘   │
+│                                         [ Ajustar al ancho ] │
+└──────────────────────────────────────────────────────────────┘
+~~~
+
+- **Entrada de un toque.** Añadir un icono de expandir al lado de las opciones de la caja, separado del control de redimensionado. Mantener el acceso desde el menú. Reservar un área táctil de 44–48 px y excluirla del inicio de trazos.
+- **Continuidad visual.** Usar el rectángulo de la caja como origen de una transición breve hacia la hoja. Preparar primero el dibujo nítido. La transición se puede interrumpir al apoyar el lápiz y se omite con movimiento reducido. No mantener el texto difuminado alrededor del papel.
+- **Escala inicial.** Ajustar al ancho disponible descontando controles y márgenes. Una caja alta abre por arriba y permite bajar. Una caja corta conserva su proporción y queda cerca de la parte superior. Evitar estirarla o guardar una altura nueva por el mero hecho de abrirla. Ofrecer *Ver completo* para diagramas.
+- **Continuar escribiendo.** Durante la sesión de la nota, recordar por caja la última zona visible y la escala relativa al ancho. Al volver, recuperar ese punto si sigue siendo válido. En rotación, conservar el punto central sobre el papel. Este estado es local y efímero.
+- **Una sola barra móvil.** El dibujo muestra el caso de la barra vertical a la izquierda. Conservar la misma instancia, nodo, herramientas, orden, selección y favoritos en ambos contextos. Si una acción de la nota no está disponible, deshabilitarla en su lugar. Volver y Ajustar al ancho son controles de la vista, separados de la barra y fuera de su recorrido.
+- **Salida deliberada.** Volver, Escape y el gesto Atrás de Android cuando pueda capturarse de forma fiable. Tocar un margen no cierra la hoja. Una pulsación en Volver basta. Si había una herramienta distinta al salir, conservar la última elegida.
+
+### Cómo viaja la barra con la hoja
+
+La referencia es el borde elegido por el usuario. La posición en píxeles se calcula sobre el área útil de la vista activa, con independencia de la escala y el desplazamiento del papel.
+
+| Posición en la nota | Al entrar en Focus | Al regresar |
+| --- | --- | --- |
+| Izquierda vertical, junto a la barra lateral | Se desliza al borde izquierdo de la pantalla útil, centrada verticalmente | Vuelve junto al borde izquierdo actual del editor |
+| Derecha vertical | Se desliza al borde derecho útil | Regresa al borde derecho del editor |
+| Superior o inferior horizontal | Conserva el borde y se centra en el ancho disponible | Se centra en el ancho del editor |
+
+1. Mantener la barra montada en la raíz de interfaz compartida, por encima de ambas vistas. Animar la hoja por separado para que la barra mantenga su tamaño y responda al tacto.
+2. Al cambiar de vista, medir la posición visible y calcular el destino en el nuevo rectángulo útil. Usar el deslizamiento actual de 240 ms, sincronizado con la expansión o el regreso. Si el destino coincide, dejarla quieta. Respetar movimiento reducido.
+3. Conservar el agarre, el ajuste magnético a los bordes y el cambio de orientación por arrastre. Si el usuario toma la barra en tránsito, continuar desde su posición visible. Si la arrastra a otro borde en Focus, usar esa nueva preferencia también al volver. El traslado automático nunca modifica la preferencia.
+4. Recalcular el destino si cambia la orientación, el teclado o el espacio disponible. Al salir, medir el editor de nuevo por si cambió la barra lateral. Mantener los menús anclados a la posición real de sus botones. El zoom y el desplazamiento del papel dejan la barra en su sitio.
+
+**Implementación en `src/ui/Toolbar.ts`.** Hacer que `getEditingBounds()` y los márgenes de `getSlotCoordinates()` usen el área segura de Focus durante la sesión. Reutilizar `options.slot`, `recalculateLayout()` y la transición de `updatePosition()`. Aplicar los mismos límites a las zonas magnéticas y al arrastre. Reservar `onSlotChange` para cambios intencionales. Retirar la regla de `styles.css` que fuerza `.apolo-ui.apolo-native-focus .apolo-canvas-toolbar` al centro inferior. Evitar que Focus cree otra barra o mueva su nodo a un contenedor transformado.
+
+### Gestos propuestos
+
+| Acción | Comportamiento en enfoque |
+| --- | --- |
+| S-Pen | Escribir, seleccionar o borrar con la herramienta activa. Ignorar navegación táctil durante el trazo y conservar el rechazo de palma. |
+| Un dedo | Desplazar la hoja. Al estar ajustada al ancho, priorizar el eje vertical. Evitar que la hoja se pierda fuera de pantalla. |
+| Dos dedos | Hacer zoom y desplazar a la vez. El punto de la hoja bajo los dedos sigue bajo los dedos. Mantener la escala inicial de cada gesto como referencia. |
+| Toque de dos dedos | Recuperar el ancho cómodo cerca de la línea actual. El botón de ajuste ofrece la misma acción visible. |
+| Ctrl/Cmd + rueda | Ampliar alrededor del cursor en escritorio. La rueda simple desplaza la hoja. |
+| Llegar al borde inferior | Ampliar el papel al escribir cerca del final, sin cambiar de escala ni centrar de nuevo. Al llegar al límite actual de 3000, indicarlo antes de recortar tinta. |
+
+Las medidas y los gestos son valores iniciales para probar en la tablet. No añadir una pantalla de ajustes para decidirlos de antemano.
+
+## Decisión técnica
+
+En el estado de partida, `CanvasController.openBoxFullscreen()` cambia la posición del contenedor de CodeMirror y `applyFocusedBoxCamera()` transforma el elemento de la caja. La tinta enfocada se dibuja en una cuarta superficie del editor. Varias rutas de entrada, crecimiento y renderizado aún consultan el desplazamiento, los límites y la geometría de la nota. Esto explica por qué cambiar solamente el cálculo del zoom deja dependencias con el editor.
+
+Crear una vista de escritura temporal en la ventana activa de Obsidian, fuera del contenedor desplazable de CodeMirror. La nota permanece montada, con su navegación suspendida. La vista ocupa el espacio útil de la aplicación sin modificar las barras globales de Obsidian ni las dimensiones de la nota. La caja original permanece anclada en Markdown. Para el usuario la caja se acerca, para el programa cambia la superficie sobre la que se edita el mismo contenido.
+
+~~~text
+            PageDocument · historial · persistencia V2
+                              │
+                  Motor y herramientas comunes
+                              │
+                Una superficie recibe la entrada
+                    ╱                      ╲
+          Nota y tinta libre            Hoja enfocada
+          CodeMirror + zoom             boxId + cámara local
+~~~
+
+| Pieza propuesta | Responsabilidad | Punto de integración actual |
+| --- | --- | --- |
+| `FocusSession` | Abrir, suspender la entrada de la nota, recordar el origen, cerrar una sola vez y liberar recursos | `CanvasController.ts`, `BoxMenu.ts`, eventos de ciclo de vida en `main.ts` |
+| `FocusView` | Alojar papel, tinta y controles de navegación. Proporcionar el área útil a la barra compartida | `styles.css`, `Toolbar.ts` |
+| `FocusCamera` | Encuadre por ancho, límites, transformación inversa, gestos y rotación | `ViewportMath.ts`, reutilizando `focusTransform` |
+| Geometría y entrada compartidas | Resolver destino, límites, escala y conversión de coordenadas para la superficie activa | `CanvasController.ts`, entrada de lápiz, dibujo y selección |
+| Documento e historial existentes | Aplicar cambios por identificador y guardar el documento completo con la cola actual | `PageDocument`, `BoxRegistry`, `PersistenceQueue.ts` |
+
+### Reglas que evitan regresiones
+
+1. **Un documento y un destino.** El enfoque conserva la identidad de la nota y de `space:<boxId>`. Filtrar por ese identificador tanto al dibujar como al buscar, borrar, seleccionar o mover. Nunca guardar una lista filtrada como si fuera la nota completa. No crear un segundo controlador con otra cola de guardado.
+2. **Una transformación reversible.** Tanto `u` como `v` se normalizan por el ancho de referencia de la caja. Para un origen de papel en pantalla `(ox, oy)` y un ancho visible del papel completo `W`, usar `x = ox + u·W`, `y = oy + v·W`. La entrada usa la inversa. Aplicar densidad de píxeles solo al rasterizar. Resolver grosor, rejilla, ajuste y límites desde la misma geometría. Verificar también formas y trazos antiguos.
+3. **Un propietario de la entrada.** Al entrar, finalizar la interacción previa, cancelar inercia, cerrar paneles y suspender gestos de la nota. La cámara local nunca escribe en el zoom global. Al salir, liberar capturas de puntero, eventos, animaciones y superficies incluso si el bloque desapareció.
+4. **Historial predecible.** Al entrar, marcar el inicio de las operaciones de la sesión. Deshacer en enfoque se detiene antes de modificar contenido invisible. Al volver, las operaciones siguen disponibles en el historial normal. Abrir, ampliar y cerrar no añaden ediciones.
+5. **Guardado continuo.** Usar el guardado normal al completar cada operación y pedir el vaciado al salir. Si falla, conservar los cambios recuperables e informar del error. Ante una recarga externa, volver a resolver el identificador. Si hay un trazo activo o cambios locales pendientes, aplazar la sustitución y evitar sobrescribir versiones distintas en silencio.
+6. **Regreso estable.** Recordar zoom, desplazamiento, selección y un ancla de texto visible. Si cambió la altura de la caja o la orientación, priorizar el ancla visual. Devolver el foco sin abrir el teclado por accidente. Una salida por cambio de nota nunca debe desplazar la nueva nota.
+7. **Coste acotado.** Crear superficies del tamaño de la ventana solo durante el enfoque. Suspender repintados de la nota oculta. Evitar consultas a CodeMirror por cada muestra del lápiz. Medir antes de añadir cachés. Retirar la cuarta superficie permanente cuando la nueva ruta esté validada.
+
+## Orden de implementación
+
+### 1. Probar la sensación de hoja en la tablet
+
+- Conservar temporalmente la entrada actual como alternativa de desarrollo. Utilizar una nota de prueba con tinta libre, dos cajas, una corta y otra alta, y una figura junto al borde.
+- Implementar entrada directa, vista de papel, fondo y cuadrícula, representación de tinta existente, ajuste al ancho, desplazamiento, pinza y regreso. Mantener esta primera prueba en solo lectura y señalarlo en pantalla.
+- Probar desde esta fase la misma barra móvil en los cuatro bordes. Con la barra lateral abierta a la izquierda, entrar y salir, arrastrar a la derecha durante Focus y repetir con la barra lateral cerrada. Probar también invertir la transición a mitad del recorrido.
+- Probar a 1× y 2× de zoom de la nota. Si se sigue viendo demasiado pequeña la caja, revisar el ancho útil y los controles antes de tocar el motor de tinta.
+
+**Criterio de avance.** La misma caja abre con el mismo tamaño útil desde ambos niveles. Se puede recorrer la hoja sin mover la nota. Abrir y volver diez veces conserva el párrafo visible, sin cambios en Markdown, SVG ni historial. Comprobar que existe un único nodo de barra, idéntico al de entrada, que llega al borde elegido sin saltos, sigue siendo arrastrable y conserva la herramienta activa.
+
+### 2. Completar una sesión real con lápiz y borrador
+
+- Conectar entrada, presión, rechazo de palma, trazo activo y consolidado, borrado, deshacer y guardado. Mantener deshabilitadas las herramientas todavía sin adaptar.
+- Validar con pruebas del controlador real la conversión de ida y vuelta, el confinamiento por identificador y el final de trazo al interrumpir la sesión.
+
+**Criterio de avance.** Escribir una ecuación, ampliar un exponente, borrarlo, deshacer, salir y reabrir la nota. La tinta se mantiene en la misma posición relativa a la rejilla. La otra caja y la tinta libre permanecen intactas.
+
+### 3. Completar la experiencia de apuntes
+
+- Integrar marcador, formas, lazo, favoritos, ajustes de cuadrícula y crecimiento vertical. Mantener el tamaño del papel estable al navegar. Permitir crecimiento solo por acciones de edición.
+- Añadir memoria local de encuadre, ajuste al ancho, vista completa, transición y tratamiento de rotación. Validar que la barra y los paneles permanecen accesibles.
+
+**Criterio de avance.** Completar un ejercicio largo y un diagrama, cambiar de caja y volver sin perder el lugar. Los límites de selección y la tinta coinciden a distintas escalas.
+
+### 4. Validar interrupciones y retirar el enfoque anterior
+
+- Probar cambio de nota, suspensión, pérdida de captura del lápiz, sincronización durante edición, borrado externo de caja y desactivación del plugin. Simular un fallo de guardado.
+- Comparar escritura libre antes y después en la misma nota. Medir tiempo al primer trazo, fluidez al ampliar y memoria tras veinte aperturas. Revisar que no se acumulen eventos o superficies.
+- Ejecutar compilación y suite completa. Retirar la ruta que reposiciona CodeMirror y los estilos de desenfoque solo después de validar la tablet. Mantener el PR en borrador hasta entonces.
+
+**Criterio de cierre.** Se puede alternar entre apuntes libres y ejercicios durante una clase sin reposicionar la nota, duplicar trazos ni dejar bloqueado el editor.
+
+## Referencias y alcance
+
+- [Ink · sesión de pantalla completa](https://github.com/daledesilva/obsidian_ink/blob/51ac0f53304f28db867d7e4b3a0b530d52db7739/docs/dedicated-view-fullscreen.md) inspira la entrada desde un bloque y el retorno a la nota. Apolo puede mantener el documento abierto y editar la caja por identificador.
+- [Handwriting · escritura sobre Markdown](https://github.com/ellimist-afk/handwriting) sirve de referencia para conservar el flujo de anotación inmediata.
+- La primera entrega no requiere cambiar el formato V2, migrar notas, volver a introducir Shizuku, crear un lienzo infinito ni rediseñar la barra completa.
