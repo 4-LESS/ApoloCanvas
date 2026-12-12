@@ -389,3 +389,73 @@ test('moving and deleting a note also moves and removes dormant crash records', 
     assert.deepEqual(await recovery.list(), []);
     await queue.close();
 });
+
+for (const when of ['during debounce', 'during a satellite write']) {
+    test('a box removed externally ' + when + ' keeps unconfirmed ink recoverable', async t => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const { session, file, files, vault, cold } = setup();
+        const { queue, recovery } = session();
+        const doc = mark(await queue.loadNoteInk(path), 'A1');
+        queue.enqueue(doc, file, path);
+        await queue.flush();
+        const svg = [...files.keys()].find(p => p.endsWith('.svg'))!;
+        const original = files.get(svg);
+        queue.enqueue(mark(doc, 'A2'), file, path);
+        const write = vault.adapter.write;
+        const remote = '# Clase editada en otro dispositivo';
+        if (when === 'during debounce') files.set(path, remote);
+        else vault.adapter.write = async (p, value) => {
+            await write(p, value);
+            if (p === globalPath) files.set(path, remote);
+        };
+        await assert.rejects(queue.flush(), InkConflictError);
+        assert.equal(files.get(path), remote);
+        if (when === 'during debounce') assert.equal(files.get(svg), original);
+        assert.ok(queue.hasPendingFor(path));
+        const [record] = await recovery.list(path);
+        const copyPath = await recovery.recover(record, 'copy');
+        assert.deepEqual((await cold(copyPath)).elements.map(el => el.id), ['A2', 'box-A2']);
+        assert.equal(files.get(path), remote);
+        await queue.close();
+    });
+}
+
+test('a corrupt embedded record on first load cannot be overwritten by a new free stroke', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { session, file, files } = setup();
+    const initial = session();
+    initial.queue.enqueue(mark(await initial.queue.loadNoteInk(path), 'A1'), file, path);
+    await initial.queue.close();
+    const svg = [...files.keys()].find(p => p.endsWith('.svg'))!;
+    const oldGlobal = files.get(globalPath);
+    const invalid = '<svg data-apolo-box-record=""><path d="M2 2 L3 3"/></svg>';
+    files.set(svg, invalid);
+    const { queue, recovery } = session();
+    const doc = await queue.loadNoteInk(path);
+    doc.elements.push(makeStroke('added'));
+    queue.enqueue(doc, file, path);
+    await assert.rejects(queue.flush(), InkConflictError);
+    assert.equal(files.get(svg), invalid);
+    assert.equal(files.get(globalPath), oldGlobal);
+    const [record] = await recovery.list(path);
+    await recovery.recover(record, 'copy');
+    assert.equal(files.get(svg), invalid);
+    await queue.close();
+});
+
+test('deleting a box and its ink together is still a valid save', async () => {
+    const { session, file, files, cold } = setup();
+    const { queue, journal } = session();
+    const doc = mark(await queue.loadNoteInk(path), 'A1');
+    queue.enqueue(doc, file, path);
+    await queue.flush();
+    doc.boxes = {};
+    doc.elements = doc.elements.slice(0, 1);
+    files.set(path, '# Clase');
+    queue.enqueue(doc, file, path);
+    await queue.flush();
+    assert.equal([...files.keys()].some(p => p.endsWith('.svg')), false);
+    assert.deepEqual((await cold()).elements.map(el => el.id), ['A1']);
+    assert.deepEqual(await journal.list(), []);
+    await queue.close();
+});

@@ -67,7 +67,7 @@ export class InkRecoveryModal extends Modal {
         try {
             const path = await this.recovery.recover(record, destination);
             new Notice('Apolo Canvas: tinta recuperada en ' + path);
-            if (!this.closed) await this.onRecovered(record.path);
+            await this.onRecovered(record.path);
             this.close();
         } catch (error) {
             console.error('[ApoloCanvas] Recovery failed:', error);

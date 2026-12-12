@@ -684,9 +684,10 @@ export class PersistenceQueue {
         if (globalFile) {
             try {
                 const raw = await adapter.read(globalFile);
-                track(globalFile, raw);
                 const noteData = JSON.parse(raw) as NoteRecord;
-                freehandElements = noteData.elements || [];
+                if (!Array.isArray(noteData?.elements)) throw new Error('Missing ink elements');
+                track(globalFile, raw);
+                freehandElements = noteData.elements;
                 if (!layoutHint && noteData.layoutHint) {
                     layoutHint = noteData.layoutHint;
                 }
@@ -746,9 +747,11 @@ export class PersistenceQueue {
             if (boxSvgFile) {
                 try {
                     const rawSvg = await adapter.read(boxSvgFile);
-                    track(boxSvgFile, rawSvg);
                     const boxData = parseBoxSvg(rawSvg, boxId);
+                    // Only adopt the file as a writable baseline after decoding its ink.
+                    // A malformed SVG still on disk will conflict with the missing-file stamp.
                     if (!boxData) continue;
+                    track(boxSvgFile, rawSvg);
 
                     boxesMeta[boxId] = {
                         height: boxData.height,
@@ -1097,12 +1100,15 @@ export class PersistenceQueue {
             const presentInMarkdown = markdownBoxIds.has(boxId);
             const presentInDocBoxes = docBoxIds.has(boxId);
 
-            if (currentMd !== null && wasPersistedBefore && !presentInMarkdown) {
+            if (currentMd !== null && !presentInMarkdown && els.length) {
+                if (wasPersistedBefore || presentInDocBoxes) {
+                    throw new InkConflictError('La caja con tinta pendiente ya no está en la nota: ' + boxId);
+                }
+                // Preserve legacy orphans carried in global.json until their marker returns.
+                freehandElements.push(...els);
                 continue;
             }
-            if (!presentInMarkdown && !presentInDocBoxes) {
-                continue;
-            }
+            if (!presentInMarkdown && (wasPersistedBefore || !presentInDocBoxes)) continue;
             activeBoxes.set(boxId, els);
             activeSafeIds.add(safeId);
         }
@@ -1222,15 +1228,25 @@ export class PersistenceQueue {
         const vault = this.app.vault;
         const base = splitNotePath(path).baseName;
         const active = new Set(boxes.keys());
-        const update = (markdown: string) => syncMarkdownFallbackEmbeds(markdown, base, active, options);
-        if (update(original) === original) return original;
+        const update = (markdown: string) => {
+            if (markdown !== original) {
+                const markers = scanMarkdownBoxIds(markdown);
+                for (const [id, ink] of boxes) {
+                    if (ink.length && !markers.has(id)) {
+                        throw new InkConflictError('La caja cambió durante el guardado: ' + id);
+                    }
+                }
+            }
+            return syncMarkdownFallbackEmbeds(markdown, base, active, options);
+        };
         await this.requireNote(file, path);
+        // An unchanged embed can still disappear while the SVG is being written.
+        const latest = await this.readMarkdown(file);
+        const updated = update(latest);
+        if (updated === latest) return latest;
         if (typeof vault.process === 'function') {
             return vault.process(file, update);
         } else {
-            const latest = await this.readMarkdown(file);
-            const updated = update(latest);
-            if (updated === latest) return latest;
             await this.requireNote(file, path);
             if (typeof vault.modify === 'function') await vault.modify(file, updated);
             else await vault.adapter.write(path, updated);
@@ -1352,7 +1368,8 @@ export function parseBoxSvg(svgContent: string, fallbackBoxId?: string): BoxReco
         const parsed = JSON.parse(jsonStr) as Partial<BoxRecord>;
         if (!parsed || typeof parsed !== 'object') return null;
 
-        const rawElements = Array.isArray(parsed.elements) ? parsed.elements : [];
+        if (!Array.isArray(parsed.elements)) return null;
+        const rawElements = parsed.elements;
         const elements: CanvasElement[] = [];
         for (const el of rawElements) {
             if (!el || typeof el !== 'object') continue;

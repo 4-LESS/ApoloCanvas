@@ -2920,9 +2920,14 @@ export class CanvasController {
 
     /** Replaces the in-memory document in-place (e.g. after Syncthing updates) without tearing down the UI. */
     reloadDocument(nextDoc: PageDocument): void {
+        if (this.destroyed) return;
         if (this.focusView) this.closeBoxFullscreen();
         this.focusBookmarks.clear();
-        if (this.destroyed) return;
+        this.clearSurfaceInteraction();
+        // Undo snapshots belong to the version that was just replaced.
+        this.history.length = this.future.length = 0;
+        this.toolbar?.setHistory(false, false);
+        this.blockPositionCache.clear();
         this.document = nextDoc;
         this.strokeCache.clear();
         this.syncBoxElements();

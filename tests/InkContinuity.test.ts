@@ -177,3 +177,23 @@ test('a free stroke picks the same line during zoom, after measurement and after
         }
     } finally { controller.destroy(); teardown(); }
 });
+
+test('replacing a note from disk clears undo and selection from the previous revision', () => {
+    const { teardown } = setupMockDom();
+    const { controller, internals: c, docModel } = createTestController();
+    try {
+        const local = makeStroke('local');
+        docModel.elements.push(local);
+        c.recordHistory();
+        c.selection = [local];
+        c.blockPositionCache.set('line:0', 300);
+        assert.ok(controller.canUndo());
+        controller.reloadDocument({ ...docModel, elements: [makeStroke('remote')] });
+        assert.equal(controller.canUndo(), false);
+        assert.equal(controller.canRedo(), false);
+        assert.deepEqual(c.selection, []);
+        assert.notEqual(c.blockPositionCache.get('line:0'), 300);
+        controller.undo();
+        assert.equal(controller.getDocument().elements[0].id, 'remote');
+    } finally { controller.destroy(); teardown(); }
+});
