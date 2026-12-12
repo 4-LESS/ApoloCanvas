@@ -4,14 +4,14 @@ Actualizado el 12 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
-Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](VALIDATION.md) está completa. El [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) reúne la integración 5.4 para v0.2.0.
+Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](../architecture/PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](../releases/VALIDATION.md) está completa. El [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) reúne la integración 5.4 para v0.2.0.
 
 ## Punto de partida
 
 - Existen escritura libre, bloques anclados, motores de lápices y formas, lazo, historial, perfiles, favoritos, vistas SVG y navegación con zoom. Conservar la lectura de documentos existentes y el formato V2 durante las extracciones.
 - Focus usa papel propio, cámara por caja y la misma barra y capa de tinta. Mantener los controles simétricos, la entrada inicial al 90 %, el retorno a la cámara recordada y el crecimiento persistente solo cuando la tinta lo exige o el usuario ajusta la altura.
 - La última salida de Focus compone el editor antes del fundido. Las copias temporales de tinta y resaltador tienen un coste de memoria que falta medir. La primera captura de salida en tablet no mostró cuadros vacíos.
-- [CanvasController](src/engine/CanvasController.ts) aún coordina entrada, renderizado, historial, navegación y DOM. [styles.css](styles.css) mezcla reglas globales y componentes. [PersistenceQueue](src/io/PersistenceQueue.ts) mantiene revisiones por nota.
+- [CanvasController](../../src/engine/CanvasController.ts) aún coordina entrada, renderizado, historial, navegación y DOM. [styles.css](../../styles.css) mezcla reglas globales y componentes. [PersistenceQueue](../../src/io/PersistenceQueue.ts) mantiene revisiones por nota.
 - Base local de la limpieza 5.1 con 487 pruebas aprobadas, compilación de producción y análisis sintáctico de CSS sin advertencias. Las pruebas con DOM simulado no acreditan rendimiento, composición de pantalla ni sincronización real.
 
 ## Cómo trabajar mientras se refina la interfaz
@@ -41,7 +41,7 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 3. [x] Conservar la última revisión hasta confirmar los archivos necesarios. Inyectar fallos al escribir tinta global, SVG y manifiesto. Reintentar con espera limitada, impedir que una revisión antigua sobrescriba una nueva y ofrecer reintento manual con aviso persistente.
 4. [x] Definir recuperación local ante cierre inesperado. Registrar la revisión recuperable antes de iniciar la escritura, retirarla al confirmar y comparar con cambios externos al reabrir. Ante conflicto conservar ambas versiones y pedir elección. Probar renombre, movimiento, borrado y descarga del plugin sin recrear notas borradas.
 5. [x] Cerrar regresiones visuales de zoom, nitidez, scroll y restauración de Focus. Insertar cinco párrafos antes de un esquema y verificar posición en edición, lectura y reapertura. Comprobar el SVG sin plugin en Chromium.
-6. [ ] [Repetir en Galaxy Tab](VALIDATION.md#madurez-1) con Obsidian.
+6. [ ] [Repetir en Galaxy Tab](../releases/VALIDATION.md#madurez-1) con Obsidian.
 
 **Cierre.** Alternar rápidamente diez notas con marcas identificables, vaciar, destruir la instancia y abrir desde almacenamiento sin reutilizar caché. Comparar identificadores, geometría, estilos y cajas. Tras un fallo inducido, cada edición debe quedar confirmada o recuperable con aviso visible. Bloquear la siguiente migración del guardado si alguna se pierde silenciosamente.
 
@@ -62,8 +62,8 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 | Orden y módulo propuesto | Responsabilidad que se extrae | Prueba que permite retirar la ruta anterior |
 |---|---|---|
-| 3.1 · CameraController | Reutilizar [ViewportMath](src/engine/ViewportMath.ts). Una cámara por superficie con zoom, límites, proyección inversa, gestos y cancelación de animaciones. Sin DOM. | Ida y vuelta entre pantalla y documento, punto focal estable, zoom sin acumulación y cambio de tamaño. |
-| 3.2 · FocusSession | Administrar entrada, edición, salida y cancelación. [FocusView](src/ui/FocusView.ts) conserva DOM y animación. Recibir la barra y las capas existentes desde la sesión. | Salir con botón, Escape, cambio de nota o destrucción durante una transición. Una barra, cero observadores huérfanos y restauración del editor. |
+| 3.1 · CameraController | Reutilizar [ViewportMath](../../src/engine/ViewportMath.ts). Una cámara por superficie con zoom, límites, proyección inversa, gestos y cancelación de animaciones. Sin DOM. | Ida y vuelta entre pantalla y documento, punto focal estable, zoom sin acumulación y cambio de tamaño. |
+| 3.2 · FocusSession | Administrar entrada, edición, salida y cancelación. [FocusView](../../src/ui/FocusView.ts) conserva DOM y animación. Recibir la barra y las capas existentes desde la sesión. | Salir con botón, Escape, cambio de nota o destrucción durante una transición. Una barra, cero observadores huérfanos y restauración del editor. |
 | 3.3 · InputController | Clasificar lápiz, palma, desplazamiento, pellizco y selección. Resolver prioridad y captura del puntero sin acceder al almacenamiento. | Reproducir secuencias de eventos con cancelación, cambio de herramienta y lápiz durante una animación. |
 | 3.4 · InkRenderer | Poseer capas, cachés, densidad de píxeles, recorte e invalidación. Consumir geometría calculada una vez por fotograma. | Dibujar, borrar y resaltar a distintas escalas. Comparar con las escenas de fase 2 y verificar liberación de recursos. |
 | 3.5 · DocumentSession e historial | Centralizar cambios, revisiones, selección y deshacer por documento. Conectar la cola de fase 1 mediante una interfaz pequeña. | Deshacer en Focus conserva tinta externa. Cambiar de archivo no mezcla historial ni persistencia. |
@@ -76,7 +76,7 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 ## Fase 4 · Preparación de versión estable
 
-- [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](README.md). Crear el [registro de cambios](CHANGELOG.md).
+- [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](../../README.md). Crear el [registro de cambios](../releases/CHANGELOG.md).
 - [ ] Al preparar cada versión, revisar las instrucciones, unificar nombres y versiones en manifiesto, paquetes y etiqueta, y actualizar el registro de cambios.
 - [ ] Automatizar en una instalación limpia con Node compatible con los tests TypeScript. Ejecutar `npm ci`, `npm test`, `npm run build`, validación CSS y comprobación de artefactos versionados. Fallar si el build deja diferencias inesperadas.
 - [ ] Preparar diagnóstico local exportable con versión, métricas agregadas y errores sin rutas, texto o trazos personales. Comprobar que pueda apagarse.
@@ -95,7 +95,7 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 |---|---|---|---|
 | 2026-12-11 | Integración 5.1 · `a942475` | Cámara antigua y estilos obsoletos retirados, herramientas locales ignoradas, sin referencias a Shizuku en código ni dependencias. Build y 487 pruebas correctas. | Verificación visual en Galaxy Tab, fases 5.2 a 5.4 de integración. |
 | 2026-12-12 | Integración 5.2 · Documentación | Guía de uso, recuperación, arquitectura, historial y planes consolidados. | Validación limpia 5.3 y publicación 5.4. |
-| 2026-12-12 | Integración 5.3 · 4d41b86 | [Validación](VALIDATION.md) de versiones, 488 pruebas, builds y Galaxy Tab. | Integración en Git 5.4. |
+| 2026-12-12 | Integración 5.3 · 4d41b86 | [Validación](../releases/VALIDATION.md) de versiones, 488 pruebas, builds y Galaxy Tab. | Integración en Git 5.4. |
 | 2026-12-12 | Integración 5.4 · v0.2.0 | [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10), versiones alineadas y [revisión de ramas](ROADMAP.md). | Madurez 1 · aislamiento de guardados por documento. |
 | 2026-12-12 | Madurez 1 · 15c2029, aa73ff3, bb973de | Guardado, fallos y recuperación local. | Android. |
 | 2026-12-12 | Madurez 1 · c054dde, 2a17755, eb1d6e2 | 529 pruebas y build correctos. Anclajes, Focus y conflictos. | Galaxy Tab. |

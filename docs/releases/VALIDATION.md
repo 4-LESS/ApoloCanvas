@@ -2,7 +2,7 @@
 
 12 de diciembre de 2026 · `feat/zoom-pan` · revisión ejecutable `4d41b86` · base `main` y remoto `3e8e0ca`.
 
-**Resultado.** Validación de integración aprobada para preparar 5.4. La validación en tablet se realizó con la versión 0.1.0, antes del cambio de metadatos de 5.4. Esta comprobación cubre la distribución y navegación de Focus. Los criterios de estabilidad de 1.0 siguen en el [plan](IMPLEMENTATION_PLAN.md).
+**Resultado.** Validación de integración aprobada para preparar 5.4. La validación en tablet se realizó con la versión 0.1.0, antes del cambio de metadatos de 5.4. Esta comprobación cubre la distribución y navegación de Focus. Los criterios de estabilidad de 1.0 siguen en el [plan](../planning/IMPLEMENTATION_PLAN.md).
 
 ## Reproducción en PC
 
@@ -21,7 +21,7 @@
 
 - `git diff --check main...4d41b86` sin errores. La revisión abarca 24 archivos antes del informe. Sin commits exclusivos de main en el momento de verificar.
 - Revisados los cambios en navegación, cámara, rasterización, límites de historial, retorno al editor, controles, estilos, pruebas y documentación. La ruta de edición filtra por caja y el guardado conserva el documento completo. La cola compartida y el formato V2 quedan fuera de los cambios de esta rama.
-- La primera instalación limpia pasó 487 pruebas, pero el lockfile declaraba 2.0.0 en dos campos raíz. Se alinearon con 0.1.0 sin alterar dependencias. [Prueba añadida](tests/ReleaseMetadata.test.ts) para cotejar identificador y versión en los tres archivos de metadatos. Se repitió la instalación desde cero tras la corrección.
+- La primera instalación limpia pasó 487 pruebas, pero el lockfile declaraba 2.0.0 en dos campos raíz. Se alinearon con 0.1.0 sin alterar dependencias. [Prueba añadida](../../tests/ReleaseMetadata.test.ts) para cotejar identificador y versión en los tres archivos de metadatos. Se repitió la instalación desde cero tras la corrección.
 
 ## Galaxy Tab S10+ · SM-X820
 
@@ -37,7 +37,7 @@ Android 17, Obsidian 1.15.1, orientación horizontal, 2800 × 1752, tema oscuro.
 | Transición | En una captura de salida al 50 % se decodificaron 30 fotogramas a 1400 × 876. La región central mantuvo píxeles de tinta visibles. Es una comprobación puntual, sin medición de FPS ni garantía de continuidad de cada trazo. |
 | Integridad | Las huellas del Markdown, JSON global y manifiesto permanecieron iguales desde antes del reinicio. Las de ambos SVG permanecieron iguales desde antes de la primera salida hasta el regreso a lectura. |
 
-**Pendiente para la validación de uso diario.** Lápiz físico y palma, pellizco multitáctil, teclado, rotación, movimiento reducido, edición persistente, sincronización entre dispositivos y sesiones prolongadas. Ver [matriz de Focus](PLAN_FOCUS.md).
+**Pendiente para la validación de uso diario.** Lápiz físico y palma, pellizco multitáctil, teclado, rotación, movimiento reducido, edición persistente, sincronización entre dispositivos y sesiones prolongadas. Ver [matriz de Focus](../architecture/PLAN_FOCUS.md).
 
 ## Fase 5.4 · Verificación de v0.2.0
 

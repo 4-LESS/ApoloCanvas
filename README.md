@@ -2,7 +2,7 @@
 
 Plugin personal para escribir con el S-Pen sobre notas Markdown en Obsidian. Permite anotar al vuelo sobre el editor y ordenar esquemas en bloques de escritura. Focus abre una caja en una superficie propia y conserva la barra de herramientas.
 
-[Guía técnica](ARCHITECTURE.md) · [Cambios](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Plan detallado](IMPLEMENTATION_PLAN.md)
+[Documentación](docs/README.md) · [Guía técnica](docs/architecture/ARCHITECTURE.md) · [Cambios](docs/releases/CHANGELOG.md) · [Roadmap](docs/planning/ROADMAP.md) · [Plan detallado](docs/planning/IMPLEMENTATION_PLAN.md)
 
 ## Instalación y actualización
 
@@ -51,4 +51,4 @@ Antes de cambiar de dispositivo, ejecutar *Guardar tinta ahora*, esperar a que t
 
 ## Limitaciones conocidas
 
-En desarrollo cada nota tiene su propio guardado pendiente. La recuperación usa IndexedDB en este dispositivo. Sin espacio local o si la app se cierra antes de completar la copia puede perderse la última revisión. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar rotación y teclado virtual. La [validación de integración](VALIDATION.md) cubre una salida de Focus en horizontal. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.
+En desarrollo cada nota tiene su propio guardado pendiente. La recuperación usa IndexedDB en este dispositivo. Sin espacio local o si la app se cierra antes de completar la copia puede perderse la última revisión. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar rotación y teclado virtual. La [validación de integración](docs/releases/VALIDATION.md) cubre una salida de Focus en horizontal. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](docs/planning/ROADMAP.md) identifica las pruebas pendientes.
