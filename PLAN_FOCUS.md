@@ -2,6 +2,13 @@
 
 Plan de implementación para `feat/zoom-pan` · 11 de diciembre de 2026
 
+## Tercera entrega · Controles del canvas
+
+- `71cc82b` deja el ancho a cargo de la columna de la nota. El tirador inferior conserva el ajuste vertical.
+- `b6ff53e` sitúa el acceso a Focus arriba a la izquierda. Las esquinas del icono apuntan hacia fuera para entrar y hacia dentro para salir. Los tres puntos se mantienen arriba a la derecha. Ambos botones tienen un área táctil de 44 × 44 px y nombres accesibles.
+- En Focus los controles se anclan a las esquinas del área de escritura, independientemente del zoom. Para comprobarlo en la tablet, abrir una caja, alejar al 50 %, ampliar al 200 %, desplazar el papel y abrir los tres puntos. Comprobar que se puede salir desde la izquierda sin buscar una acción en el menú.
+- Compilación de producción correcta. Pasaron 486 pruebas en 92 suites. Pendiente de comprobar en la tablet esta distribución.
+
 ## Segunda entrega · Ajustes tras la primera prueba en tablet
 
 La primera versión se probó en la Galaxy Tab. El usuario valoró el tamaño inicial, el S-Pen y la barra compartida. Se mantuvieron esos comportamientos. Esta revisión se compiló y verificó con 485 pruebas automatizadas en 92 suites. Queda pendiente probar los cambios nuevos en el dispositivo.
@@ -13,11 +20,11 @@ La primera versión se probó en la Galaxy Tab. El usuario valoró el tamaño in
 
 ### Uso y decisiones
 
-- **Página ⋯** abre el menú de la caja dentro de Focus. Permite cambiar el rayado, densidad, fondo y acento, ajustar altura y limpiar trazos. Se omiten expandir y eliminar la caja. Ajustar altura es una orden explícita que redimensiona la caja aunque no se haya añadido tinta.
+- El icono de tres puntos abre el menú de la caja dentro de Focus. Permite cambiar el rayado, densidad, fondo y acento, ajustar altura y limpiar trazos. Se omiten expandir y eliminar la caja. Ajustar altura es una orden explícita que redimensiona la caja aunque no se haya añadido tinta.
 - Al 100 %, el papel aprovecha el ancho de escritura y reserva como mínimo un cuarto de pantalla adicional en altura, hasta el límite de 3000 px lógicos. Al acercarse al final se añade espacio para seguir desplazándose sin mover el papel bajo la punta. El avance de la cámara sigue siendo manual.
 - El tamaño temporal no se guarda. Los trazos siguen guardándose durante la edición. Al salir, si la tinta final sobrepasa tanto la altura de la caja como el límite inferior de tinta registrado al entrar, se guarda la altura necesaria con 24 px de margen. Deshacer o borrar la extensión antes de salir evita ese crecimiento. Un cierre abrupto del proceso antes de salir puede dejar pendiente el ajuste de altura.
 - Por debajo del 100 %, la hoja se centra horizontalmente. Los márgenes quedan fuera del área de tinta. La escala mínima del editor sigue siendo 100 %.
-- **Volver** y **Esc** activan el regreso animado. El desmontaje del plugin y los cambios externos usan salida inmediata. El movimiento reducido omite las animaciones. Un nuevo trazo interrumpe el zoom por botones.
+- El icono de salida y **Esc** activan el regreso animado. El desmontaje del plugin y los cambios externos usan salida inmediata. El movimiento reducido omite las animaciones. Un nuevo trazo interrumpe el zoom por botones.
 - En Focus se descartan los contactos táctiles de al menos 42 px CSS en ambos ejes y los que coinciden con el bloqueo del lápiz. Al detectar el lápiz se cancela la navegación táctil en curso. El umbral es provisional y depende de los datos que entregue la tablet.
 
 ### Recorrido de validación en la Galaxy Tab
@@ -42,9 +49,9 @@ La primera versión se probó en la Galaxy Tab. El usuario valoró el tamaño in
 ### Prueba rápida en la tablet
 
 1. Recarga el plugin. En Live Preview, usa una nota de prueba con dos cajas, una flecha libre, la barra lateral abierta y la barra de dibujo vertical a la izquierda.
-2. Pulsa **⛶** junto a los tres puntos en la primera caja. La hoja se ajusta al ancho disponible y la barra se desliza hasta el borde izquierdo. También se puede entrar desde **Pantalla completa** en el menú.
+2. Pulsa el icono superior izquierdo de la primera caja. La hoja se ajusta al ancho disponible y la barra se desliza hasta el borde izquierdo.
 3. Traza una diagonal que cruce dos intersecciones de la cuadrícula. Amplía con dos dedos, desplaza con uno, borra la línea y pulsa **Deshacer**. Comprueba que la punta coincide con el trazo en el centro y en las esquinas.
-4. Arrastra el agarre de la barra hasta la zona magnética central del borde derecho. Pulsa **Volver** o **Esc**. Comprueba el anclaje derecho, el párrafo visible, el zoom de la nota, la flecha y la segunda caja.
+4. Arrastra el agarre de la barra hasta la zona magnética central del borde derecho. Pulsa el icono superior izquierdo o **Esc**. Comprueba el anclaje derecho, el párrafo visible, el zoom de la nota, la flecha y la segunda caja.
 5. Entra en la segunda caja y vuelve a la primera. La primera conserva su propio encuadre mientras la nota sigue montada. Para recuperar el ancho inicial, usa **Ajustar** al ampliar o toca con dos dedos.
 6. Cierra y reabre la nota. Verifica que persiste la tinta. La memoria de cámara se mantiene en el controlador y se descarta al cambiar de documento o recibir una recarga externa.
 
@@ -58,7 +65,7 @@ La primera versión se probó en la Galaxy Tab. El usuario valoró el tamaño in
 ### Pendiente de validar o refinar
 
 - Comprobar en Obsidian y Galaxy Tab el S-Pen físico, la palma, la latencia, el gesto Atrás del sistema, rotación real, persistencia en disco y sincronización externa. La prueba del navegador no escribió en la bóveda.
-- La salida usa **Volver** o **Esc** y restaura el desplazamiento en píxeles. Siguen pendientes la animación inversa, el anclaje al párrafo si cambia la distribución y la opción de ver completo un diagrama alto.
+- La salida usa el icono de contraer o **Esc** y restaura el desplazamiento en píxeles. Siguen pendientes el anclaje al párrafo si cambia la distribución y la opción de ver completo un diagrama alto.
 - La sesión limita el historial al trabajo realizado desde la entrada. Una recarga externa aceptada cierra Focus. Falta validar conflictos y fallos de guardado en el dispositivo.
 - Se mantiene el límite de 3000 px de alto. Quedan por probar en sesiones largas la ampliación del papel, figuras, conectores, lazo y rendimiento. El modo de lectura conserva la vista previa.
 
@@ -79,9 +86,9 @@ El enfoque es una acción explícita. Escribir dentro de una caja pequeña sigue
 
 ~~~text
 ┌──────────────────────────────────────────────────────────────┐
-│  ‹ Volver                                                    │
+│                                                              │
 │         ┌────────────────────────────────────────────────┐   │
-│  ╭───╮  │                                                │   │
+│  ╭───╮  │  ⛶                                          ⋯  │   │
 │  │ ⋮ │  │   La misma tinta, el mismo fondo y la misma    │   │
 │  │ ✎ │  │   cuadrícula que en la caja de la nota.        │   │
 │  │ ◇ │  │                                                │   │
@@ -92,12 +99,12 @@ El enfoque es una acción explícita. Escribir dentro de una caja pequeña sigue
 └──────────────────────────────────────────────────────────────┘
 ~~~
 
-- **Entrada de un toque.** Añadir un icono de expandir al lado de las opciones de la caja, separado del control de redimensionado. Mantener el acceso desde el menú. Reservar un área táctil de 44–48 px y excluirla del inicio de trazos.
+- **Entrada de un toque.** Usar la esquina superior izquierda para entrar y salir y la superior derecha para las opciones. Reservar un área táctil de 44–48 px y excluirla del inicio de trazos.
 - **Continuidad visual.** Usar el rectángulo de la caja como origen de una transición breve hacia la hoja. Preparar primero el dibujo nítido. La transición se puede interrumpir al apoyar el lápiz y se omite con movimiento reducido. No mantener el texto difuminado alrededor del papel.
 - **Escala inicial.** Ajustar al ancho disponible descontando controles y márgenes. Una caja alta abre por arriba y permite bajar. Una caja corta conserva su proporción y queda cerca de la parte superior. Evitar estirarla o guardar una altura nueva por el mero hecho de abrirla. Ofrecer *Ver completo* para diagramas.
 - **Continuar escribiendo.** Durante la sesión de la nota, recordar por caja la última zona visible y la escala relativa al ancho. Al volver, recuperar ese punto si sigue siendo válido. En rotación, conservar el punto central sobre el papel. Este estado es local y efímero.
-- **Una sola barra móvil.** El dibujo muestra el caso de la barra vertical a la izquierda. Conservar la misma instancia, nodo, herramientas, orden, selección y favoritos en ambos contextos. Si una acción de la nota no está disponible, deshabilitarla en su lugar. Volver y Ajustar al ancho son controles de la vista, separados de la barra y fuera de su recorrido.
-- **Salida deliberada.** Volver, Escape y el gesto Atrás de Android cuando pueda capturarse de forma fiable. Tocar un margen no cierra la hoja. Una pulsación en Volver basta. Si había una herramienta distinta al salir, conservar la última elegida.
+- **Una sola barra móvil.** El dibujo muestra el caso de la barra vertical a la izquierda. Conservar la misma instancia, nodo, herramientas, orden, selección y favoritos en ambos contextos. Si una acción de la nota no está disponible, deshabilitarla en su lugar. Salir de Focus y Ajustar al ancho son controles de la vista, separados de la barra y fuera de su recorrido.
+- **Salida deliberada.** Icono de contraer, Escape y el gesto Atrás de Android cuando pueda capturarse de forma fiable. Tocar un margen no cierra la hoja. Una pulsación en el icono basta. Si había una herramienta distinta al salir, conservar la última elegida.
 
 ### Cómo viaja la barra con la hoja
 
