@@ -282,7 +282,6 @@ export class CanvasController {
     private focusedBoxId: string | null = null;
     private focusCamera = { zoom: 1, panX: 0, panY: 0 };
     private focusGestureStart = { ...this.focusCamera };
-    private boxCameras = new Map<string, { zoom: number; panX: number; panY: number }>();
     private toast: Toast | null = null;
     private boxMenu: BoxMenu | null = null;
     private readonly popoverController = new PopoverController();
@@ -4744,20 +4743,6 @@ export class CanvasController {
         void this.persistence.flush().catch(() => this.toast?.show('No se pudo guardar la tinta'));
     }
 
-    /** Adjusts a box's local camera (Approach E). */
-    public setBoxCamera(boxId: string, zoom: number, panX = 0, panY = 0): void {
-        const z = Math.max(1, Math.min(4, zoom));
-        if (z <= 1.001 && Math.abs(panX) < 0.5 && Math.abs(panY) < 0.5) {
-            this.boxCameras.delete(boxId);
-        } else {
-            this.boxCameras.set(boxId, { zoom: z, panX, panY });
-        }
-        this.strokeCache.clear();
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.schedulePaint();
-    }
-
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
         if (this.focusView) {
             return { originX: 0, originY: 0, scaleWidth: this.focusView.width, boxHeight: this.focusView.height, isBox: true };
@@ -4769,11 +4754,9 @@ export class CanvasController {
             const spaceEl = this.findSpaceElementById(spaceId);
             if (spaceEl) {
                 const rect = spaceEl.getBoundingClientRect();
-                // The focused element's DOM rect already includes the CSS scale.
-                const cam = spaceId === this.focusedBoxId ? undefined : this.boxCameras.get(spaceId);
-                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom + (cam?.panX ?? 0);
-                const scaleWidth = Math.max(1, rect.width / this.zoom) * (cam?.zoom ?? 1);
-                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (cam?.panY ?? 0);
+                const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom;
+                const scaleWidth = Math.max(1, rect.width / this.zoom);
+                const originY = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
                 const elH = Math.max(120, rect.height / this.zoom);
                 return { originX, scaleWidth, originY, boxHeight: elH || boxH, isBox: true };
             }

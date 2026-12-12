@@ -36,10 +36,12 @@ test('focused ink uses the scaled DOM width exactly once', () => {
     const controller = Object.assign(Object.create(CanvasController.prototype), {
         scroller: { getBoundingClientRect: () => ({ left: 0, top: 0 }), scrollLeft: 0, scrollTop: 0 },
         zoom: 1, focusedBoxId: 'box',
-        boxCameras: new Map([['box', { zoom: 2, panX: 0, panY: 0 }]]),
         findSpaceElementById: () => ({
             getBoundingClientRect: () => ({ left: 10, top: 20, width: 800, height: 400 }),
         }),
     });
-    assert.equal(controller.computeElementAnchorGeometry('space:box').scaleWidth, 800);
+    for (const id of ['box', 'other']) {
+        const geometry = controller.computeElementAnchorGeometry('space:' + id);
+        assert.deepEqual([geometry.originX, geometry.originY, geometry.scaleWidth], [10, 20, 800]);
+    }
 });
