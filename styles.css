@@ -6346,13 +6346,6 @@ button.apolo-profile-cancel-btn,
   filter: blur(7px);
 }
 .apolo-native-focus .apolo-canvas-focus-ink { filter: none; }
-.apolo-ui.apolo-native-focus .apolo-canvas-toolbar {
-  position: fixed;
-  left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 70;
-}
 .apolo-native-focus .apolo-focus-backdrop { background: rgba(0, 0, 0, 0.52); }
 
 @keyframes apoloFadeIn {

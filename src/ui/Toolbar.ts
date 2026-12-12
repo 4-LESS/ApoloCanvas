@@ -271,7 +271,19 @@ export class Toolbar {
         return slot;
     }
 
+    private focusBounds: HTMLElement | null = null;
+
+    /** Keep the mounted toolbar and its chosen edge. Only its coordinate frame changes. */
+    setFocusBounds(bounds: HTMLElement | null): void {
+        this.focusBounds = bounds;
+        this.keyboardBtn.disabled = !!bounds;
+        const insert = this.container.querySelector<HTMLButtonElement>('.apolo-insert-canvas-btn');
+        if (insert) insert.disabled = !!bounds;
+        this.recalculateLayout();
+    }
+
     private getActiveEditingElement(): HTMLElement | null {
+        if (this.focusBounds) return this.focusBounds;
         if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
         return document.querySelector<HTMLElement>('.workspace-leaf.mod-active .view-content')
             ?? document.querySelector<HTMLElement>('.workspace-split.mod-vertical.mod-root')
@@ -330,8 +342,8 @@ export class Toolbar {
         const bounds = this.getEditingBounds();
         const editEl = this.getActiveEditingElement();
         const marginX = 16;
-        const marginY = editEl?.classList.contains('view-content') ? 16 : 56;
-        const marginBottom = 56;
+        const marginY = this.focusBounds || editEl?.classList.contains('view-content') ? 16 : 56;
+        const marginBottom = this.focusBounds ? 16 : 56;
 
         let x = 0;
         if (slot === 'tl' || slot === 'ml' || slot === 'bl') {
@@ -1211,6 +1223,10 @@ export class Toolbar {
         }
 
         this.currentDragPos = { x: rect.left, y: rect.top };
+        // Freeze an in-flight glide at the visible position before the first drag delta.
+        this.container.style.transition = 'none';
+        this.container.style.left = rect.left + 'px';
+        this.container.style.top = rect.top + 'px';
         this.showSnapDots();
 
         window.addEventListener('pointermove', this.onGripPointerMove, { passive: false });

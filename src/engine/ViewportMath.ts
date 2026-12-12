@@ -5,6 +5,17 @@ export const MAX_ZOOM = 3.0;
 
 export interface FocusCamera { zoom: number; panX: number; panY: number }
 
+/** Camera zoom is relative to fit-width. Scroll and pan are viewport CSS pixels. */
+export function focusProjection(camera: FocusCamera, width: number, height: number,
+    paperWidth: number, paperHeight: number) {
+    const scale = width / Math.max(1, paperWidth) * camera.zoom;
+    const halfX = Math.max(0, (paperWidth * scale - width) / 2);
+    const halfY = (paperHeight * scale - height) / 2;
+    const left = Math.max(0, Math.min(halfX * 2, halfX - camera.panX));
+    const top = Math.max(0, Math.min(halfY * 2, halfY - camera.panY));
+    return { scale, left, top, camera: { zoom: camera.zoom, panX: halfX - left, panY: halfY - top } };
+}
+
 /** Focal points are offsets from the viewport center. Use the gesture's initial camera. */
 export function focusTransform(initial: FocusCamera, factor: number,
     from: { x: number; y: number }, to = from): FocusCamera {
