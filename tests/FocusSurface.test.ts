@@ -81,7 +81,51 @@ test('focus edits one box, keeps the complete save and restores the original vie
         assert.equal(scroller.scrollTop, 230);
         assert.equal(c.zoom, 2);
         assert.equal(c.surfaceElements.length, 3);
+        c.openBoxFullscreen('exercise');
+        assert.equal(c.focusCamera.zoom, 1.25);
+        assert.equal(c.canUndo(), false);
+        c.resetView();
+        assert.equal(c.focusCamera.zoom, 1);
+        c.closeBoxFullscreen();
         await controller.flush();
+    } finally {
+        controller.destroy();
+        teardown();
+    }
+});
+
+test('resizing keeps the top pinned or restores the same paper position, then releases Focus', () => {
+    const { teardown } = setupMockDom();
+    const { controller, internals: c, scroller, mockDocument } = createTestController();
+    try {
+        const source = mockDocument.createElement('div');
+        source.className = 'apolo-space-block';
+        source.dataset.apoloSpaceId = 'tall';
+        source.dataset.h = '1900';
+        scroller.appendChild(source);
+        c.syncBoxElements();
+        controller.setPenEnabled(false);
+        c.openBoxFullscreen('tall');
+        assert.equal(c.penEnabled, true);
+        assert.equal(controller.getToolState().penEnabled, false);
+        const view = c.focusView;
+        view.viewport.clientWidth = 1000;
+        c.layoutFocus();
+        assert.equal(c.currentScrollTop, 0);
+        c.focusCamera.panY -= 600;
+        c.applyFocusedBoxCamera();
+        const bookmark = view.bookmark();
+        view.viewport.clientWidth = 700;
+        view.viewport.clientHeight = 800;
+        c.layoutFocus();
+        assert.ok(Math.abs(view.bookmark().centerV - bookmark.centerV) < 1e-6);
+        c.closeBoxFullscreen();
+        assert.equal(c.penEnabled, false);
+        c.openBoxFullscreen('tall');
+        assert.ok(Math.abs(c.focusView.bookmark().centerV - bookmark.centerV) < 1e-6);
+        controller.destroy();
+        assert.equal(controller.isBoxFocused, false);
+        assert.equal(mockDocument.body.querySelector('.apolo-focus-view'), null);
     } finally {
         controller.destroy();
         teardown();

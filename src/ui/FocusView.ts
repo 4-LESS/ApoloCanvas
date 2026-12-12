@@ -1,6 +1,14 @@
 import type { ToolbarSlot } from '../core/types.ts';
 import { focusProjection, type FocusCamera } from '../engine/ViewportMath.ts';
 
+/** Ink coordinates are normalized by paper width on both axes. */
+export interface FocusBookmark {
+    zoom: number;
+    centerU: number;
+    centerV: number;
+    atTop: boolean;
+}
+
 /** Temporary paper and viewport. The controller owns the ink layer and document. */
 export class FocusView {
     readonly root = document.createElement('div');
@@ -11,10 +19,13 @@ export class FocusView {
     private readonly back = document.createElement('button');
     readonly width: number;
     height: number;
+    private viewportWidth = 0;
+    private viewportHeight = 0;
+    private resizeFrame = 0;
     projection: ReturnType<typeof focusProjection>;
 
     constructor(source: HTMLElement, width: number, height: number,
-        slot: ToolbarSlot, close: () => void, resize: () => void) {
+        slot: ToolbarSlot, close: () => void, resize: () => void, bookmark?: FocusBookmark) {
         this.width = width;
         this.height = height;
         const box = source.getBoundingClientRect();
@@ -40,8 +51,15 @@ export class FocusView {
         this.root.appendChild(this.bounds);
         this.setSlot(slot);
         document.body.appendChild(this.root);
-        this.projection = this.project({ zoom: 1, panX: 0, panY: Infinity });
-        this.observer = new ResizeObserver(resize);
+        this.projection = this.project(bookmark ? this.restoreCamera(bookmark) : { zoom: 1, panX: 0, panY: Infinity });
+        this.observer = new ResizeObserver(() => {
+            if (this.resizeFrame) return;
+            this.resizeFrame = requestAnimationFrame(() => {
+                this.resizeFrame = 0;
+                if (this.viewport.clientWidth === this.viewportWidth && this.viewport.clientHeight === this.viewportHeight) return;
+                resize();
+            });
+        });
         this.observer.observe(this.viewport);
         this.back.focus?.({ preventScroll: true });
         if (this.viewport.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -57,9 +75,31 @@ export class FocusView {
         this.bounds.dataset.slot = slot;
     }
 
+    bookmark(): FocusBookmark {
+        const { left, top, scale, camera } = this.projection;
+        const renderedWidth = this.width * scale;
+        return {
+            zoom: camera.zoom,
+            centerU: (left + this.viewportWidth / 2) / renderedWidth,
+            centerV: (top + this.viewportHeight / 2) / renderedWidth,
+            atTop: top < 0.5,
+        };
+    }
+
+    restoreCamera(bookmark: FocusBookmark): FocusCamera {
+        const renderedWidth = this.viewport.clientWidth * bookmark.zoom;
+        return {
+            zoom: bookmark.zoom,
+            panX: (0.5 - bookmark.centerU) * renderedWidth,
+            panY: bookmark.atTop ? Infinity : (this.height / (2 * this.width) - bookmark.centerV) * renderedWidth,
+        };
+    }
+
     project(camera: FocusCamera) {
         const w = Math.max(1, this.viewport.clientWidth);
         const h = Math.max(1, this.viewport.clientHeight);
+        this.viewportWidth = w;
+        this.viewportHeight = h;
         const p = focusProjection(camera, w, h, this.width, this.height);
         this.projection = p;
         this.paper.style.setProperty('height', this.height + 'px', 'important');
@@ -70,6 +110,7 @@ export class FocusView {
 
     destroy(): void {
         this.observer.disconnect();
+        if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);
         this.root.remove();
     }
 }

@@ -118,7 +118,7 @@ import {
 } from '../ui/favorites/FavoritesStore.ts';
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
-import { FocusView } from '../ui/FocusView.ts';
+import { FocusView, type FocusBookmark } from '../ui/FocusView.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
 import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, focusTransform, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
@@ -274,6 +274,7 @@ export class CanvasController {
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
     private focusView: FocusView | null = null;
+    private readonly focusBookmarks = new Map<string, FocusBookmark>();
     private focusHistoryBoundary = new Set<HistorySnapshot>();
     private focusWasPenEnabled = true;
     private focusScroll = { top: 0, left: 0 };
@@ -412,6 +413,7 @@ export class CanvasController {
     public get isDrawing(): boolean {
         return this.activeStart !== null && !this.barrelActive && !this.barrelEraseSession;
     }
+    get isBoxFocused(): boolean { return !!this.focusView; }
     private activeAnchor: Anchor | null = null;
     private activeBlockTop = 0;
     private readonly blockPositionCache = new Map<string, number>();
@@ -2848,7 +2850,7 @@ export class CanvasController {
 
     applyWorkspaceToolState(state: WorkspaceToolState, updateUi = true): void {
         this.toolState = cloneWorkspaceToolState(state);
-        this.penEnabled = state.penEnabled;
+        this.penEnabled = !!this.focusView || state.penEnabled;
         this.snapGrid = state.snapGrid;
         this.toolPalettes = {
             pen: { colors: [...state.pen.palette.colors], opacities: [...state.pen.palette.opacities] },
@@ -2950,6 +2952,7 @@ export class CanvasController {
     /** Replaces the in-memory document in-place (e.g. after Syncthing updates) without tearing down the UI. */
     reloadDocument(nextDoc: PageDocument): void {
         if (this.focusView) this.closeBoxFullscreen();
+        this.focusBookmarks.clear();
         if (this.destroyed) return;
         this.document = nextDoc;
         this.strokeCache.clear();
@@ -3131,6 +3134,12 @@ export class CanvasController {
 
     commitActiveStroke(): void {
         if (!this.activeStart || this.points.size === 0) return;
+        if (this.focusView && (this.barrelActive || this.barrelEraseSession || this.tool === 'eraser'
+            || this.movingSelection || this.tool === 'lasso' || this.handleDrag)) {
+            if (this.movingSelection || this.tool === 'eraser' || this.barrelActive || this.barrelEraseSession) this.persistSoon();
+            this.cancel();
+            return;
+        }
         const raw = this.readActivePoints();
         if (raw.length > 0) {
             this.recordHistory();
@@ -4600,12 +4609,12 @@ export class CanvasController {
         this.focusScroll = { top: this.scroller.scrollTop, left: this.scroller.scrollLeft };
         this.focusHistoryBoundary = new Set([...this.history, ...this.future]);
         this.focusWasPenEnabled = this.penEnabled;
-        if (!this.penEnabled) this.setPenEnabled(true);
+        if (!this.penEnabled) this.setSurfacePen(true);
         const width = Math.max(1, source.getBoundingClientRect().width / this.noteZoom || source.offsetWidth);
         const height = BoxRegistry.getHeight(boxId) ?? source.offsetHeight;
         this.focusedBoxId = boxId;
-        const view = new FocusView(source, width, height, this.toolbarSlot,
-            () => this.closeBoxFullscreen(), () => this.layoutFocus());
+        const view = new FocusView(source, width, height, this.toolbar?.getSlot() ?? this.toolbarSlot,
+            () => this.closeBoxFullscreen(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
         this.focusView = view;
         this.focusCamera = view.projection.camera;
         view.viewport.appendChild(this.layer);
@@ -4620,17 +4629,29 @@ export class CanvasController {
     }
 
     private clearSurfaceInteraction(): void {
+        this.input?.cancelActiveDrawing();
         this.cancel();
         this.selection = [];
         this.lassoMenu?.hide();
+        for (const id of this.touches.keys()) {
+            if (this.canvas.hasPointerCapture?.(id)) this.canvas.releasePointerCapture(id);
+        }
         this.touches.clear();
         this.gestureDistance = this.gestureStartTime = 0;
         this.lastSingleTouch = this.touchSlideState = null;
         this.strokeCache.clear();
     }
 
+    /** Temporarily enable pen input without persisting a preference or opening the keyboard on exit. */
+    private setSurfacePen(value: boolean): void {
+        this.penEnabled = value;
+        this.updateLayerPointerEvents();
+        this.toolbar?.setPenEnabled(value);
+    }
+
     private layoutFocus(): void {
         if (!this.focusView || this.destroyed) return;
+        this.focusCamera = this.focusView.restoreCamera(this.focusView.bookmark());
         this.toolbar?.recalculateLayout();
         this.applyFocusedBoxCamera();
         this.resize();
@@ -4647,11 +4668,8 @@ export class CanvasController {
     private closeBoxFullscreen(): void {
         const view = this.focusView;
         if (!view) return;
-        if (this.activeStart && (this.tool === 'pen' || this.tool === 'highlighter') && !this.barrelActive && !this.movingSelection) {
-            this.commitActiveStroke();
-        } else if (this.activeStart && (this.tool === 'eraser' || this.barrelActive)) {
-            this.persistSoon();
-        }
+        if (this.focusedBoxId) this.focusBookmarks.set(this.focusedBoxId, view.bookmark());
+        if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
         this.clearSurfaceInteraction();
         this.estuche?.close();
         window.removeEventListener('keydown', this.onFocusEsc, true);
@@ -4664,7 +4682,7 @@ export class CanvasController {
         this.uiRoot.classList.remove('is-apolo-focusing');
         this.toolbar?.setFocusBounds(null);
         this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        if (!this.focusWasPenEnabled) this.setPenEnabled(false);
+        if (!this.focusWasPenEnabled) this.setSurfacePen(false);
         this.zoomPill?.setZoom(this.noteZoom);
         this.blockPositionCache.clear();
         this.resize();
@@ -5476,10 +5494,17 @@ export class CanvasController {
         if (this.selection.length === 0) return;
         this.recordHistory();
         const selectedIds = new Set(this.selection.map(element => element.id));
-        const selected = this.document.elements.filter(element => selectedIds.has(element.id));
-        const remaining = this.document.elements.filter(element => !selectedIds.has(element.id));
-        this.document.elements = front ? [...remaining, ...selected] : [...selected, ...remaining];
-        for (let i = 0; i < this.document.elements.length; i++) this.document.elements[i].zIndex = i;
+        const surface = this.surfaceElements;
+        const selected = surface.filter(element => selectedIds.has(element.id));
+        const remaining = surface.filter(element => !selectedIds.has(element.id));
+        const ordered = front ? [...remaining, ...selected] : [...selected, ...remaining];
+        let index = 0;
+        this.document.elements = this.document.elements.map((element, zIndex) => {
+            if (this.focusView && element.blockId !== 'space:' + this.focusedBoxId) return element;
+            const next = ordered[index++];
+            next.zIndex = zIndex;
+            return next;
+        });
         this.rebuildIndex();
         this.persistSoon();
         this.schedulePaint();
@@ -7331,6 +7356,12 @@ export class CanvasController {
                 this.palmRejectedSingleTouch = true;
                 this.singleTouchStartCoords = null;
                 this.lastSingleTouch = null;
+                this.singleTouchPanned = false;
+            } else if (this.focusView) {
+                // In the dedicated view fingers always navigate, even on top of a connector.
+                this.palmRejectedSingleTouch = false;
+                this.singleTouchStartCoords = { x: event.clientX, y: event.clientY, time: Date.now() };
+                this.lastSingleTouch = { x: event.clientX, y: event.clientY };
                 this.singleTouchPanned = false;
             } else {
                 // Finger input for orthogonal segment sliding: touching a segment directly slides it
