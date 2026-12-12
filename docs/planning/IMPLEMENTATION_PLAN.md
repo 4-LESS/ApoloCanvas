@@ -55,7 +55,7 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 Mantener el formato V2 y la recuperación de fase 1. Separar en commits la extracción interna y el cambio de comportamiento. Comparar antes y después con la misma escena. El orden de optimización es provisional hasta completar 2.3.1.
 
-- [ ] **2.3.1 · Perfilado interno.** Medir por separado tiempo de CPU y espera de E/S en captura de revisiones, IndexedDB, serialización y generación de SVG. Cronometrar historial, índice espacial, dibujo, caché, entrada y salida de Focus. Registrar mediana, P95, máximo, tamaño de muestra y pausas superiores a 50 y 100 ms. Distinguir escritura continua de levantar el lápiz. Separar memoria de capas, caché y copias de transición. Medir también con el HUD apagado mediante perfilado externo cuando sea posible.
+- [x] **2.3.1 · Perfilado interno.** [Implementación y prueba local](../releases/VALIDATION.md#perfilado-interno). Pendiente contrastar en Android. Medir por separado tiempo de CPU y espera de E/S en captura de revisiones, IndexedDB, serialización y generación de SVG. Cronometrar historial, índice espacial, dibujo, caché, entrada y salida de Focus. Registrar mediana, P95, máximo, tamaño de muestra y pausas superiores a 50 y 100 ms. Distinguir escritura continua de levantar el lápiz. Separar memoria de capas, caché y copias de transición. Medir también con el HUD apagado mediante perfilado externo cuando sea posible.
 - [ ] **2.3.2 · Caché gráfica de 3.4.** Extraer la gestión de imágenes de trazos. Si domina el pico, limitar por bytes y descartar primero las menos recientes. Comprobar liberación al cerrar, nitidez al ampliar y coste de volver a una página ya visitada. Conservar la geometría vectorial.
 - [ ] **2.3.3 · Cambios por documento de 3.5.** Registrar por revisión las altas, modificaciones, bajas y cajas afectadas. Incluir la caja de origen y destino al mover tinta. Invalidar también por cambios de estilo y geometría. Evitar regenerar SVG intactos. Conservar la última revisión recuperable hasta confirmar todos los archivos. Repetir fallos inducidos, cambios externos y reapertura de diez notas.
 - [ ] **2.3.4 · Historial de 3.5.** Reutilizar esos cambios para operaciones reversibles. Empezar por añadir y borrar. Probar movimientos, estilos, borrado parcial y acciones agrupadas. Mantener las instantáneas para operaciones aún sin migrar. Verificar que deshacer en Focus conserva los trazos externos.
@@ -108,7 +108,7 @@ Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completa
 
 Conservar como regresiones del plan anterior los enlaces de lazo, navegación y backlinks, lectura de SVG, perfiles, borrado parcial y reconocimiento de formas. Verificar qué funciona en el vault antes de ampliar integración con el grafo, gestos de tachado o reconocimiento por pausa. Evaluar cambios de índice espacial, buffers y framework de UI solo con un problema reproducible. Shizuku queda fuera del alcance.
 
-Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la validación pendiente.
+Para cerrar cada hito actualizar la versión de desarrollo en manifest.json, package.json y el archivo de bloqueo. Indicar el hito en milestone y en la descripción del manifiesto. Ejecutar npm run build y después npm test. La compilación de producción genera build con doce caracteres de SHA-256 del paquete JS antes de insertar la huella y de los estilos con saltos de línea normalizados. Registrar versión, hito, build, commit y validación pendiente. No reutilizar una etiqueta publicada para una build local.
 
 | Fecha | Hito y commit | Evidencia | Pendiente |
 |---|---|---|---|
@@ -120,3 +120,4 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 | 2026-12-12 | Madurez 1 · c054dde, 2a17755, eb1d6e2 | 529 pruebas y build correctos. Anclajes, Focus y conflictos. | Validado por el usuario. |
 | 2026-12-12 | 2.1 · 0a2f6c6 | HUD e informe local. 531 pruebas. | Medición en tablet. |
 | 2026-12-12 | 2.2 · 63e4289 | Tres escenas, reapertura en frío, 533 pruebas. | Tres pasadas por escena. |
+| 2026-12-12 | 2.3.1 · 09d3cf9 | v0.2.1 · 0c6972e27c21 · 537 pruebas. Perfilado de tres escenas en Chromium. | Comparación en Galaxy Tab. |

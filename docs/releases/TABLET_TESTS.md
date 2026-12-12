@@ -1,6 +1,6 @@
 # Galaxy Tab · Diagnóstico y escenas
 
-Hitos 2.1 y 2.2 · 12 de diciembre de 2026. El informe pertenece a la vista actual. Cópialo antes de cambiar de nota, de modo de lectura o de desactivar el HUD.
+Hitos 2.1 a 2.3.1 · 12 de diciembre de 2026. El informe pertenece a la vista actual. Cópialo antes de cambiar de nota, de modo de lectura o de desactivar el HUD.
 
 ## Preparación
 
@@ -30,6 +30,20 @@ Repite tres veces por nota. Para comparar memoria, haz una pasada aparte con 30 
 
 - **frames** mide intervalos entre callbacks de animación durante escritura, desplazamiento, zoom y transiciones de Focus. Los FPS son una estimación del ritmo de esos callbacks. Se conservan las últimas 600 muestras por serie. Los contadores de 60 y 120 Hz comparan con 16,67 y 8,33 ms respectivamente. Usa el que corresponda. Un valor nulo indica falta de muestras.
 - **eventToPaint** mide desde el primer evento del lápiz pendiente de dibujo hasta completar el pintado en software. No mide la respuesta física de la pantalla.
-- **bitmapBytes** estima cuatro bytes por píxel de las capas de tinta, el lienzo de trazo en curso y la caché de trazos. Se indican inicio y máximo observado. Quedan fuera memoria del proceso, texturas del sistema y copias de transición.
+- **bitmapBytes** estima cuatro bytes por píxel de las capas de tinta, el lienzo de trazo en curso y la caché de trazos. Se indican inicio y máximo observado. Desde 2.3.1 incluye también las copias de transición observadas. Quedan fuera la memoria del proceso y las texturas del sistema.
 - **visibleStrokes** cuenta trazos cuyas cajas de límites intersectan la vista. **rejectedTouches** cuenta contactos descartados por el filtro durante la navegación. Una palma y un dedo rechazado por error cuentan igual. **pendingNotes** incluye escrituras en curso.
 - La orientación, las dimensiones y el zoom se toman al generar el informe. Ningún dato se envía por red desde el diagnóstico. El informe incluye los campos manuales y las métricas, sin contenido, rutas ni posiciones del lápiz.
+
+## Perfilado 2.3.1
+
+1. En OrionVault recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. Para este ensayo se espera **v0.2.1 · 2.3.1 · 0c6972e27c21**. El comando comprueba que coincidan los identificadores del JS cargado y del manifiesto. La prueba local de distribución verifica también los estilos.
+2. Reutiliza la nota de estrés en edición. Activa el HUD y reinicia las mediciones. Haz cinco trazos separados en una misma caja, esperando que terminen los guardados entre trazos. Copia el informe como «Estrés · editor».
+3. Reinicia, entra en Focus sobre esa caja, repite los cinco trazos y sal. Tras el último guardado, copia «Estrés · Focus». Si quieres restaurar la escena, deshaz las marcas después de copiar los informes.
+
+### Cómo leer metrics.profile
+
+- **operations** separa penMove, penUp, history, index, paint, focusPaint, cacheBuild, freeze, focusEnter y focusExit. Las dos últimas miden el trabajo síncrono de apertura y cierre. La animación se analiza con frames.focus.
+- **snapshot**, **serialize**, **fingerprint**, **svg** e **idbClone** registran tiempo transcurrido durante operaciones síncronas. Cada SVG generado tiene una muestra aunque se omita la escritura. idbClone mide la llamada a put del almacén.
+- **idbPut**, **idbConfirm**, **vaultRead**, **vaultWrite**, **embeds** y **persist** incluyen esperas y trabajo anidado. persist abarca el guardado en el vault. Los tiempos no son aditivos ni equivalen a CPU o E/S puras.
+- **longTask** registra tareas largas de toda la vista web cuando longTasksSupported es verdadero. Una tarea puede pertenecer a otro plugin. Los campos n, medianMs, p95Ms, maxMs, over50Ms y over100Ms reflejan hasta 600 observaciones recientes por serie. sessionCount y sessionTotalMs abarcan toda la sesión. Las series ausentes no recibieron muestras.
+- **cache** registra reutilizaciones, creaciones y trazos dibujados directamente. **breakdownBytes** muestra las capas, la tinta en curso, la caché y las transiciones. **profile.peakBreakdownBytes** conserva el reparto en el mayor total observado.

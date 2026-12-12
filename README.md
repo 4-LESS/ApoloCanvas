@@ -6,19 +6,21 @@ Plugin personal para escribir con el S-Pen sobre notas Markdown en Obsidian. Per
 
 ## Instalación y actualización
 
-La versión declarada en [manifest.json](manifest.json) es 0.2.0. Requiere Obsidian 1.5.0 o posterior. Funciona en escritorio y móvil sin instalar un puente Android.
+Consulta la versión, el hito y la build en [manifest.json](manifest.json). Requiere Obsidian 1.5.0 o posterior. Funciona en escritorio y móvil sin instalar un puente Android.
 
 1. En el PC, desde la raíz del proyecto, usar Node.js 24 y npm. La última ejecución local utilizó Node.js 24.15.0.
-2. Instalar las dependencias del archivo de bloqueo, ejecutar las pruebas y compilar.
+2. Instalar las dependencias del archivo de bloqueo, compilar y ejecutar las pruebas.
 
 ```sh
 npm ci
-npm test
 npm run build
+npm test
 ```
 
 3. Para una instalación nueva, copiar `main.js`, `manifest.json` y `styles.css` juntos a `.obsidian/plugins/apolo-canvas/` en el vault. Si el repositorio ya está en el directorio activo del plugin, compilar ahí y evitar una segunda instalación. Conservar `data.json` al actualizar.
 4. Recargar Obsidian y activar Apolo Canvas en los plugins de la comunidad. En la tablet basta con instalar los tres archivos de la misma compilación.
+
+Tras sincronizar, ejecuta **Diagnóstico · Verificar build instalada**. El aviso compara el código cargado con el manifiesto en disco. El [informe](docs/releases/TABLET_TESTS.md) incluye el identificador de la build que ejecutó la prueba.
 
 ## Tomar apuntes
 

@@ -77,3 +77,17 @@ Informes del usuario del 12 de diciembre de 2026. Vista horizontal de 1400 × 87
 | Estrés | 68 | 92 | 70 | 12,2 / 20,6 ms | 460,7 MiB |
 
 El zoom de la corta procede de la primera pasada sin escritura. En estrés, 30 de 600 intervalos de escritura superaron 16,67 ms. Focus registró solo cinco intervalos, uno de 499,9 ms. El usuario observó mayor lentitud en edición y dentro de Focus. Faltan muestras para caracterizar la escritura sostenida en Focus. El pico de memoria por sí solo no identifica una fuga ni el coste de una caché concreta.
+
+## Perfilado interno
+
+12 de diciembre de 2026 · hito 2.3.1 · v0.2.1 · build 0c6972e27c21 · 09d3cf9. Dos compilaciones de producción idénticas, sintaxis de main.js y 537 pruebas aprobadas. Pendiente [validación en tablet](TABLET_TESTS.md).
+
+Chromium 159 en PC con IndexedDB real, vault en memoria y sin UI de Obsidian. Cinco ediciones por escena, añadiendo cada vez un trazo sintético a la primera caja, encolando y vaciando inmediatamente esa nota. Se repitió con perfilador activado tras restaurar los archivos originales. Las medianas de extremo a extremo incluyen la copia, el diario y la confirmación. No incluyen espera de autoguardado.
+
+| Trazos iniciales | Sin perfilador | Con perfilador | Copia síncrona mediana | SVG generados en cinco guardados |
+|---|---:|---:|---:|---:|
+| 24 | 2,4 ms | 2,2 ms | 0,2 ms | 5 |
+| 396 | 14,7 ms | 12,6 ms | 1,8 ms | 15 |
+| 8.000 | 380,2 ms | 366,5 ms | 40,0 ms | 50 |
+
+En estrés hubo cinco escrituras protegidas y 50 generaciones de SVG. La generación acumuló 919,8 ms y las huellas de contenido 366,3 ms. La llamada síncrona al almacén IndexedDB tuvo una mediana de 28,8 ms. La reapertura en frío recuperó 29, 401 y 8.005 trazos, sin revisiones pendientes. El orden fijo y el tamaño de la muestra impiden inferir una mejora por activar el perfilador. Tampoco se midió el almacenamiento físico de la tablet. Candidato para 2.3.3: evitar la regeneración de cajas intactas manteniendo la detección de cambios externos.

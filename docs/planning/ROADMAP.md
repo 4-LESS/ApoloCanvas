@@ -22,7 +22,7 @@ Las fases de madurez tienen numeración independiente. El cierre funcional de Fo
 |---|---|---|
 | 1 · Integridad | Cerrada en main, 4d6211f. | Mantener las pruebas de recuperación, sincronización y edición entre vistas. |
 | 2.1–2.2 · Diagnóstico | HUD y tres escenas implementados. [Primeros resultados](../releases/VALIDATION.md#primera-medición-en-tablet) recibidos. | Hay datos para iniciar el perfilado. Falta repetir las escenas para comparar. |
-| **2.3 · Rendimiento y refactorización selectiva** | **Siguiente hito.** La nota de estrés registra pausas y un pico estimado de 460,7 MiB. | Localizar los bloqueos y comprobar cada cambio en la misma escena. |
+| **2.3 · Rendimiento y refactorización selectiva** | 2.3.1 implementada en v0.2.1. [Perfilado inicial](../releases/VALIDATION.md#perfilado-interno) de guardados. | Localizar los bloqueos y comprobar cada cambio en la misma escena. |
 | 2.4 · Interacciones | Pendiente. | Afinar palma, gestos, teclado, rotación, menús y barra. |
 | 2.5 · Uso diario | Pendiente. | Clase de dos horas, suspensión, reanudación y sincronización tablet → PC → tablet. |
 | 3 · Arquitectura | Extracciones parciales desde 2.3. | Completar cámara, sesión de Focus, entrada, renderizador, documento, editor y CSS por componentes. |
@@ -32,13 +32,13 @@ Las fases de madurez tienen numeración independiente. El cierre funcional de Fo
 
 | Hito | Entrega | Relación con la fase 3 |
 |---|---|---|
-| 2.3.1 | Medir el coste de pintar, actualizar el índice, guardar, registrar historial y entrar o salir de Focus. | Identificar qué trabajo bloquea la interacción. |
+| 2.3.1 · Implementado | Medir el coste de pintar, actualizar el índice, guardar, registrar historial y entrar o salir de Focus. | Identificar qué trabajo bloquea la interacción. |
 | 2.3.2 | Separar la caché de trazos, medir sus bytes y probar un límite con descarte por uso reciente. | Parte de 3.4, renderizado. |
 | 2.3.3 | Identificar cambios por revisión y escribir únicamente los recursos afectados. | Parte de 3.5, documento y persistencia. |
 | 2.3.4 | Reutilizar el registro de cambios para deshacer y rehacer operaciones. | Parte de 3.5, historial. |
 | 2.3.5 | Aislar el trabajo visual de la caja activa y la recomposición al salir. | Parte de 3.2 y 3.4, Focus y renderizado. |
 | 2.3.6 | Comparar las tres escenas y comprobar la integridad de la tinta. | Establecer la referencia para las extracciones posteriores. |
 
-El perfilado decide el orden de 2.3.2 a 2.3.5. Si una extracción carece de beneficio medible, se mantiene en fase 3.
+El perfilado decide el orden de 2.3.2 a 2.3.5. El ensayo local justifica priorizar 2.3.3 si el perfil de la tablet confirma el coste de generar SVG intactos. Si una extracción carece de beneficio medible, se mantiene en fase 3.
 
 **Tailscale.** Tras 2.3.4 se propone probar [tinta remota en memoria](../architecture/LIVE_SYNC.md) en paralelo a Focus. La edición compartida depende de la sesión y del adaptador del editor en fase 3. El experimento es opcional para 1.0.

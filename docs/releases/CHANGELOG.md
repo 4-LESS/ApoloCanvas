@@ -1,5 +1,10 @@
 # Registro de cambios · Apolo Canvas
 
+## 0.2.1 · Desarrollo local · Hito 2.3.1
+
+- Identificación de la build en el manifiesto, el informe y el comando de verificación.
+- Tiempos de interacción, dibujo, Focus y persistencia, desglose de memoria y detección de tareas largas cuando el entorno lo admite.
+
 ## Sin publicar · Madurez 2.1 y 2.2
 
 - HUD ampliado, informe copiable y [tres escenas de prueba](TABLET_TESTS.md).
