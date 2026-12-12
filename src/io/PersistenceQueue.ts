@@ -1,5 +1,8 @@
+import { InkRecovery } from './InkRecovery.ts';
+import { type DiskStamp, type RecoveryRecord, RecoveryJournal } from './RecoveryJournal.ts';
+import { contentStamp, InkWriteGuard, InkConflictError } from './InkWriteGuard.ts';
 import type { App, TFile } from 'obsidian';
-import { DocumentSaveQueue, SaveBlockedError } from './DocumentSaveQueue.ts';
+import { DocumentSaveQueue, SaveBlockedError, type SaveRevision } from './DocumentSaveQueue.ts';
 import type {
     BoxAccentColor,
     BoxBgTheme,
@@ -321,17 +324,26 @@ function scanMarkdownBoxIds(content: string): Set<string> {
 interface SaveContext {
     /** Stable even if an earlier attempt stopped between SVG creation and the manifest. */
     noteId?: string;
+    readonly sessionId: string;
+    readonly guard: InkWriteGuard;
+    failed?: boolean;
 }
 
 interface PendingInk {
     document: PageDocument;
     file: TFile;
     context: SaveContext;
+    checkpoint?: Promise<boolean>;
+    record?: RecoveryRecord;
 }
 
 /** Debounced, serialized vault writes using v2 `.apolo/` local satellites + central SVG assets (with v1 fallback). */
 export class PersistenceQueue {
     private readonly saves: DocumentSaveQueue<PendingInk>;
+    readonly recovery?: InkRecovery;
+    private readonly journal?: RecoveryJournal;
+    private readonly deleted = new WeakSet<TFile>();
+    private readonly observed = new Map<string, DiskStamp>();
     private debounceMs: number;
     private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
     private readonly internalRenamePaths = new Set<string>();
@@ -341,17 +353,47 @@ export class PersistenceQueue {
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private readonly app: App;
     private readonly cacheByPageId = new Map<string, PageDocument>();
+    private readonly viewPaths = new Map<string, string>();
 
-    constructor(app: App, debounceMs = 500, onError?: (error: unknown, path: string) => void) {
+    constructor(app: App, debounceMs = 500, onError?: (error: unknown, path: string) => void, journal?: RecoveryJournal) {
         this.app = app;
+        this.journal = journal;
         this.debounceMs = debounceMs;
         this.saves = new DocumentSaveQueue(
-            ({ path, value }) => this.persist(value.document, value.file, path, value.context),
+            save => this.writeRevision(save),
             (error, path) => {
-                console.error('[ApoloCanvas] Save failed:', path, error);
-                onError?.(error, path);
+                const pending = this.saves.get(path);
+                if (pending) pending.value.context.failed = true;
+                if (onError) onError(error, path);
+                else console.error('[ApoloCanvas] Save failed:', path, error);
             },
         );
+        if (journal) {
+            this.recovery = new InkRecovery(app, journal, {
+                active: path => {
+                    const save = this.saves.get(path);
+                    if (!save) return;
+                    const context = save.value.context;
+                    return { id: context.sessionId, revision: save.revision, failed: !!context.failed };
+                },
+                boxIds: scanMarkdownBoxIds,
+                restore: async (doc, file, source) => {
+                    if (this.hasPendingFor(file.path)) throw new InkConflictError('Hay tinta pendiente en la nota.');
+                    if (file.path === source.path && source.baseline) {
+                        this.observed.set(file.path, { ...source.baseline });
+                    }
+                    this.enqueue(doc, file, file.path);
+                    await this.flush(file.path);
+                },
+                copied: source => {
+                    const current = this.saves.get(source.path);
+                    if (current?.value.context.sessionId === source.id && current.revision === source.revision) {
+                        this.saves.remove(source.path);
+                        this.invalidateCache(source.path);
+                    }
+                },
+            });
+        }
     }
 
     setOnSaveState(cb: (path: string, pending: boolean, count: number) => void): void {
@@ -359,7 +401,11 @@ export class PersistenceQueue {
     }
 
     async close(): Promise<void> {
-        await this.saves.close();
+        try {
+            await this.saves.close();
+        } finally {
+            await this.journal?.close();
+        }
     }
 
     setDebounceMs(value: number): void { this.debounceMs = Math.max(50, value); }
@@ -392,18 +438,25 @@ export class PersistenceQueue {
 
     /** Returns `true` when unsaved local edits are queued for `notePath`. */
     hasPendingFor(notePath: string): boolean {
-        return !!this.saves.get(normalizeVaultNotePath(notePath));
+        return !!this.saves.get(this.resolvePath(notePath));
     }
 
     /** Invalidates the in-memory `PageDocument` cache for `notePath` (or all notes if omitted). */
     invalidateCache(notePath?: string): void {
         if (!notePath) {
             this.cacheByPageId.clear();
+            this.viewPaths.clear();
+            this.observed.clear();
+            this.cachedSvgPathsByPageId.clear();
             this.cacheFingerprintByPageId.clear();
             return;
         }
-        const norm = normalizeVaultNotePath(notePath);
+        const norm = this.resolvePath(notePath);
+        for (const [view, path] of this.viewPaths) {
+            if (path === norm) this.viewPaths.delete(view);
+        }
         const split = splitNotePath(norm);
+        this.observed.delete(norm);
         this.cacheByPageId.delete(notePath);
         this.cacheByPageId.delete(norm);
         this.cacheByPageId.delete(split.mdPath);
@@ -484,26 +537,74 @@ export class PersistenceQueue {
         }
     }
 
+    private resolvePath(pageId: string): string {
+        const key = normalizeVaultNotePath(pageId);
+        return this.viewPaths.get(key) ?? key;
+    }
+
     /** Returns the latest in-memory document state for a page, eliminating race conditions on tab switch. */
     getDocument(pageId: string): PageDocument | null {
-        const path = normalizeVaultNotePath(pageId);
+        const path = this.resolvePath(pageId);
         const latest = this.saves.get(path)?.value.document ?? this.cacheByPageId.get(path);
         return latest ? JSON.parse(JSON.stringify(latest)) as PageDocument : null;
     }
 
     enqueue(document: PageDocument, file: TFile, pageId: string): void {
+        if (this.deleted.has(file)) return;
+        this.stage(document, file, pageId);
+    }
+
+    private stage(document: PageDocument, file: TFile, pageId: string, moved?: SaveContext): void {
         // Different views can use different pageIds for the same Markdown file.
         const path = normalizeVaultNotePath(file.path);
         const copy = JSON.parse(JSON.stringify(document)) as PageDocument;
         copy.notePath = path;
         this.cacheByPageId.set(path, copy);
-        if (pageId && pageId !== path) this.cacheByPageId.set(normalizeVaultNotePath(pageId), copy);
-        const context = this.saves.get(path)?.value.context ?? {};
-        this.saves.put(path, { document: copy, file, context }, this.debounceMs);
+        const view = normalizeVaultNotePath(pageId);
+        if (view && view !== path && !/\.md$/i.test(view)) this.viewPaths.set(view, path);
+        const baseline = this.observed.get(path);
+        const context = this.saves.get(path)?.value.context ?? {
+            sessionId: moved?.sessionId ?? generateNoteId(),
+            noteId: moved?.noteId,
+            guard: new InkWriteGuard(this.app.vault, baseline),
+        };
+        const value: PendingInk = { document: copy, file, context };
+        const { revision } = this.saves.put(path, value, this.debounceMs);
+        if (this.journal) {
+            // Start the local checkpoint immediately, including the debounce window.
+            value.record = {
+                id: context.sessionId, path, revision, savedAt: Date.now(), document: copy,
+                baseline: baseline ? { ...context.guard.stamps } : null,
+            };
+            value.checkpoint = this.journal.put(value.record).then(() => true, () => false);
+        }
+    }
+
+    private async writeRevision(save: SaveRevision<PendingInk>): Promise<void> {
+        const { path, revision, value } = save;
+        const { record, context, document, file } = value;
+        if (this.journal && record) {
+            const ready = await value.checkpoint;
+            if (this.saves.get(path)?.value.context !== context) return;
+            if (!ready) {
+                // Never re-stage A1 over a newer A2. The scheduler will drain the replacement.
+                if (this.saves.get(path) !== save) throw new SaveBlockedError('Revisión sustituida');
+                // Retry a failed local checkpoint before touching any vault files.
+                await this.journal.put(record);
+                value.checkpoint = Promise.resolve(true);
+                if (this.saves.get(path)?.value.context !== context) return;
+            }
+        }
+        await this.persist(document, file, path, context);
+        if (this.saves.get(path)?.value.context !== context) return;
+        this.observed.set(path, context.guard.stamps);
+        if (record && this.saves.get(path) === save) {
+            await this.journal?.confirm(record.id, revision);
+        }
     }
 
     flush(notePath?: string): Promise<void> {
-        return this.saves.flush(notePath === undefined ? undefined : normalizeVaultNotePath(notePath));
+        return this.saves.flush(notePath === undefined ? undefined : this.resolvePath(notePath));
     }
 
     flushSave(notePath?: string): Promise<void> {
@@ -544,6 +645,8 @@ export class PersistenceQueue {
 
         const adapter = this.app.vault.adapter;
         const split = splitNotePath(filePath);
+        const observed: DiskStamp = {};
+        const track = (path: string, data: string | null) => { observed[path] = contentStamp(data); };
 
         let content = '';
         try {
@@ -558,15 +661,19 @@ export class PersistenceQueue {
             }
         }
 
+        track(filePath, content);
         // 2. Scan box IDs present in the note (HTML blocks and codeblocks)
         const boxIds = scanMarkdownBoxIds(content);
 
         // 2b. Check v2 manifest (<dir>/.apolo/<BaseName>.manifest.json)
         let v2Manifest = null;
         const v2ManifestPath = getV2ManifestPath(filePath);
+        track(v2ManifestPath, null);
         if (await adapter.exists(v2ManifestPath)) {
             try {
-                v2Manifest = parseApoloManifestV2(await adapter.read(v2ManifestPath));
+                const raw = await adapter.read(v2ManifestPath);
+                track(v2ManifestPath, raw);
+                v2Manifest = parseApoloManifestV2(raw);
             } catch {
                 v2Manifest = null;
             }
@@ -585,6 +692,8 @@ export class PersistenceQueue {
         // 3. Load global freehand ink: v2 (<dir>/.apolo/<BaseName>.global.json) -> fallback v1 (<dir>/.<BaseName>.global.json)
         const v2GlobalFile = getV2GlobalInkPath(filePath);
         const legacyGlobalFile = getGlobalInkPath(filePath);
+        track(v2GlobalFile, null);
+        track(legacyGlobalFile, null);
         const globalFile = (await adapter.exists(v2GlobalFile))
             ? v2GlobalFile
             : (await adapter.exists(legacyGlobalFile))
@@ -595,7 +704,9 @@ export class PersistenceQueue {
 
         if (globalFile) {
             try {
-                const noteData = JSON.parse(await adapter.read(globalFile)) as NoteRecord;
+                const raw = await adapter.read(globalFile);
+                track(globalFile, raw);
+                const noteData = JSON.parse(raw) as NoteRecord;
                 freehandElements = noteData.elements || [];
                 if (!layoutHint && noteData.layoutHint) {
                     layoutHint = noteData.layoutHint;
@@ -645,6 +756,7 @@ export class PersistenceQueue {
 
             let boxSvgFile: string | null = null;
             for (const candidate of candidates) {
+                track(candidate, null);
                 if (await adapter.exists(candidate)) {
                     boxSvgFile = candidate;
                     loadedSvgPaths.push(candidate);
@@ -655,6 +767,7 @@ export class PersistenceQueue {
             if (boxSvgFile) {
                 try {
                     const rawSvg = await adapter.read(boxSvgFile);
+                    track(boxSvgFile, rawSvg);
                     const boxData = parseBoxSvg(rawSvg, boxId);
                     if (!boxData) continue;
 
@@ -695,7 +808,9 @@ export class PersistenceQueue {
         // Connectors whose target shape was not loaded must not dangle
         clearDanglingBindings(elements);
 
+        track(split.apnotePath, null);
         if (await adapter.exists(split.apnotePath)) {
+            track(split.apnotePath, await adapter.read(split.apnotePath));
             registerKnownApnote(split.apnotePath);
         }
 
@@ -711,6 +826,9 @@ export class PersistenceQueue {
             createdAt: now,
             updatedAt: now,
         };
+        // Local input can arrive while an external reload awaits I/O.
+        if (this.hasPendingFor(filePath)) return this.getDocument(filePath)!;
+        this.observed.set(filePath, observed);
         this.cacheByPageId.set(filePath, doc);
         this.cachedSvgPathsByPageId.set(filePath, loadedSvgPaths);
         this.cachedSvgPathsByPageId.set(split.mdPath, loadedSvgPaths);
@@ -733,20 +851,21 @@ export class PersistenceQueue {
         this.invalidateCache(oldMd);
         this.invalidateCache(newMd);
         const move = this.saves.serialize(async () => {
+            await this.journal?.relocate(oldMd, newMd);
             await syncAtomicRename(this.app.vault, oldPath, newPath, this.centralAssetsDir);
             this.invalidateCache(oldMd);
         });
         if (pending && !this.hasPendingFor(newMd)) {
             const file = (this.app.vault.getAbstractFileByPath?.(newMd) as TFile | null)
                 ?? (typeof newFileOrPath === 'string' ? { path: newMd } as TFile : newFileOrPath);
-            this.enqueue({ ...pending.value.document, notePath: newMd, id: newMd }, file, newMd);
+            this.stage({ ...pending.value.document, notePath: newMd, id: newMd }, file, newMd, pending.value.context);
         }
         await move;
         await this.flush(newMd);
     }
 
     /** Cleans up all note-local satellites when a `.md` note is deleted (or an orphan `.apnote` trigger whose `.md` is already gone). */
-    async onFileDeleted(deletedPath: string): Promise<void> {
+    async onFileDeleted(deletedPath: string, deletedFile?: TFile): Promise<void> {
         const parsed = parseSatelliteFilename(deletedPath);
         if (parsed?.kind === 'apnote') {
             unregisterKnownApnote(parsed.apnotePath);
@@ -759,9 +878,12 @@ export class PersistenceQueue {
         }
 
         const path = splitNotePath(deletedPath).mdPath;
-        this.saves.remove(path);
+        const pending = this.saves.remove(path);
+        if (pending) this.deleted.add(pending.value.file);
+        if (deletedFile) this.deleted.add(deletedFile);
         this.invalidateCache(path);
         await this.saves.serialize(async () => {
+            await this.journal?.relocate(path);
             await deleteNoteSatellites(this.app.vault, deletedPath, this.centralAssetsDir);
             this.invalidateCache(path);
         });
@@ -776,11 +898,10 @@ export class PersistenceQueue {
         // Unmigrated legacy v1 notes (explicit `<BaseName>.apnote` on disk and no v2 manifest) stay in-place in v1
         // until the user explicitly runs the v2 migration command.
         const v2ManifestPath = getV2ManifestPath(split.mdPath);
-        const hasV2Manifest = await adapter.exists(v2ManifestPath);
-        const isLegacyV1Note = !hasV2Manifest && (await adapter.exists(split.apnotePath));
-
-        if (isLegacyV1Note) {
-            await this.persistLegacyV1(document, file, split);
+        const { guard } = context;
+        const rawManifest = await guard.read(v2ManifestPath);
+        if (rawManifest === null && (await guard.read(split.apnotePath)) !== null) {
+            await this.persistLegacyV1(document, file, split, guard);
             return;
         }
 
@@ -794,14 +915,12 @@ export class PersistenceQueue {
         const currentMd = await this.readMarkdown(file);
         const markdownBoxIds = scanMarkdownBoxIds(currentMd);
 
-        const existingManifest = hasV2Manifest
-            ? parseApoloManifestV2(await adapter.read(v2ManifestPath))
-            : null;
-        if (hasV2Manifest && !existingManifest) {
-            throw new SaveBlockedError('Manifiesto de tinta ilegible: ' + v2ManifestPath);
+        const existingManifest = rawManifest !== null ? parseApoloManifestV2(rawManifest) : null;
+        if (rawManifest !== null && !existingManifest) {
+            throw new InkConflictError('Manifiesto de tinta ilegible: ' + v2ManifestPath);
         }
         if (existingManifest && context.noteId && context.noteId !== existingManifest.noteId) {
-            throw new SaveBlockedError('La nota cambió de identidad durante el guardado.');
+            throw new InkConflictError('La nota cambió de identidad durante el guardado.');
         }
         const noteId = context.noteId = existingManifest?.noteId ?? context.noteId ?? generateNoteId();
         const prevManifestCanvases = new Set<string>(existingManifest?.canvases ?? []);
@@ -855,20 +974,28 @@ export class PersistenceQueue {
 
         // Write global ink to <dir>/.apolo/<BaseName>.global.json ONLY when elements or notePath actually changed
         const v2GlobalPath = getV2GlobalInkPath(split.mdPath);
+        const rawGlobal = await guard.read(v2GlobalPath);
         let shouldWriteGlobal = true;
-        if (await adapter.exists(v2GlobalPath)) {
+        if (rawGlobal !== null) {
+            let existing: Partial<NoteRecord>;
             try {
-                const existingGlobal = JSON.parse(await adapter.read(v2GlobalPath)) as Partial<NoteRecord>;
-                if (
-                    existingGlobal &&
-                    existingGlobal.notePath === split.mdPath &&
-                    JSON.stringify(existingGlobal.elements ?? []) === JSON.stringify(freehandElements)
-                ) {
-                    shouldWriteGlobal = false;
-                }
+                existing = JSON.parse(rawGlobal);
             } catch {
-                shouldWriteGlobal = true;
+                throw new InkConflictError('La tinta guardada no se puede leer: ' + v2GlobalPath);
             }
+            if (!Array.isArray(existing?.elements)) throw new InkConflictError('Datos de tinta incompletos');
+            shouldWriteGlobal = existing.notePath !== split.mdPath ||
+                JSON.stringify(existing.elements) !== JSON.stringify(freehandElements);
+        }
+        // Check every box before writing the first satellite, including external replacements.
+        const savedSvgPaths: string[] = [];
+        for (const boxId of activeBoxes.keys()) {
+            const svg = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
+            const existing = await guard.read(svg);
+            if (existing !== null && !existing.includes('data-apolo-box-record=')) {
+                throw new InkConflictError('El SVG no contiene tinta recuperable: ' + svg);
+            }
+            savedSvgPaths.push(svg);
         }
         if (shouldWriteGlobal) {
             const noteRecord: NoteRecord = {
@@ -877,29 +1004,18 @@ export class PersistenceQueue {
                 elements: freehandElements,
             };
             this.markSelfWrite(v2GlobalPath);
-            await adapter.write(v2GlobalPath, JSON.stringify(noteRecord));
+            const data = JSON.stringify(noteRecord);
+            await guard.write(v2GlobalPath, data);
         }
 
         // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg ONLY if SVG changed
-        const savedSvgPaths: string[] = [];
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
-            savedSvgPaths.push(boxSvgPath);
-            let svgChanged = true;
-            if (await adapter.exists(boxSvgPath)) {
-                try {
-                    if ((await adapter.read(boxSvgPath)) === boxSvgContent) {
-                        svgChanged = false;
-                    }
-                } catch {
-                    svgChanged = true;
-                }
-            }
-            if (svgChanged) {
+            if (guard.stamps[boxSvgPath] !== contentStamp(boxSvgContent)) {
                 this.markSelfWrite(boxSvgPath);
-                await this.writeIndexedFile(boxSvgPath, boxSvgContent);
+                await guard.write(boxSvgPath, boxSvgContent, true);
             }
         }
         this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
@@ -907,24 +1023,15 @@ export class PersistenceQueue {
         // 6. Write/update <dir>/.apolo/<BaseName>.manifest.json ONLY if manifest content changed
         const manifestV2 = createApoloManifestV2(split.mdPath, noteId, activeBoxes.keys(), cleanAssetsDir);
         const serializedManifest = serializeApoloManifestV2(manifestV2);
-        let manifestChanged = !hasV2Manifest;
-        if (hasV2Manifest) {
-            try {
-                if ((await adapter.read(v2ManifestPath)) !== serializedManifest) {
-                    manifestChanged = true;
-                }
-            } catch {
-                manifestChanged = true;
-            }
-        }
-        if (manifestChanged) {
+        if (rawManifest !== serializedManifest) {
             this.markSelfWrite(v2ManifestPath);
-            await adapter.write(v2ManifestPath, serializedManifest);
+            await guard.write(v2ManifestPath, serializedManifest);
         }
 
-        if (markdownBoxIds.size || existingSvgPaths.length) {
-            await this.syncEmbeds(file, path, currentMd, activeBoxes, { noteId, assetsDir: cleanAssetsDir });
-        }
+        const finalMd = markdownBoxIds.size || existingSvgPaths.length
+            ? await this.syncEmbeds(file, path, currentMd, activeBoxes, { noteId, assetsDir: cleanAssetsDir })
+            : currentMd;
+        guard.record(path, finalMd);
 
         // 7. Delete stale central SVGs for removed boxes (or old assetsDir if renamed)
         for (const oldSvgPath of existingSvgPaths) {
@@ -935,8 +1042,10 @@ export class PersistenceQueue {
             if (isStaleBox || isOldDir) {
                 try {
                     if (await adapter.exists(oldSvgPath)) {
+                        await guard.read(oldSvgPath);
                         this.markSelfWrite(oldSvgPath);
                         await adapter.remove(oldSvgPath);
+                        guard.record(oldSvgPath, null);
                     }
                 } catch (err) {
                     console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
@@ -1044,6 +1153,7 @@ export class PersistenceQueue {
         document: PageDocument,
         file: TFile,
         split: ReturnType<typeof splitNotePath>,
+        guard: InkWriteGuard,
     ): Promise<void> {
         const adapter = this.app.vault.adapter;
         await ensureNoMediaFile(this.app.vault, split.dir);
@@ -1058,15 +1168,9 @@ export class PersistenceQueue {
             if (parsed?.boxId) existingSvgSafeIds.add(parsed.boxId);
         }
 
-        const prevManifestCanvases = new Set<string>();
-        try {
-            const manifest = parseApnoteManifest(await adapter.read(split.apnotePath));
-            if (manifest) {
-                for (const id of manifest.canvases) prevManifestCanvases.add(id);
-            }
-        } catch {
-            // Ignore unreadable manifest
-        }
+        const oldManifest = parseApnoteManifest(await guard.read(split.apnotePath) ?? '');
+        if (!oldManifest) throw new InkConflictError('Manifiesto antiguo ilegible');
+        const prevManifestCanvases = new Set(oldManifest.canvases);
 
         const { freehandElements, activeBoxes, activeSafeIds } = this.partitionDocumentElements(
             document,
@@ -1082,13 +1186,17 @@ export class PersistenceQueue {
             elements: freehandElements,
             layoutHint: document.layoutHint,
         };
-        await adapter.write(getGlobalInkPath(split.mdPath), JSON.stringify(noteRecord));
+        const legacyGlobal = getGlobalInkPath(split.mdPath);
+        await guard.read(legacyGlobal);
+        const data = JSON.stringify(noteRecord);
+        await guard.write(legacyGlobal, data);
 
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getBoxSvgPath(split.mdPath, boxId);
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
-            await this.writeIndexedFile(boxSvgPath, boxSvgContent);
+            await guard.read(boxSvgPath);
+            await guard.write(boxSvgPath, boxSvgContent, true);
         }
 
         for (const oldSvgPath of existingSvgPaths) {
@@ -1096,7 +1204,9 @@ export class PersistenceQueue {
             if (parsed?.boxId && !activeSafeIds.has(parsed.boxId)) {
                 try {
                     if (await adapter.exists(oldSvgPath)) {
+                        await guard.read(oldSvgPath);
                         await adapter.remove(oldSvgPath);
+                        guard.record(oldSvgPath, null);
                     }
                 } catch (err) {
                     console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
@@ -1105,12 +1215,14 @@ export class PersistenceQueue {
         }
 
         const manifest = createApnoteManifest(split.mdPath, activeBoxes.keys());
-        await this.writeIndexedFile(split.apnotePath, serializeApnoteManifest(manifest));
+        const serialized = serializeApnoteManifest(manifest);
+        await guard.write(split.apnotePath, serialized, true);
         registerKnownApnote(split.apnotePath);
 
-        if (markdownBoxIds.size || existingSvgPaths.length) {
-            await this.syncEmbeds(file, split.mdPath, currentMd, activeBoxes);
-        }
+        const finalMd = markdownBoxIds.size || existingSvgPaths.length
+            ? await this.syncEmbeds(file, split.mdPath, currentMd, activeBoxes)
+            : currentMd;
+        guard.record(file.path, finalMd);
         this.onPersistComplete?.(split.mdPath, split.apnotePath);
     }
 
@@ -1127,37 +1239,26 @@ export class PersistenceQueue {
 
     /** Rebase fallback embeds onto the latest Markdown, never recreate a removed note. */
     private async syncEmbeds(file: TFile, path: string, original: string,
-        boxes: ReadonlyMap<string, CanvasElement[]>, options?: FallbackEmbedSyncOptions): Promise<void> {
+        boxes: ReadonlyMap<string, CanvasElement[]>, options?: FallbackEmbedSyncOptions): Promise<string> {
         const vault = this.app.vault;
         const base = splitNotePath(path).baseName;
         const active = new Set(boxes.keys());
         const update = (markdown: string) => syncMarkdownFallbackEmbeds(markdown, base, active, options);
-        if (update(original) === original) return;
+        if (update(original) === original) return original;
         await this.requireNote(file, path);
         if (typeof vault.process === 'function') {
-            await vault.process(file, update);
+            return vault.process(file, update);
         } else {
             const latest = await this.readMarkdown(file);
             const updated = update(latest);
-            if (updated === latest) return;
+            if (updated === latest) return latest;
             await this.requireNote(file, path);
             if (typeof vault.modify === 'function') await vault.modify(file, updated);
             else await vault.adapter.write(path, updated);
+            return updated;
         }
     }
 
-    /** Use indexed writes when available. A real failure must reach the retry queue. */
-    private async writeIndexedFile(path: string, content: string): Promise<void> {
-        const vault = this.app.vault;
-        const existing = vault.getAbstractFileByPath?.(path);
-        if (existing && typeof vault.modify === 'function') {
-            await vault.modify(existing as TFile, content);
-        } else if (!existing && typeof vault.create === 'function' && !await vault.adapter.exists(path)) {
-            await vault.create(path, content);
-        } else {
-            await vault.adapter.write(path, content);
-        }
-    }
 }
 
 export interface BoxSvgRenderMeta {

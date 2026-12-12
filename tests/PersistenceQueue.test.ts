@@ -253,3 +253,22 @@ test('a rejected indexed write is reported rather than silently repeated with an
     vault.modify = modify;
     await queue.flush();
 });
+
+test('two editor views share the latest pending document, without leaking mutable references', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { queue, disk } = fixture();
+    const one = { path: A } as TFile;
+    const two = { path: A } as TFile;
+    const first = await queue.loadNoteInk(one);
+    first.elements.push(makeStroke('first'));
+    queue.enqueue(first, one, 'left');
+    const other = await queue.loadNoteInk(two);
+    assert.notEqual(other, first);
+    other.elements.push(makeStroke('second'));
+    assert.deepEqual(queue.getDocument(A)?.elements.map(e => e.id), ['first']);
+    queue.enqueue(other, two, 'right');
+    assert.deepEqual(queue.getDocument('left')?.elements.map(e => e.id), ['first', 'second']);
+    await queue.flush();
+    assert.deepEqual((await disk(A)).elements.map(e => e.id), ['first', 'second']);
+    await queue.close();
+});

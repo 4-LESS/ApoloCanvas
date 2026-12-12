@@ -198,10 +198,14 @@ export class ApnoteWorkspaceCoordinator {
             this.syncingDeletes.add(parsed.mdPath);
             this.syncingDeletes.add(parsed.apnotePath);
             try {
+                // Invalidate the pending snapshot before a controller teardown can flush it.
+                await this.host.getPersistence()?.onFileDeleted(file.path, file);
                 if (this.host.getMountedFilePath() === parsed.mdPath || this.host.getMountedFilePath() === file.path) {
                     await this.host.destroyController();
                 }
-                await this.host.getPersistence()?.onFileDeleted(file.path);
+            } catch (err) {
+                console.error('[ApoloCanvas] Could not clean up deleted note:', err);
+                new Notice('Apolo Canvas: no se pudieron retirar todos los recursos de la nota eliminada.');
             } finally {
                 this.syncingDeletes.delete(parsed.mdPath);
                 this.syncingDeletes.delete(parsed.apnotePath);

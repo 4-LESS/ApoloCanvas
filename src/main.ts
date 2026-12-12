@@ -22,6 +22,9 @@ import {
     type ToolFavoritePreset,
 } from './ui/favorites/FavoritesStore.ts';
 import { CanvasController } from './engine/CanvasController.ts';
+import { RecoveryJournal } from './io/RecoveryJournal.ts';
+import { InkConflictError } from './io/InkWriteGuard.ts';
+import { InkRecoveryModal } from './ui/InkRecoveryModal.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from './io/PersistenceQueue.ts';
 import {
     cleanOrphanAssets,
@@ -120,6 +123,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     private mountedMode: 'source' | 'preview' | '' = '';
     private mountGeneration = 0;
     private saveStatusBarItem: HTMLElement | null = null;
+    private recoveryModal: InkRecoveryModal | null = null;
     private readonly failedSaves = new Map<string, Notice>();
     private isShuttingDown = false;
     private mountPromise: Promise<void> = Promise.resolve();
@@ -143,13 +147,16 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.persistence = new PersistenceQueue(
             this.app,
             this.settings.autoSaveDebounceMs,
-            (_error, path) => {
+            (error, path) => {
+                console.error('[ApoloCanvas] Save failed:', path, error);
                 if (this.isShuttingDown || this.failedSaves.has(path)) return;
-                const notice = new Notice('Apolo Canvas · ' + path +
-                    '\nTinta pendiente. Revisa el almacenamiento y usa «Reintentar guardados pendientes».', 0);
-                this.failedSaves.set(path, notice);
+                const action = error instanceof InkConflictError
+                    ? 'Hay cambios en el vault. Usa «Revisar tinta recuperable» para crear una copia.'
+                    : 'Tinta pendiente. Revisa el almacenamiento y usa «Reintentar guardados pendientes».';
+                this.failedSaves.set(path, new Notice('Apolo Canvas · ' + path + '\n' + action, 0));
                 this.saveStatusBarItem?.setText('Apolo Canvas: guardado pendiente');
             },
+            RecoveryJournal.forVault(this.app),
         );
         this.persistence.setOnSaveState((path, pending, count) => {
             if (!pending) {
@@ -179,6 +186,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             onLayoutReadyMount: () => {
                 void this.mountActiveEditor();
                 this.showFirstTimeNoticeIfNeeded();
+                void this.reviewLocalInk(true);
             },
         });
         this.apnoteWorkspace.register();
@@ -526,6 +534,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     onunload(): void {
+        this.recoveryModal?.close();
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
         void this.flushAndDestroy();
@@ -850,6 +859,22 @@ export default class ApoloCanvasPlugin extends Plugin {
         return true;
     }
 
+    private async reviewLocalInk(startup = false): Promise<void> {
+        const recovery = this.persistence.recovery;
+        if (!recovery || this.recoveryModal) return;
+        try {
+            if (startup && !(await recovery.list()).length) return;
+            if (this.isShuttingDown || this.recoveryModal) return;
+            this.recoveryModal = new InkRecoveryModal(this.app, recovery,
+                path => this.handleExternalNoteChange(path),
+                () => { this.recoveryModal = null; });
+            this.recoveryModal.open();
+        } catch (err) {
+            console.error('[ApoloCanvas] Could not open local journal:', err);
+            new Notice('Apolo Canvas: almacenamiento local de recuperación no disponible.', 0);
+        }
+    }
+
     private async saveNow(path?: string): Promise<void> {
         this.controller?.commitActiveStroke();
         try {
@@ -905,6 +930,12 @@ export default class ApoloCanvasPlugin extends Plugin {
             id: 'apolo-save-now',
             name: 'Guardar tinta ahora',
             callback: () => { void this.saveNow(this.mountedFilePath || undefined); },
+        });
+
+        this.addCommand({
+            id: 'apolo-review-recovery',
+            name: 'Revisar tinta recuperable',
+            callback: () => { void this.reviewLocalInk(); },
         });
 
         this.addCommand({
