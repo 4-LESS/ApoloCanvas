@@ -80,7 +80,7 @@ El zoom de la corta procede de la primera pasada sin escritura. En estrés, 30 d
 
 ## Perfilado interno
 
-12 de diciembre de 2026 · hito 2.3.1 · v0.2.1 · build 0c6972e27c21 · 09d3cf9. Dos compilaciones de producción idénticas, sintaxis de main.js y 537 pruebas aprobadas. Pendiente [validación en tablet](TABLET_TESTS.md).
+12 de diciembre de 2026 · hito 2.3.1 · v0.2.1 · build 0c6972e27c21 · 09d3cf9. Dos compilaciones de producción idénticas, sintaxis de main.js y 537 pruebas aprobadas. [Protocolo en tablet](TABLET_TESTS.md). Resultados de estrés a continuación.
 
 Chromium 159 en PC con IndexedDB real, vault en memoria y sin UI de Obsidian. Cinco ediciones por escena, añadiendo cada vez un trazo sintético a la primera caja, encolando y vaciando inmediatamente esa nota. Se repitió con perfilador activado tras restaurar los archivos originales. Las medianas de extremo a extremo incluyen la copia, el diario y la confirmación. No incluyen espera de autoguardado.
 
@@ -91,3 +91,23 @@ Chromium 159 en PC con IndexedDB real, vault en memoria y sin UI de Obsidian. Ci
 | 8.000 | 380,2 ms | 366,5 ms | 40,0 ms | 50 |
 
 En estrés hubo cinco escrituras protegidas y 50 generaciones de SVG. La generación acumuló 919,8 ms y las huellas de contenido 366,3 ms. La llamada síncrona al almacén IndexedDB tuvo una mediana de 28,8 ms. La reapertura en frío recuperó 29, 401 y 8.005 trazos, sin revisiones pendientes. El orden fijo y el tamaño de la muestra impiden inferir una mejora por activar el perfilador. Tampoco se midió el almacenamiento físico de la tablet. Candidato para 2.3.3: evitar la regeneración de cajas intactas manteniendo la detección de cambios externos.
+
+### Galaxy Tab S10 · Estrés en 2.3.1
+
+Build 0c6972e27c21 confirmada en ambos informes. Una pasada por modo, cinco levantamientos del lápiz en cada una. Orientación horizontal, 1400 × 876, densidad 2. Frecuencia sin especificar. La pasada de Focus incluye la vuelta al editor. Los tiempos están en milisegundos.
+
+| Indicador | Editor | Pasada con Focus |
+|---|---:|---:|
+| Movimiento del lápiz, P95 | 0,7 | 0,2 |
+| Levantar el lápiz, mediana / máximo | 109,8 / 115,8 | 42,5 / 57 |
+| Evento a pintado, mediana / P95 | 12,5 / 158,9 | 10,7 / 91,1 |
+| Reconstrucción del índice, cantidad / mediana / máximo | 8 / 82 / 129 | 7 / 0,5 / 150,5 |
+| Copia del documento, mediana | 22,6 | 39,7 |
+| Historial, mediana | 1,6 | 1,1 |
+| Persistencia, cantidad / mediana / máximo | 3 / 1427,7 / 1450,6 | 4 / 924,6 / 4904,7 |
+| Generaciones SVG | 30 | 40 |
+| Pico gráfico estimado / caché en ese pico (MiB) | 117,3 / 53,8 | 309,5 / 217,1 |
+
+En el editor, las ocho reconstrucciones superaron 50 ms. CanvasController.end llama a rebuildIndex y persistSoon incluso al añadir un trazo simple. El índice se vacía y repuebla con todos los elementos de la superficie. Comparar la inserción incremental con una reconstrucción completa y conservar esta última si cambia la geometría de otros elementos. Los tiempos anidados no se suman y las series agregadas no permiten atribuir cada pausa a un evento concreto.
+
+En Focus se midieron 157 ms de entrada y 259,9 ms de salida síncronas. El intervalo máximo entre fotogramas fue 824,8 ms en diez muestras. Las dos copias de transición sumaron 2,9 ms. Los siete guardados entre ambas sesiones generaron diez SVG cada uno en promedio. La duración asíncrona incluye esperas y no equivale a bloqueo del hilo principal. Ambos informes terminaron sin notas pendientes.

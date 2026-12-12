@@ -39,6 +39,6 @@ Las fases de madurez tienen numeración independiente. El cierre funcional de Fo
 | 2.3.5 | Aislar el trabajo visual de la caja activa y la recomposición al salir. | Parte de 3.2 y 3.4, Focus y renderizado. |
 | 2.3.6 | Comparar las tres escenas y comprobar la integridad de la tinta. | Establecer la referencia para las extracciones posteriores. |
 
-El perfilado decide el orden de 2.3.2 a 2.3.5. El ensayo local justifica priorizar 2.3.3 si el perfil de la tablet confirma el coste de generar SVG intactos. Si una extracción carece de beneficio medible, se mantiene en fase 3.
+**Orden propuesto tras medir la S10.** Adelantar de 2.3.5 la actualización incremental del índice al terminar trazos simples. Después abordar 2.3.3 (copias y SVG), 2.3.2 (caché), el resto de 2.3.5 (Focus) y 2.3.4 (historial). Mantener 2.3.6 como comparación final. Si una extracción carece de beneficio medible, se mantiene en fase 3.
 
 **Tailscale.** Tras 2.3.4 se propone probar [tinta remota en memoria](../architecture/LIVE_SYNC.md) en paralelo a Focus. La edición compartida depende de la sesión y del adaptador del editor en fase 3. El experimento es opcional para 1.0.
