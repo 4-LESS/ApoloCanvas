@@ -258,7 +258,7 @@ const SHAPE_STYLE_HISTORY_COALESCE_MS = 700;
  * block-level anchor synchronization, and interfaces with the decoupled UI shell.
  */
 export class CanvasController {
-    readonly pageId: string;
+    pageId: string;
     private readonly layer = document.createElement('div');
     private readonly canvas = document.createElement('canvas');
     private readonly dryCanvas = document.createElement('canvas');
@@ -465,7 +465,7 @@ export class CanvasController {
 
     private readonly scroller: HTMLElement;
     private readonly editor: Editor | undefined;
-    private readonly file: TFile;
+    private file: TFile;
     private readonly persistence: PersistenceQueue;
     private readonly options: CanvasControllerOptions;
 
@@ -3128,7 +3128,9 @@ export class CanvasController {
 
     onFileRenamed(newFile: TFile, oldPath: string): void {
         if (this.file.path === oldPath || this.document.notePath === oldPath) {
-            (this as any).file = newFile;
+            this.file = newFile;
+            this.pageId = newFile.path;
+            this.document.id = newFile.path;
             this.document.notePath = newFile.path;
             this.persistSoon();
         }
@@ -3143,7 +3145,7 @@ export class CanvasController {
             this.spacerDebounceTimer = null;
         }
         await this.flushSpaceMutations();
-        await this.persistence.flush();
+        await this.persistence.flush(this.file.path);
     }
 
     destroy(): void {
@@ -4740,7 +4742,7 @@ export class CanvasController {
             const rect = id ? this.findSpaceElementById(id)?.getBoundingClientRect() : undefined;
             view.leave(rect, () => view.destroy());
         }
-        void this.persistence.flush().catch(() => this.toast?.show('No se pudo guardar la tinta'));
+        void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
     }
 
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {

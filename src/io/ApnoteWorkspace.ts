@@ -317,26 +317,19 @@ export class ApnoteWorkspaceCoordinator {
         trackedPaths.forEach((p) => this.syncingRenames.add(p));
 
         try {
-            try {
-                controller?.commitActiveStroke();
-                await persistence?.flush();
-            } catch (err) {
-                console.error('[ApoloCanvas] Flush failed before rename:', err);
-            }
-
+            // Obsidian may already have changed TFile.path. Reserve the move before
+            // any controller can enqueue a write to the new destination.
+            const move = persistence?.onFileRenamed(oldPath, newMdPath);
             const mounted = this.host.getMountedFilePath();
             if (mounted === oldMdPath || mounted === oldPath || mounted === file.path) {
                 this.host.setMountedFilePath(newMdPath);
+                const moved = app.vault.getAbstractFileByPath(newMdPath);
+                controller?.onFileRenamed(moved instanceof TFile ? moved : file, oldMdPath);
             }
-
-            await persistence?.onFileRenamed(oldPath, newMdPath);
-
-            const movedMdFile = app.vault.getAbstractFileByPath(newMdPath);
-            if (movedMdFile instanceof TFile) {
-                controller?.onFileRenamed(movedMdFile, oldMdPath);
-            } else {
-                controller?.onFileRenamed(file, oldMdPath);
-            }
+            await move;
+        } catch (err) {
+            console.error('[ApoloCanvas] Could not synchronize renamed note:', err);
+            new Notice('Apolo Canvas: revisa la tinta de la nota renombrada.');
         } finally {
             trackedPaths.forEach((p) => this.syncingRenames.delete(p));
             this.scheduleCloaking();
@@ -503,7 +496,7 @@ export class ApnoteWorkspaceCoordinator {
 
         try {
             controller?.commitActiveStroke();
-            await persistence?.flush();
+            await persistence?.flush(mdPath);
             const zipBuffer = await exportAsPortableApnote(app.vault, mdPath, this.getAssetsDir());
 
             if (

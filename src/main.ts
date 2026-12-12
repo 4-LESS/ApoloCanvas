@@ -1075,10 +1075,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         await this.destroyController();
         const pageId = file.path;
 
-        if (!inMemoryDoc) {
-            await this.persistence.flush();
-        }
-
         const documentModel = inMemoryDoc ?? (await this.persistence.loadDocumentForNote(file));
         if (generation !== this.mountGeneration || this.app.workspace.getActiveFile()?.path !== file.path || !scroller.isConnected || view.getMode() !== mode) {
             return;

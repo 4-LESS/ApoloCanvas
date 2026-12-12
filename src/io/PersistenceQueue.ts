@@ -1,4 +1,5 @@
 import type { App, TFile } from 'obsidian';
+import { DocumentSaveQueue } from './DocumentSaveQueue.ts';
 import type {
     BoxAccentColor,
     BoxBgTheme,
@@ -319,9 +320,7 @@ function scanMarkdownBoxIds(content: string): Set<string> {
 
 /** Debounced, serialized vault writes using v2 `.apolo/` local satellites + central SVG assets (with v1 fallback). */
 export class PersistenceQueue {
-    private timer: ReturnType<typeof setTimeout> | null = null;
-    private pending: { document: PageDocument; file: TFile; pageId: string } | null = null;
-    private chain: Promise<void> = Promise.resolve();
+    private readonly saves: DocumentSaveQueue<{ document: PageDocument; file: TFile }>;
     private debounceMs: number;
     private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
     private readonly internalRenamePaths = new Set<string>();
@@ -330,13 +329,18 @@ export class PersistenceQueue {
     private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private readonly app: App;
-    private readonly onError?: (error: unknown) => void;
     private readonly cacheByPageId = new Map<string, PageDocument>();
 
     constructor(app: App, debounceMs = 500, onError?: (error: unknown) => void) {
         this.app = app;
         this.debounceMs = debounceMs;
-        this.onError = onError;
+        this.saves = new DocumentSaveQueue(
+            ({ path, value }) => this.persist(value.document, value.file, path),
+            (error, path) => {
+                console.error('[ApoloCanvas] Save failed:', path, error);
+                onError?.(error);
+            },
+        );
     }
 
     setDebounceMs(value: number): void { this.debounceMs = Math.max(50, value); }
@@ -369,9 +373,7 @@ export class PersistenceQueue {
 
     /** Returns `true` when unsaved local edits are queued for `notePath`. */
     hasPendingFor(notePath: string): boolean {
-        if (!this.pending) return false;
-        const norm = normalizeVaultNotePath(notePath);
-        return normalizeVaultNotePath(this.pending.file.path) === norm || normalizeVaultNotePath(this.pending.pageId) === norm;
+        return !!this.saves.get(normalizeVaultNotePath(notePath));
     }
 
     /** Invalidates the in-memory `PageDocument` cache for `notePath` (or all notes if omitted). */
@@ -465,51 +467,29 @@ export class PersistenceQueue {
 
     /** Returns the latest in-memory document state for a page, eliminating race conditions on tab switch. */
     getDocument(pageId: string): PageDocument | null {
-        const cached = this.cacheByPageId.get(pageId);
-        if (cached) {
-            return JSON.parse(JSON.stringify(cached)) as PageDocument;
-        }
-        if (this.pending && this.pending.pageId === pageId) {
-            return JSON.parse(JSON.stringify(this.pending.document)) as PageDocument;
-        }
-        return null;
+        const path = normalizeVaultNotePath(pageId);
+        const latest = this.saves.get(path)?.value.document ?? this.cacheByPageId.get(path);
+        return latest ? JSON.parse(JSON.stringify(latest)) as PageDocument : null;
     }
 
     enqueue(document: PageDocument, file: TFile, pageId: string): void {
+        // Different views can use different pageIds for the same Markdown file.
+        const path = normalizeVaultNotePath(file.path);
         const copy = JSON.parse(JSON.stringify(document)) as PageDocument;
-        this.cacheByPageId.set(pageId, copy);
-        this.cacheByPageId.set(file.path, copy);
-        this.pending = { document: copy, file, pageId };
-        if (this.timer !== null) globalThis.clearTimeout(this.timer);
-        this.timer = globalThis.setTimeout(() => {
-            this.timer = null;
-            this.flushSave().catch((error: unknown) => {
-                console.error('[ApoloCanvas] Save failed:', error);
-                this.onError?.(error);
-            });
-        }, this.debounceMs);
+        copy.notePath = path;
+        this.cacheByPageId.set(path, copy);
+        if (pageId && pageId !== path) this.cacheByPageId.set(normalizeVaultNotePath(pageId), copy);
+        this.saves.put(path, { document: copy, file }, this.debounceMs);
     }
 
-    async flush(): Promise<void> {
-        return this.flushSave();
+    flush(notePath?: string): Promise<void> {
+        return this.saves.flush(notePath === undefined ? undefined : normalizeVaultNotePath(notePath));
     }
 
-    /** Immediately writes pending note-local satellites (`.global.json`, `.<boxId>.svg`, `.apnote`) and fallback embeds. */
-    async flushSave(): Promise<void> {
-        if (this.timer !== null) {
-            globalThis.clearTimeout(this.timer);
-            this.timer = null;
-        }
-        const batch = this.pending;
-        this.pending = null;
-        if (!batch) return this.chain;
-        this.chain = this.chain
-            .catch(() => undefined)
-            .then(() => this.persist(batch.document, batch.file, batch.pageId));
-        return this.chain;
+    flushSave(notePath?: string): Promise<void> {
+        return this.flush(notePath);
     }
 
-    /** Loads global ink from `.<BaseName>.global.json` and per-box elements from `.<BaseName>.<boxId>.svg`. */
     async loadDocumentForNote(fileOrPath: TFile | string): Promise<PageDocument> {
         return this.loadNoteInk(fileOrPath);
     }
@@ -727,36 +707,22 @@ export class PersistenceQueue {
         const oldSplit = splitNotePath(oldPath);
         const newSplit = splitNotePath(newPath);
 
-        const cachedKeys = Array.from(this.cacheByPageId.keys());
-        for (const key of cachedKeys) {
-            const doc = this.cacheByPageId.get(key);
-            if (!doc) continue;
-            if (doc.notePath === oldSplit.mdPath || doc.notePath === oldPath) {
-                doc.notePath = newSplit.mdPath;
-                doc.id = newSplit.mdPath;
-                this.cacheByPageId.delete(key);
-                this.cacheByPageId.set(newSplit.mdPath, doc);
-            }
-        }
-
-        if (this.pending && (this.pending.file.path === oldPath || this.pending.file.path === oldSplit.mdPath)) {
-            const fallbackFile = typeof newFileOrPath === 'string'
-                ? ({ path: newSplit.mdPath } as TFile)
-                : newFileOrPath;
-            const targetMdFile = (this.app.vault.getAbstractFileByPath?.(newSplit.mdPath) as TFile | null) ?? fallbackFile;
-            this.pending.file = targetMdFile;
-            this.pending.pageId = newSplit.mdPath;
-            this.pending.document.notePath = newSplit.mdPath;
-            this.pending.document.id = newSplit.mdPath;
-        }
-
-        try {
+        const oldMd = oldSplit.mdPath;
+        const newMd = newSplit.mdPath;
+        const pending = this.saves.remove(oldMd);
+        this.invalidateCache(oldMd);
+        this.invalidateCache(newMd);
+        const move = this.saves.serialize(async () => {
             await syncAtomicRename(this.app.vault, oldPath, newPath, this.centralAssetsDir);
-        } catch (err) {
-            console.warn('[ApoloCanvas] Could not synchronize satellite rename:', err);
+            this.invalidateCache(oldMd);
+        });
+        if (pending && !this.hasPendingFor(newMd)) {
+            const file = (this.app.vault.getAbstractFileByPath?.(newMd) as TFile | null)
+                ?? (typeof newFileOrPath === 'string' ? { path: newMd } as TFile : newFileOrPath);
+            this.enqueue({ ...pending.value.document, notePath: newMd, id: newMd }, file, newMd);
         }
-
-        await this.flushSave();
+        await move;
+        await this.flush(newMd);
     }
 
     /** Cleans up all note-local satellites when a `.md` note is deleted (or an orphan `.apnote` trigger whose `.md` is already gone). */
@@ -772,19 +738,18 @@ export class PersistenceQueue {
             }
         }
 
-        const split = splitNotePath(deletedPath);
-        this.cacheByPageId.delete(deletedPath);
-        this.cacheByPageId.delete(split.mdPath);
-        try {
+        const path = splitNotePath(deletedPath).mdPath;
+        this.saves.remove(path);
+        this.invalidateCache(path);
+        await this.saves.serialize(async () => {
             await deleteNoteSatellites(this.app.vault, deletedPath, this.centralAssetsDir);
-        } catch (e) {
-            console.warn('[ApoloCanvas] Could not remove deleted note satellites:', e);
-        }
+            this.invalidateCache(path);
+        });
     }
 
-    private async persist(document: PageDocument, file: TFile, _pageId: string): Promise<void> {
+    private async persist(document: PageDocument, file: TFile, path: string): Promise<void> {
         const adapter = this.app.vault.adapter;
-        const split = splitNotePath(file.path);
+        const split = splitNotePath(path);
 
         // Unmigrated legacy v1 notes (explicit `<BaseName>.apnote` on disk and no v2 manifest) stay in-place in v1
         // until the user explicitly runs the v2 migration command.
