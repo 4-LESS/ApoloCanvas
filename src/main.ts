@@ -1189,21 +1189,20 @@ export default class ApoloCanvasPlugin extends Plugin {
         await this.mountActiveEditor(true);
     }
 
-    /** Reloads the currently mounted note from disk when Syncthing updates its `.apolo/`, SVG, or `.md` files. */
+    /** Reloads the currently mounted note's ink in-place when Syncthing updates its `.apolo/` or SVG files. */
     private async handleExternalNoteChange(mdPath: string): Promise<void> {
         if (this.isShuttingDown || this.mountedFilePath !== mdPath) return;
         if (this.controller?.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
 
+        const file = this.app.vault.getAbstractFileByPath(mdPath);
+        if (!(file instanceof TFile)) return;
+
         this.persistence.invalidateCache(mdPath);
-        if (this.controller) {
-            const current = this.controller;
-            this.controller = null;
-            current.destroy();
-        }
-        this.mountedScroller = null;
-        this.mountedFilePath = '';
-        this.mountedMode = '';
-        await this.mountActiveEditor(true);
+        const nextDoc = await this.persistence.loadDocumentForNote(file);
+        if (this.isShuttingDown || this.mountedFilePath !== mdPath || !this.controller) return;
+        if (this.controller.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
+
+        this.controller.reloadDocument(nextDoc);
     }
 
     private async destroyController(): Promise<void> {

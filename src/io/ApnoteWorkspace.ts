@@ -221,6 +221,8 @@ export class ApnoteWorkspaceCoordinator {
         const dotParsed = parseV2DotSatellitePath(normPath);
         if (dotParsed) {
             if (!persistence.hasPendingFor(dotParsed.mdPath)) {
+                const changed = await persistence.hasSatelliteDiskChange(dotParsed.mdPath);
+                if (!changed) return;
                 persistence.invalidateCache(dotParsed.mdPath);
             }
             if (this.host.getMountedFilePath() === dotParsed.mdPath) {
@@ -240,6 +242,8 @@ export class ApnoteWorkspaceCoordinator {
                         const manifest = parseApoloManifestV2(await this.host.app.vault.adapter.read(manifestPath));
                         if (manifest && manifest.noteId === centralParsed.noteId) {
                             if (!persistence.hasPendingFor(mountedPath)) {
+                                const changed = await persistence.hasSatelliteDiskChange(mountedPath);
+                                if (!changed) return;
                                 persistence.invalidateCache(mountedPath);
                             }
                             this.scheduleExternalReload(mountedPath);
@@ -249,15 +253,6 @@ export class ApnoteWorkspaceCoordinator {
                     // Ignore unreadable manifest
                 }
             }
-            return;
-        }
-
-        // 3. Mounted `.md` modified externally (e.g. Syncthing synced new `apolo-space` block)
-        if (normPath.toLowerCase().endsWith('.md') && this.host.getMountedFilePath() === normPath) {
-            if (!persistence.hasPendingFor(normPath)) {
-                persistence.invalidateCache(normPath);
-            }
-            this.scheduleExternalReload(normPath);
         }
     }
 

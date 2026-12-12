@@ -701,8 +701,6 @@ export class CanvasController {
             window.setTimeout(() => this.reanchorPreview(), 60);
             window.setTimeout(() => this.reanchorPreview(), 200);
             window.setTimeout(() => this.reanchorPreview(), 500);
-        } else {
-            this.queueSave(file);
         }
     }
 
@@ -2683,6 +2681,22 @@ export class CanvasController {
 
     getDocument(): PageDocument {
         return this.document;
+    }
+
+    /** Replaces the in-memory document in-place (e.g. after Syncthing updates) without tearing down the UI. */
+    reloadDocument(nextDoc: PageDocument): void {
+        if (this.destroyed) return;
+        this.document = nextDoc;
+        this.strokeCache.clear();
+        this.syncBoxElements();
+        if (this.options.readonly) {
+            this.syncPreviewSpacing();
+        }
+        this.rebuildIndex();
+        this.positionLayer();
+        this.resize();
+        this.renderDirty = true;
+        this.paint();
     }
 
     requestPaint(): void {
