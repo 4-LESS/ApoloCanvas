@@ -31,6 +31,38 @@ test('extra paper stays temporary when navigating or undoing a low stroke', () =
     } finally { finish(); }
 });
 
+test('palm contacts do not join a gesture and pen proximity cancels an existing pinch', () => {
+    const { c, finish } = shortPaper('palm');
+    try {
+        const touch = (pointerId: number, size: number) => c.onTouchDown({
+            pointerType: 'touch', pointerId, width: size, height: size,
+            clientX: pointerId * 80, clientY: 150, preventDefault() {}, stopPropagation() {},
+        });
+        touch(1, 60);
+        assert.equal(c.touches.size, 0);
+        touch(2, 10);
+        touch(3, 11);
+        assert.equal(c.touches.size, 2);
+        c.cancelSingleFingerTouch();
+        assert.equal(c.touches.size, 0);
+        assert.equal(c.gestureDistance, 0);
+        assert.equal(c.focusCamera.zoom, 1);
+    } finally { finish(); }
+});
+
+test('a pen landing during a zoom animation freezes the projection for the stroke', () => {
+    const { c, canvas, finish } = shortPaper('interrupt');
+    try {
+        c.focusView.viewport.animate = () => ({});
+        c.stepZoom(-1);
+        assert.ok(c.zoomAnimRaf);
+        dragGesture(canvas, [180, 200], [310, 250]);
+        assert.equal(c.zoomAnimRaf, 0);
+        assert.equal(c.focusZoomTarget, null);
+        assert.equal(c.surfaceElements.length, 1);
+    } finally { finish(); }
+});
+
 test('reserve paper without a camera jump and save just the ink extent on exit', () => {
     const { c, canvas, source, finish } = shortPaper('grow-height');
     try {

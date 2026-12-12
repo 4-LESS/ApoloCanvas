@@ -444,6 +444,7 @@ export class CanvasController {
     private lastAppliedZoom = -1;
     private gestureDistance = 0;
     private zoomAnimRaf = 0;
+    private focusZoomTarget: number | null = null;
     private wheelCommitTimer = 0;
     private flingRaf = 0;
     private panSample = { t: 0, vx: 0, vy: 0 };
@@ -2117,6 +2118,7 @@ export class CanvasController {
     }
 
     private cancelMotion(): void {
+        this.focusZoomTarget = null;
         if (this.zoomAnimRaf) { cancelAnimationFrame(this.zoomAnimRaf); this.zoomAnimRaf = 0; }
         if (this.flingRaf) { cancelAnimationFrame(this.flingRaf); this.flingRaf = 0; }
         if (this.gestureDirty) this.commitZoom();
@@ -2240,6 +2242,7 @@ export class CanvasController {
     private readonly onWheel = (event: WheelEvent): void => {
         if (this.focusView) {
             event.preventDefault();
+            this.cancelMotion();
             if (this.activeStart) return;
             const rect = this.viewport.getBoundingClientRect();
             if (event.ctrlKey || event.metaKey) {
@@ -2285,10 +2288,30 @@ export class CanvasController {
         this.schedulePaint();
     }
 
+    private animateFocusZoom(target: number): void {
+        const view = this.focusView;
+        if (!view || this.activeStart) return;
+        this.cancelMotion();
+        const initial = { ...this.focusCamera };
+        const center = { x: 0, y: 0 };
+        const goal = focusTransform(initial, target / initial.zoom, center).zoom;
+        const started = performance.now();
+        this.focusZoomTarget = goal;
+        const tick = (time: number) => {
+            if (view !== this.focusView) return;
+            const t = view.canAnimate ? Math.min(1, (time - started) / 190) : 1;
+            const z = initial.zoom + (goal - initial.zoom) * easeOutCubic(t);
+            this.focusCamera = focusTransform(initial, z / initial.zoom, center);
+            this.applyFocusedBoxCamera();
+            this.zoomAnimRaf = t < 1 ? requestAnimationFrame(tick) : 0;
+            if (t >= 1) this.focusZoomTarget = null;
+        };
+        tick(started);
+    }
+
     private stepZoom(dir: number): void {
         if (this.focusView) {
-            this.focusCamera = focusTransform(this.focusCamera, 1.25 ** dir, { x: 0, y: 0 });
-            this.applyFocusedBoxCamera();
+            this.animateFocusZoom((this.focusZoomTarget ?? this.focusCamera.zoom) * 1.25 ** dir);
             return;
         }
         const levels = [1.0, 1.25, 1.5, 2.0, 3.0];
@@ -3568,6 +3591,7 @@ export class CanvasController {
 
     // Drawing input lifecycle (normalized to content column width & anchor block)
     private begin(rawPoint: Point, barrel: boolean, rawEvent?: PointerEvent): void {
+        if (this.focusView) this.cancelMotion();
         if (!this.penEnabled) return;
         if (rawEvent) {
             this.isShiftDown = Boolean(rawEvent.shiftKey);
@@ -4626,7 +4650,7 @@ export class CanvasController {
         const height = BoxRegistry.getHeight(boxId) ?? source.offsetHeight;
         this.focusedBoxId = boxId;
         const view = new FocusView(source, width, height, this.toolbar?.getSlot() ?? this.toolbarSlot,
-            () => this.closeBoxFullscreen(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
+            () => this.leaveFocus(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
         this.focusView = view;
         this.focusInitialBottom = this.getBoxInkBottom(boxId);
         view.settings.addEventListener('click', () => {
@@ -4678,6 +4702,7 @@ export class CanvasController {
 
     private layoutFocus(): void {
         if (!this.focusView || this.destroyed) return;
+        this.cancelMotion();
         const bookmark = this.focusView.bookmark();
         this.focusView.reserveSpace(0);
         this.focusCamera = this.focusView.restoreCamera(bookmark);
@@ -4692,12 +4717,20 @@ export class CanvasController {
         event.stopPropagation();
         if (this.boxMenu?.isOpen()) this.boxMenu.hide();
         else if (this.estuche?.isOpen()) this.estuche.close();
-        else this.closeBoxFullscreen();
+        else this.leaveFocus();
     };
+
+    private leaveFocus(): void {
+        if (!this.focusView || !this.focusedBoxId) return;
+        this.cancelMotion();
+        const rect = this.findSpaceElementById(this.focusedBoxId)?.getBoundingClientRect();
+        this.focusView.leave(rect, () => this.closeBoxFullscreen());
+    }
 
     private closeBoxFullscreen(): void {
         const view = this.focusView;
         if (!view) return;
+        this.cancelMotion();
         if (this.focusedBoxId) this.focusBookmarks.set(this.focusedBoxId, view.bookmark());
         if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
         this.boxMenu?.hide();
@@ -5962,8 +5995,7 @@ export class CanvasController {
 
     private resetView(): void {
         if (this.focusView) {
-            this.focusCamera = focusTransform(this.focusCamera, 1 / this.focusCamera.zoom, { x: 0, y: 0 });
-            this.applyFocusedBoxCamera();
+            this.animateFocusZoom(1);
             return;
         }
         this.setZoomLevel(1.0);

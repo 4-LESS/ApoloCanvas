@@ -23,6 +23,7 @@ export class FocusView {
     private viewportWidth = 0;
     private viewportHeight = 0;
     private resizeFrame = 0;
+    private exitAnimation?: Animation;
     projection: ReturnType<typeof focusProjection>;
 
     constructor(source: HTMLElement, width: number, height: number,
@@ -69,14 +70,36 @@ export class FocusView {
         });
         this.observer.observe(this.viewport);
         this.back.focus?.({ preventScroll: true });
-        if (this.viewport.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-            const r = this.viewport.getBoundingClientRect();
-            const inset = [box.top - r.top, r.right - box.right, r.bottom - box.bottom, box.left - r.left]
-                .map(n => Math.max(0, n) + 'px').join(' ');
+        if (this.canAnimate) {
             this.root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-            this.viewport.animate([{ clipPath: 'inset(' + inset + ' round 12px)' }, { clipPath: 'inset(0 round 8px)' }],
+            this.viewport.animate(this.transitionFrames(box),
                 { duration: 380, easing: 'cubic-bezier(.2,.75,.25,1)' });
+            this.viewport.addEventListener('pointerdown', () => {
+                for (const animation of this.viewport.getAnimations()) animation.finish();
+            }, { once: true, capture: true });
         }
+    }
+
+    get canAnimate(): boolean {
+        return typeof this.viewport.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    private transitionFrames(box: DOMRect): Keyframe[] {
+        const r = this.viewport.getBoundingClientRect();
+        const inset = [box.top - r.top, r.right - box.right, r.bottom - box.bottom, box.left - r.left]
+            .map(n => Math.max(0, n) + 'px').join(' ');
+        return [{ clipPath: 'inset(' + inset + ' round 12px)' }, { clipPath: 'inset(0 round 8px)' }];
+    }
+
+    leave(box: DOMRect | undefined, close: () => void): void {
+        if (this.exitAnimation) return;
+        if (!this.canAnimate) { close(); return; }
+        this.bounds.inert = true;
+        if (box) this.viewport.animate(this.transitionFrames(box).reverse(),
+            { duration: 250, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+        this.exitAnimation = this.root.animate([{ opacity: 1 }, { opacity: 0 }],
+            { duration: 250, easing: 'ease-in', fill: 'forwards' });
+        this.exitAnimation.onfinish = close;
     }
 
     setSlot(slot: ToolbarSlot): void {
@@ -127,6 +150,10 @@ export class FocusView {
     }
 
     destroy(): void {
+        if (this.exitAnimation) {
+            this.exitAnimation.onfinish = null;
+            this.exitAnimation.cancel();
+        }
         this.observer.disconnect();
         if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);
         this.root.remove();
