@@ -11,6 +11,8 @@ export interface FocusBookmark {
     atTop: boolean;
 }
 
+const INITIAL_ZOOM = 0.9;
+
 /** Temporary paper and viewport. The controller owns the ink layer and document. */
 export class FocusView {
     readonly root = document.createElement('div');
@@ -65,7 +67,7 @@ export class FocusView {
         this.setSlot(slot);
         document.body.appendChild(this.root);
         this.reserveSpace(height);
-        this.projection = this.project(bookmark ? this.restoreCamera(bookmark) : { zoom: 1, panX: 0, panY: Infinity });
+        this.projection = this.project(bookmark ? this.restoreCamera(bookmark) : { zoom: INITIAL_ZOOM, panX: 0, panY: Infinity });
         this.observer = new ResizeObserver(() => {
             if (this.resizeFrame) return;
             this.resizeFrame = requestAnimationFrame(() => {
@@ -100,6 +102,9 @@ export class FocusView {
     leave(box: DOMRect | undefined, close: () => void): void {
         if (this.exitAnimation) return;
         if (!this.canAnimate) { close(); return; }
+        this.observer.disconnect();
+        if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);
+        this.resizeFrame = 0;
         this.bounds.inert = true;
         if (box) this.viewport.animate(this.transitionFrames(box).reverse(),
             { duration: 250, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
@@ -114,7 +119,7 @@ export class FocusView {
 
     /** Extra paper belongs to this view only. Never write its height to the note. */
     reserveSpace(bottom: number): void {
-        const page = this.viewport.clientHeight * this.width / Math.max(1, this.viewport.clientWidth);
+        const page = this.viewport.clientHeight * this.width / Math.max(1, this.viewport.clientWidth * INITIAL_ZOOM);
         const lead = Math.max(100, page * 0.25);
         if (bottom + lead > this.height || this.height < page) {
             this.height = Math.max(this.height, Math.min(3000, Math.ceil(Math.max(page + lead, bottom + lead * 2))));

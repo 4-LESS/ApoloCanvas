@@ -74,7 +74,7 @@ test('palm contacts do not join a gesture and pen proximity cancels an existing 
         c.cancelSingleFingerTouch();
         assert.equal(c.touches.size, 0);
         assert.equal(c.gestureDistance, 0);
-        assert.equal(c.focusCamera.zoom, 1);
+        assert.equal(c.focusCamera.zoom, 0.9);
     } finally { finish(); }
 });
 
@@ -185,6 +185,9 @@ test('focus edits one box, keeps the complete save and restores the original vie
         c.openBoxFullscreen('exercise');
         assert.ok(c.focusView);
         assert.equal(c.focusView.width, 400);
+        assert.equal(c.focusCamera.zoom, 0.9);
+        c.focusCamera = { zoom: 1, panX: 0, panY: Infinity };
+        c.applyFocusedBoxCamera();
         assert.equal(c.toolbar.container, toolbar);
         assert.equal(c.layer.parentElement, c.focusView.viewport);
         assert.equal(c.canUndo(), false);
@@ -259,4 +262,25 @@ test('resizing keeps the top pinned or restores the same paper position, then re
         controller.destroy();
         teardown();
     }
+});
+
+test('the editor ink is ready before the Focus fade starts', () => {
+    const { c, finish } = shortPaper('fade');
+    try {
+        const view = c.focusView;
+        Object.defineProperty(view, 'canAnimate', { value: true });
+        let started = false;
+        view.leave = (_rect: unknown, done: () => void) => {
+            started = true;
+            assert.equal(c.layer.parentElement, c.scroller);
+            assert.equal(c.focusView, null);
+            assert.equal(c.renderDirty, false);
+            const preview = view.viewport.children.at(-1);
+            assert.equal(preview.style.pointerEvents, 'none');
+            assert.equal(preview.children.length, 2);
+            done();
+        };
+        c.leaveFocus();
+        assert.ok(started);
+    } finally { finish(); }
 });

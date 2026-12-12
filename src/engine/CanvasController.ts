@@ -4577,6 +4577,28 @@ export class CanvasController {
         return hit;
     }
 
+    private noteInkPreview: HTMLElement | null = null;
+
+    /** Keep committed ink visible while the interactive canvases change parent and size. */
+    private freezeInk(parent: HTMLElement): HTMLElement {
+        const preview = document.createElement('div');
+        preview.className = this.layer.className;
+        preview.setAttribute('aria-hidden', 'true');
+        preview.style.cssText = this.layer.style.cssText;
+        preview.style.pointerEvents = 'none';
+        for (const src of [this.highlighterDryCanvas, this.dryCanvas]) {
+            const copy = document.createElement('canvas');
+            copy.className = src.className;
+            copy.style.cssText = src.style.cssText;
+            copy.width = src.width;
+            copy.height = src.height;
+            if (src.width && src.height) copy.getContext('2d')?.drawImage(src, 0, 0);
+            preview.appendChild(copy);
+        }
+        parent.appendChild(preview);
+        return preview;
+    }
+
     private openBoxFullscreen(boxId: string): void {
         if (this.options.readonly || this.focusView || this.activeStart || this.destroyed) return;
         const source = this.findSpaceElementById(boxId);
@@ -4603,6 +4625,7 @@ export class CanvasController {
             else this.openBoxMenuFor(boxId, view.settings);
         });
         this.focusCamera = view.projection.camera;
+        if (view.canAnimate) this.noteInkPreview = this.freezeInk(this.scroller);
         view.viewport.appendChild(this.layer);
         this.uiRoot.classList.add('is-apolo-focusing');
         this.toolbar?.setFocusBounds(view.bounds);
@@ -4625,7 +4648,7 @@ export class CanvasController {
         this.touches.clear();
         this.gestureDistance = this.gestureStartTime = 0;
         this.lastSingleTouch = this.touchSlideState = null;
-        this.strokeCache.clear();
+        // Stroke sprites validate their own scale and style across surfaces.
     }
 
     /** Temporarily enable pen input without persisting a preference or opening the keyboard on exit. */
@@ -4668,11 +4691,10 @@ export class CanvasController {
     private leaveFocus(): void {
         if (!this.focusView || !this.focusedBoxId) return;
         this.cancelMotion();
-        const rect = this.findSpaceElementById(this.focusedBoxId)?.getBoundingClientRect();
-        this.focusView.leave(rect, () => this.closeBoxFullscreen());
+        this.closeBoxFullscreen(true);
     }
 
-    private closeBoxFullscreen(): void {
+    private closeBoxFullscreen(animate = false): void {
         const view = this.focusView;
         if (!view) return;
         this.cancelMotion();
@@ -4694,11 +4716,15 @@ export class CanvasController {
         this.estuche?.close();
         window.removeEventListener('keydown', this.onFocusEsc, true);
         this.canvas.removeEventListener('contextmenu', this.onCanvasContextMenu, true);
+        const fade = animate && view.canAnimate;
+        this.noteInkPreview?.remove();
+        this.noteInkPreview = null;
+        if (fade) this.freezeInk(view.viewport);
         this.scroller.appendChild(this.layer);
         this.focusView = null;
         this.focusedBoxId = null;
         this.focusHistoryBoundary.clear();
-        view.destroy();
+        if (!fade) view.destroy();
         this.uiRoot.classList.remove('is-apolo-focusing');
         this.toolbar?.setFocusBounds(null);
         this.toolbar?.setHistory(this.canUndo(), this.canRedo());
@@ -4709,7 +4735,12 @@ export class CanvasController {
         this.scroller.scrollTop = this.focusScroll.top;
         this.scroller.scrollLeft = this.focusScroll.left;
         this.rebuildIndex();
+        this.renderDirty = true;
         this.paint();
+        if (fade) {
+            const rect = id ? this.findSpaceElementById(id)?.getBoundingClientRect() : undefined;
+            view.leave(rect, () => view.destroy());
+        }
         void this.persistence.flush().catch(() => this.toast?.show('No se pudo guardar la tinta'));
     }
 
