@@ -61,3 +61,7 @@ El usuario confirmó el funcionamiento general en tablet. Recorrido de referenci
 2. Al 200 %, insertar cinco párrafos antes del esquema. Cambiar enseguida de nota y comparar posición en edición y lectura al volver.
 3. Entrar y salir dos veces de Focus, ampliar al 400 % y escribir junto al borde derecho. Comprobar nitidez, barra, zoom y ambos ejes de desplazamiento al volver.
 4. Tras guardar sin avisos pendientes, desactivar el plugin, verificar el SVG de la caja en lectura y reactivarlo.
+
+## Madurez 2.1 y 2.2
+
+12 de diciembre de 2026 · feat/tablet-diagnostics · 63e4289. Pasaron 533 pruebas en 92 suites y la compilación de producción. En Chromium 159 con IndexedDB real y vault simulado se reabrieron 24, 396 y 8.000 trazos sin revisiones pendientes. Se registraron intervalos en las cuatro categorías de animación. Falta [la medición en Galaxy Tab](TABLET_TESTS.md).

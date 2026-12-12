@@ -1,5 +1,9 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Madurez 2.1 y 2.2
+
+- HUD ampliado, informe copiable y [tres escenas de prueba](TABLET_TESTS.md).
+
 ## Sin publicar · Madurez 1
 
 - Guardado por nota, reintentos y recuperación local con copia ante conflictos.

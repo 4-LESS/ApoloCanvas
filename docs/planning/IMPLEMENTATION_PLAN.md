@@ -47,14 +47,19 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 ## Fase 2 · Experiencia nativa y medición en Galaxy Tab
 
-- [ ] Ampliar el HUD opcional del S-Pen con intervalos de fotogramas, tiempo de evento a dibujo, trazos visibles, tamaño estimado de mapas de bits, descartes de palma y guardados pendientes. Limitar las muestras en memoria. Desactivado, evitar recopilar trazas y contenido de notas.
-- [ ] Preparar tres notas reproducibles con una caja corta, una clase mixta y una nota de estrés de diez páginas con 8.000 trazos. Registrar versión, dispositivo, frecuencia activa, orientación y zoom. Ejecutar tres recorridos iguales de escritura, desplazamiento, pellizco y apertura de Focus.
+- [x] **2.1** Ampliar el HUD opcional del S-Pen con intervalos de fotogramas, tiempo de evento a dibujo, trazos visibles, tamaño estimado de mapas de bits, descartes de palma y guardados pendientes. Limitar las muestras en memoria. Desactivado, evitar recopilar trazas y contenido de notas.
+- [x] **2.2** Preparar tres notas reproducibles con una caja corta, una clase mixta y una nota de estrés de diez páginas con 8.000 trazos. Registrar versión, dispositivo, frecuencia activa, orientación y zoom.
+- [ ] **2.2 · Validación del usuario.** Ejecutar [tres recorridos por escena](../releases/TABLET_TESTS.md) de escritura, desplazamiento, pellizco y apertura de Focus.
 - [ ] Informar mediana y percentil 95 por operación, fotogramas que exceden el intervalo de pantalla y memoria antes y después de 30 entradas a Focus. A 120 Hz el presupuesto es 8,33 ms por fotograma. Medir punta a pantalla con cámara externa si está disponible. El HUD solo mide el tramo de software.
 - [ ] Repetir la tabla de interacciones con palma, S-Pen y dedos. Registrar falsos rechazos, interrupciones y zonas incómodas. Priorizar el problema más frecuente, ajustar una variable por prueba y repetir la escena.
 - [ ] Probar una clase de dos horas, suspensión y reanudación. Sincronizar tablet → PC → tablet y verificar también ediciones simultáneas sobre copias de prueba. Comparar trazos, enlaces, fondos, acentos y alturas tras reabrir.
 - [ ] Investigar primero los costes medidos. Si crecen las cachés, limitar por bytes y liberar al cerrar. Si domina la salida de Focus, evaluar reutilizar el fondo solo cuando coincidan revisión, geometría, scroll, escala y tema. Recomponer si cambia cualquiera de ellos.
 
 **Cierre.** Adjuntar resultados por escena y fijar presupuestos de rendimiento a partir de la línea base real. Exigir memoria estabilizada tras ciclos repetidos, cero pérdida de tinta y ausencia de saltos reproducibles en las tareas diarias. Los antiguos objetivos de 120 FPS y menos de 5 ms quedan como aspiraciones hasta disponer de mediciones comparables.
+
+### Experimento opcional de sincronización
+
+Tras medir la línea base, ensayar [tinta en vivo sobre Tailscale](../architecture/LIVE_SYNC.md) en memoria. Reservar la integración del documento colaborativo y del escritor único para la fase 3.
 
 ## Fase 3 · Arquitectura y refactorización incremental
 
@@ -99,3 +104,5 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 | 2026-12-12 | Integración 5.4 · v0.2.0 | [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10), versiones alineadas y [revisión de ramas](ROADMAP.md). | Madurez 1 · aislamiento de guardados por documento. |
 | 2026-12-12 | Madurez 1 · 15c2029, aa73ff3, bb973de | Guardado, fallos y recuperación local. | Validado por el usuario. |
 | 2026-12-12 | Madurez 1 · c054dde, 2a17755, eb1d6e2 | 529 pruebas y build correctos. Anclajes, Focus y conflictos. | Validado por el usuario. |
+| 2026-12-12 | 2.1 · 0a2f6c6 | HUD e informe local. 531 pruebas. | Medición en tablet. |
+| 2026-12-12 | 2.2 · 63e4289 | Tres escenas, reapertura en frío, 533 pruebas. | Tres pasadas por escena. |
