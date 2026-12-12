@@ -2,6 +2,30 @@
 
 Plan de implementación para `feat/zoom-pan` · 11 de diciembre de 2026
 
+## Segunda entrega · Ajustes tras la primera prueba en tablet
+
+La primera versión se probó en la Galaxy Tab. El usuario valoró el tamaño inicial, el S-Pen y la barra compartida. Se mantuvieron esos comportamientos. Esta revisión se compiló y verificó con 485 pruebas automatizadas en 92 suites. Queda pendiente probar los cambios nuevos en el dispositivo.
+
+| Commit | Cambios |
+| --- | --- |
+| `87b32ac` | Papel temporal con espacio anticipado, opciones de página, acento, zoom local del 50 al 400 % y rechazo de contactos de palma |
+| `bf93809` | Entrada de 380 ms, regreso de 250 ms, zoom por botones de 190 ms y pruebas de interrupción con lápiz |
+
+### Uso y decisiones
+
+- **Página ⋯** abre el menú de la caja dentro de Focus. Permite cambiar el rayado, densidad, fondo y acento, ajustar altura y limpiar trazos. Se omiten expandir y eliminar la caja. Ajustar altura es una orden explícita que redimensiona la caja aunque no se haya añadido tinta.
+- Al 100 %, el papel aprovecha el ancho de escritura y reserva como mínimo un cuarto de pantalla adicional en altura, hasta el límite de 3000 px lógicos. Al acercarse al final se añade espacio para seguir desplazándose sin mover el papel bajo la punta. El avance de la cámara sigue siendo manual.
+- El tamaño temporal no se guarda. Los trazos siguen guardándose durante la edición. Al salir, si la tinta final sobrepasa tanto la altura de la caja como el límite inferior de tinta registrado al entrar, se guarda la altura necesaria con 24 px de margen. Deshacer o borrar la extensión antes de salir evita ese crecimiento. Un cierre abrupto del proceso antes de salir puede dejar pendiente el ajuste de altura.
+- Por debajo del 100 %, la hoja se centra horizontalmente. Los márgenes quedan fuera del área de tinta. La escala mínima del editor sigue siendo 100 %.
+- **Volver** y **Esc** activan el regreso animado. El desmontaje del plugin y los cambios externos usan salida inmediata. El movimiento reducido omite las animaciones. Un nuevo trazo interrumpe el zoom por botones.
+- En Focus se descartan los contactos táctiles de al menos 42 px CSS en ambos ejes y los que coinciden con el bloqueo del lápiz. Al detectar el lápiz se cancela la navegación táctil en curso. El umbral es provisional y depende de los datos que entregue la tablet.
+
+### Recorrido de validación en la Galaxy Tab
+
+1. Abrir una caja corta, cambiar el acento y el rayado, alejar al 50 %, volver al 100 % y salir. Comprobar ajustes y altura original.
+2. Escribir al pie de la pantalla, desplazar con un dedo y continuar. Deshacer todo lo añadido y salir. Repetir conservando el último renglón. Solo la segunda salida debería ampliar la caja.
+3. Alternar pinza y escritura con la palma apoyada. Probar también apoyar el lápiz durante un cambio de zoom por botón y verificar que la punta y la tinta siguen alineadas.
+
 ## Primera entrega funcional · 11 de diciembre de 2026
 
 **Disponible en la rama de trabajo.** La versión compilada permite editar en Focus. Se combinaron la prueba visual y la escritura real en la primera entrega. Las secciones de diseño más abajo describen también los objetivos pendientes.
