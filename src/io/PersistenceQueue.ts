@@ -1,5 +1,5 @@
 import type { App, TFile } from 'obsidian';
-import { DocumentSaveQueue } from './DocumentSaveQueue.ts';
+import { DocumentSaveQueue, SaveBlockedError } from './DocumentSaveQueue.ts';
 import type {
     BoxAccentColor,
     BoxBgTheme,
@@ -318,9 +318,20 @@ function scanMarkdownBoxIds(content: string): Set<string> {
     return boxIds;
 }
 
+interface SaveContext {
+    /** Stable even if an earlier attempt stopped between SVG creation and the manifest. */
+    noteId?: string;
+}
+
+interface PendingInk {
+    document: PageDocument;
+    file: TFile;
+    context: SaveContext;
+}
+
 /** Debounced, serialized vault writes using v2 `.apolo/` local satellites + central SVG assets (with v1 fallback). */
 export class PersistenceQueue {
-    private readonly saves: DocumentSaveQueue<{ document: PageDocument; file: TFile }>;
+    private readonly saves: DocumentSaveQueue<PendingInk>;
     private debounceMs: number;
     private centralAssetsDir = DEFAULT_CENTRAL_ASSETS_DIR;
     private readonly internalRenamePaths = new Set<string>();
@@ -331,16 +342,24 @@ export class PersistenceQueue {
     private readonly app: App;
     private readonly cacheByPageId = new Map<string, PageDocument>();
 
-    constructor(app: App, debounceMs = 500, onError?: (error: unknown) => void) {
+    constructor(app: App, debounceMs = 500, onError?: (error: unknown, path: string) => void) {
         this.app = app;
         this.debounceMs = debounceMs;
         this.saves = new DocumentSaveQueue(
-            ({ path, value }) => this.persist(value.document, value.file, path),
+            ({ path, value }) => this.persist(value.document, value.file, path, value.context),
             (error, path) => {
                 console.error('[ApoloCanvas] Save failed:', path, error);
-                onError?.(error);
+                onError?.(error, path);
             },
         );
+    }
+
+    setOnSaveState(cb: (path: string, pending: boolean, count: number) => void): void {
+        this.saves.onChange = cb;
+    }
+
+    async close(): Promise<void> {
+        await this.saves.close();
     }
 
     setDebounceMs(value: number): void { this.debounceMs = Math.max(50, value); }
@@ -479,7 +498,8 @@ export class PersistenceQueue {
         copy.notePath = path;
         this.cacheByPageId.set(path, copy);
         if (pageId && pageId !== path) this.cacheByPageId.set(normalizeVaultNotePath(pageId), copy);
-        this.saves.put(path, { document: copy, file }, this.debounceMs);
+        const context = this.saves.get(path)?.value.context ?? {};
+        this.saves.put(path, { document: copy, file, context }, this.debounceMs);
     }
 
     flush(notePath?: string): Promise<void> {
@@ -747,9 +767,11 @@ export class PersistenceQueue {
         });
     }
 
-    private async persist(document: PageDocument, file: TFile, path: string): Promise<void> {
+    private async persist(document: PageDocument, file: TFile, path: string, context: SaveContext): Promise<void> {
         const adapter = this.app.vault.adapter;
         const split = splitNotePath(path);
+
+        await this.requireNote(file, path);
 
         // Unmigrated legacy v1 notes (explicit `<BaseName>.apnote` on disk and no v2 manifest) stay in-place in v1
         // until the user explicitly runs the v2 migration command.
@@ -769,31 +791,19 @@ export class PersistenceQueue {
         await ensureCentralAssetsNoMedia(this.app.vault, cleanAssetsDir);
 
         // 2. Read current markdown & inspect existing v2 manifest / central SVGs
-        let currentMd: string | null = null;
-        try {
-            currentMd = await this.app.vault.read(file);
-        } catch {
-            try {
-                if (await adapter.exists(split.mdPath)) {
-                    currentMd = await adapter.read(split.mdPath);
-                }
-            } catch {
-                currentMd = null;
-            }
-        }
-        const markdownBoxIds = currentMd !== null ? scanMarkdownBoxIds(currentMd) : new Set<string>();
+        const currentMd = await this.readMarkdown(file);
+        const markdownBoxIds = scanMarkdownBoxIds(currentMd);
 
-        let existingManifest = null;
-        if (hasV2Manifest) {
-            try {
-                existingManifest = parseApoloManifestV2(await adapter.read(v2ManifestPath));
-            } catch {
-                existingManifest = null;
-            }
+        const existingManifest = hasV2Manifest
+            ? parseApoloManifestV2(await adapter.read(v2ManifestPath))
+            : null;
+        if (hasV2Manifest && !existingManifest) {
+            throw new SaveBlockedError('Manifiesto de tinta ilegible: ' + v2ManifestPath);
         }
-
-        // Stable noteId: reuse existing v2 manifest noteId, or mint a brand-new ID (also protects duplicated notes)
-        const noteId = existingManifest?.noteId ?? generateNoteId();
+        if (existingManifest && context.noteId && context.noteId !== existingManifest.noteId) {
+            throw new SaveBlockedError('La nota cambió de identidad durante el guardado.');
+        }
+        const noteId = context.noteId = existingManifest?.noteId ?? context.noteId ?? generateNoteId();
         const prevManifestCanvases = new Set<string>(existingManifest?.canvases ?? []);
 
         const existingSvgPaths: string[] = [];
@@ -894,25 +904,7 @@ export class PersistenceQueue {
         }
         this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
 
-        // 6. Delete stale central SVGs for removed boxes (or old assetsDir if renamed)
-        for (const oldSvgPath of existingSvgPaths) {
-            const parsed = parseCentralBoxSvgFilename(oldSvgPath);
-            if (!parsed) continue;
-            const isStaleBox = !activeSafeIds.has(parsed.boxId);
-            const isOldDir = parsed.assetsDir !== cleanAssetsDir;
-            if (isStaleBox || isOldDir) {
-                try {
-                    if (await adapter.exists(oldSvgPath)) {
-                        this.markSelfWrite(oldSvgPath);
-                        await adapter.remove(oldSvgPath);
-                    }
-                } catch (err) {
-                    console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
-                }
-            }
-        }
-
-        // 7. Write/update <dir>/.apolo/<BaseName>.manifest.json ONLY if manifest content changed
+        // 6. Write/update <dir>/.apolo/<BaseName>.manifest.json ONLY if manifest content changed
         const manifestV2 = createApoloManifestV2(split.mdPath, noteId, activeBoxes.keys(), cleanAssetsDir);
         const serializedManifest = serializeApoloManifestV2(manifestV2);
         let manifestChanged = !hasV2Manifest;
@@ -930,24 +922,24 @@ export class PersistenceQueue {
             await adapter.write(v2ManifestPath, serializedManifest);
         }
 
-        // 8. Sync native plugin-disabled fallback embeds ![[<assetsDir>/<noteId>.<boxId>.svg]] inside <BaseName>.md
-        if (currentMd !== null && (markdownBoxIds.size > 0 || existingSvgPaths.length > 0)) {
-            const updatedMd = syncMarkdownFallbackEmbeds(
-                currentMd,
-                split.baseName,
-                new Set(activeBoxes.keys()),
-                { noteId, assetsDir: cleanAssetsDir },
-            );
-            if (updatedMd !== currentMd) {
-                this.markSelfWrite(split.mdPath);
+        if (markdownBoxIds.size || existingSvgPaths.length) {
+            await this.syncEmbeds(file, path, currentMd, activeBoxes, { noteId, assetsDir: cleanAssetsDir });
+        }
+
+        // 7. Delete stale central SVGs for removed boxes (or old assetsDir if renamed)
+        for (const oldSvgPath of existingSvgPaths) {
+            const parsed = parseCentralBoxSvgFilename(oldSvgPath);
+            if (!parsed) continue;
+            const isStaleBox = !activeSafeIds.has(parsed.boxId);
+            const isOldDir = parsed.assetsDir !== cleanAssetsDir;
+            if (isStaleBox || isOldDir) {
                 try {
-                    if (typeof this.app.vault.modify === 'function') {
-                        await this.app.vault.modify(file, updatedMd);
-                    } else {
-                        await adapter.write(split.mdPath, updatedMd);
+                    if (await adapter.exists(oldSvgPath)) {
+                        this.markSelfWrite(oldSvgPath);
+                        await adapter.remove(oldSvgPath);
                     }
-                } catch {
-                    await adapter.write(split.mdPath, updatedMd);
+                } catch (err) {
+                    console.warn(`[ApoloCanvas] Could not delete stale box SVG "${oldSvgPath}":`, err);
                 }
             }
         }
@@ -1056,19 +1048,8 @@ export class PersistenceQueue {
         const adapter = this.app.vault.adapter;
         await ensureNoMediaFile(this.app.vault, split.dir);
 
-        let currentMd: string | null = null;
-        try {
-            currentMd = await this.app.vault.read(file);
-        } catch {
-            try {
-                if (await adapter.exists(split.mdPath)) {
-                    currentMd = await adapter.read(split.mdPath);
-                }
-            } catch {
-                currentMd = null;
-            }
-        }
-        const markdownBoxIds = currentMd !== null ? scanMarkdownBoxIds(currentMd) : new Set<string>();
+        const currentMd = await this.readMarkdown(file);
+        const markdownBoxIds = scanMarkdownBoxIds(currentMd);
 
         const existingSvgPaths = await discoverBoxSvgPaths(this.app.vault, split.mdPath);
         const existingSvgSafeIds = new Set<string>();
@@ -1127,48 +1108,55 @@ export class PersistenceQueue {
         await this.writeIndexedFile(split.apnotePath, serializeApnoteManifest(manifest));
         registerKnownApnote(split.apnotePath);
 
-        if (currentMd !== null && (markdownBoxIds.size > 0 || existingSvgPaths.length > 0)) {
-            const updatedMd = syncMarkdownFallbackEmbeds(
-                currentMd,
-                split.baseName,
-                new Set(activeBoxes.keys()),
-            );
-            if (updatedMd !== currentMd) {
-                try {
-                    if (typeof this.app.vault.modify === 'function') {
-                        await this.app.vault.modify(file, updatedMd);
-                    } else {
-                        await adapter.write(split.mdPath, updatedMd);
-                    }
-                } catch {
-                    await adapter.write(split.mdPath, updatedMd);
-                }
-            }
+        if (markdownBoxIds.size || existingSvgPaths.length) {
+            await this.syncEmbeds(file, split.mdPath, currentMd, activeBoxes);
         }
-
         this.onPersistComplete?.(split.mdPath, split.apnotePath);
     }
 
-    /** Writes a non-dot satellite/trigger file through Vault APIs so Obsidian indexes it immediately. */
+    private async requireNote(file: TFile, path: string): Promise<void> {
+        if (normalizeVaultNotePath(file.path) !== path || !(await this.app.vault.adapter.exists(path))) {
+            throw new SaveBlockedError('La nota ya no existe en ' + path);
+        }
+    }
+
+    private async readMarkdown(file: TFile): Promise<string> {
+        const vault = this.app.vault;
+        return typeof vault.read === 'function' ? vault.read(file) : vault.adapter.read(file.path);
+    }
+
+    /** Rebase fallback embeds onto the latest Markdown, never recreate a removed note. */
+    private async syncEmbeds(file: TFile, path: string, original: string,
+        boxes: ReadonlyMap<string, CanvasElement[]>, options?: FallbackEmbedSyncOptions): Promise<void> {
+        const vault = this.app.vault;
+        const base = splitNotePath(path).baseName;
+        const active = new Set(boxes.keys());
+        const update = (markdown: string) => syncMarkdownFallbackEmbeds(markdown, base, active, options);
+        if (update(original) === original) return;
+        await this.requireNote(file, path);
+        if (typeof vault.process === 'function') {
+            await vault.process(file, update);
+        } else {
+            const latest = await this.readMarkdown(file);
+            const updated = update(latest);
+            if (updated === latest) return;
+            await this.requireNote(file, path);
+            if (typeof vault.modify === 'function') await vault.modify(file, updated);
+            else await vault.adapter.write(path, updated);
+        }
+    }
+
+    /** Use indexed writes when available. A real failure must reach the retry queue. */
     private async writeIndexedFile(path: string, content: string): Promise<void> {
-        const existing = this.app.vault.getAbstractFileByPath?.(path);
-        if (existing && typeof this.app.vault.modify === 'function') {
-            try {
-                await this.app.vault.modify(existing as TFile, content);
-                return;
-            } catch {
-                // Fall through to adapter.write
-            }
+        const vault = this.app.vault;
+        const existing = vault.getAbstractFileByPath?.(path);
+        if (existing && typeof vault.modify === 'function') {
+            await vault.modify(existing as TFile, content);
+        } else if (!existing && typeof vault.create === 'function' && !await vault.adapter.exists(path)) {
+            await vault.create(path, content);
+        } else {
+            await vault.adapter.write(path, content);
         }
-        if (!existing && typeof (this.app.vault as { create?: (p: string, d: string) => Promise<unknown> }).create === 'function') {
-            try {
-                await (this.app.vault as { create: (p: string, d: string) => Promise<unknown> }).create(path, content);
-                return;
-            } catch {
-                // Fall through to adapter.write
-            }
-        }
-        await this.app.vault.adapter.write(path, content);
     }
 }
 

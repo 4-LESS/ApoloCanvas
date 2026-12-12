@@ -10,7 +10,13 @@ interface Entry<T> {
     timer?: ReturnType<typeof setTimeout>;
     running?: Promise<void>;
     confirmed: number;
+    failures: number;
 }
+
+const RETRY_DELAYS = [1000, 3000, 10000];
+
+/** A retry cannot resolve a missing destination or a conflicting edit. */
+export class SaveBlockedError extends Error {}
 
 /**
  * Each document owns its debounce interval and latest snapshot. Physical vault
@@ -20,9 +26,11 @@ export class DocumentSaveQueue<T> {
     private readonly entries = new Map<string, Entry<T>>();
     private sequence = 0;
     private tail: Promise<void> = Promise.resolve();
+    private closed = false;
 
     private readonly write: (save: SaveRevision<T>) => Promise<void>;
     private readonly onFailure: (error: unknown, path: string) => void;
+    onChange?: (path: string, pending: boolean, count: number) => void;
 
     constructor(
         write: (save: SaveRevision<T>) => Promise<void>,
@@ -37,17 +45,24 @@ export class DocumentSaveQueue<T> {
     }
 
     put(path: string, value: T, delay: number): SaveRevision<T> {
+        if (this.closed) throw new Error('The save queue is closed');
         const latest = { path, revision: ++this.sequence, value };
-        const entry = this.entries.get(path) ?? { latest, confirmed: 0 };
+        const entry = this.entries.get(path) ?? { latest, confirmed: 0, failures: 0 };
         entry.latest = latest;
+        entry.failures = 0;
         this.entries.set(path, entry);
+        this.schedule(entry, delay);
+        this.onChange?.(path, true, this.entries.size);
+        return latest;
+    }
+
+    private schedule(entry: Entry<T>, delay: number): void {
         this.clearTimer(entry);
         entry.timer = globalThis.setTimeout(() => {
             entry.timer = undefined;
             // The writer reports failures once, even if several callers await it.
-            void this.flush(path).catch(() => {});
+            void this.flush(entry.latest.path).catch(() => {});
         }, delay);
-        return latest;
     }
 
     /** Detach a generation before renaming or deleting its files. */
@@ -56,7 +71,17 @@ export class DocumentSaveQueue<T> {
         if (!entry) return;
         this.clearTimer(entry);
         this.entries.delete(path);
+        this.onChange?.(path, false, this.entries.size);
         return entry.latest;
+    }
+
+    async close(): Promise<void> {
+        this.closed = true;
+        try {
+            await this.flush();
+        } finally {
+            await this.tail;
+        }
     }
 
     serialize(operation: () => Promise<void>): Promise<void> {
@@ -96,6 +121,10 @@ export class DocumentSaveQueue<T> {
                         if (this.get(path) === save) this.remove(path);
                     } catch (error) {
                         if (this.get(path) === save) {
+                            const retry = RETRY_DELAYS[entry.failures++];
+                            if (!this.closed && retry !== undefined && !(error instanceof SaveBlockedError)) {
+                                this.schedule(entry, retry);
+                            }
                             this.onFailure(error, path);
                             throw error;
                         }

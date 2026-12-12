@@ -455,7 +455,6 @@ export class CanvasController {
     private gestureWorldX = 0;
     private gestureWorldY = 0;
 
-    private lastSavedAt = Date.now();
     private spacerDebounceTimer: number | null = null;
     private previewReanchorTimer: number | null = null;
     private pendingSpaceMutations: SpaceMutation[] = [];
@@ -6021,7 +6020,6 @@ export class CanvasController {
         this.updateDocumentLayoutHint();
         this.updateBoxesMetadata();
         this.persistence.enqueue(this.document, this.file, this.pageId);
-        this.options.eventBus?.emit('save:status', true, this.lastSavedAt);
     }
 
     private queueSave(file: TFile): void {

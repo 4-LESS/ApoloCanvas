@@ -120,6 +120,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     private mountedMode: 'source' | 'preview' | '' = '';
     private mountGeneration = 0;
     private saveStatusBarItem: HTMLElement | null = null;
+    private readonly failedSaves = new Map<string, Notice>();
     private isShuttingDown = false;
     private mountPromise: Promise<void> = Promise.resolve();
     private apnoteWorkspace: ApnoteWorkspaceCoordinator | null = null;
@@ -142,8 +143,21 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.persistence = new PersistenceQueue(
             this.app,
             this.settings.autoSaveDebounceMs,
-            () => new Notice('Apolo Canvas: El guardado falló; revisa la consola para más detalles.'),
+            (_error, path) => {
+                if (this.isShuttingDown || this.failedSaves.has(path)) return;
+                const notice = new Notice('Apolo Canvas · ' + path +
+                    '\nTinta pendiente. Revisa el almacenamiento y usa «Reintentar guardados pendientes».', 0);
+                this.failedSaves.set(path, notice);
+                this.saveStatusBarItem?.setText('Apolo Canvas: guardado pendiente');
+            },
         );
+        this.persistence.setOnSaveState((path, pending, count) => {
+            if (!pending) {
+                this.failedSaves.get(path)?.hide();
+                this.failedSaves.delete(path);
+            }
+            this.eventBus.emit('save:status', count > 0, Date.now());
+        });
         this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
         this.persistence.setOnPersistComplete(() => this.apnoteWorkspace?.scheduleCloaking());
         BoxRegistry.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
@@ -466,7 +480,8 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.saveStatusBarItem.setText('Apolo Canvas: Guardado');
         this.eventBus.on('save:status', (isSaving) => {
             if (this.saveStatusBarItem) {
-                this.saveStatusBarItem.setText(isSaving ? 'Apolo Canvas: Guardando…' : 'Apolo Canvas: Guardado');
+                this.saveStatusBarItem.setText(this.failedSaves.size > 0 ? 'Apolo Canvas: guardado pendiente'
+                    : isSaving ? 'Apolo Canvas: Guardando…' : 'Apolo Canvas: Guardado');
             }
         });
 
@@ -495,15 +510,15 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.registerEvent(this.app.workspace.on('editor-change', () => this.controller?.onEditorChange()));
 
         // App closing / tab hiding / lifecycle hooks: ensure immediate flush of all pending ink data
-        this.registerDomEvent(window, 'beforeunload', () => {
+        const flushOnHide = () => {
             if (this.isShuttingDown) return;
             this.controller?.commitActiveStroke();
-            void this.persistence?.flush();
-        });
-        this.registerDomEvent(window, 'pagehide', () => {
-            if (this.isShuttingDown) return;
-            this.controller?.commitActiveStroke();
-            void this.persistence?.flush();
+            void this.persistence.flush().catch(() => { /* reported per document */ });
+        };
+        this.registerDomEvent(window, 'beforeunload', flushOnHide);
+        this.registerDomEvent(window, 'pagehide', flushOnHide);
+        this.registerDomEvent(document, 'visibilitychange', () => {
+            if (document.visibilityState === 'hidden') flushOnHide();
         });
 
         this.registerDomEvent(window, 'keydown', this.onKeyDown, true);
@@ -835,6 +850,16 @@ export default class ApoloCanvasPlugin extends Plugin {
         return true;
     }
 
+    private async saveNow(path?: string): Promise<void> {
+        this.controller?.commitActiveStroke();
+        try {
+            await this.persistence.flush(path);
+            new Notice('Apolo Canvas: tinta guardada');
+        } catch {
+            new Notice('Apolo Canvas: aún hay tinta pendiente de guardar.');
+        }
+    }
+
     private registerCommands(): void {
         this.addCommand({
             id: 'apolo-insert-canvas',
@@ -879,11 +904,13 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.addCommand({
             id: 'apolo-save-now',
             name: 'Guardar tinta ahora',
-            callback: () => {
-                void this.persistence.flush()
-                    .then(() => new Notice('Apolo Canvas: tinta guardada'))
-                    .catch(() => new Notice('Apolo Canvas: error al guardar'));
-            },
+            callback: () => { void this.saveNow(this.mountedFilePath || undefined); },
+        });
+
+        this.addCommand({
+            id: 'apolo-retry-pending',
+            name: 'Reintentar guardados pendientes',
+            callback: () => { void this.saveNow(); },
         });
 
         this.addCommand({
@@ -1046,9 +1073,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                 openLocalGraph(this.app);
             });
             view.addAction('file-down', 'Apolo Canvas: Exportar paquete portátil .apnote', () => {
-                void this.persistence.flush().then(() => {
-                    new Notice('Apolo Canvas: Manifiesto .apnote y satélites sincronizados.');
-                });
+                void this.apnoteWorkspace?.exportNoteAsPortablePackage(view.file);
             });
         }
 
@@ -1342,12 +1367,13 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.isShuttingDown = true;
         this.mountGeneration++;
         try {
-            this.controller?.commitActiveStroke();
-            await this.persistence?.flush();
+            await this.destroyController();
+            await this.persistence?.close();
         } catch (error) {
             console.error('[ApoloCanvas] Flush failed during unload:', error);
         } finally {
-            await this.destroyController();
+            for (const notice of this.failedSaves.values()) notice.hide();
+            this.failedSaves.clear();
         }
     }
 }
