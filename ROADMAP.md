@@ -9,7 +9,7 @@ Corte del 12 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | 4 · Zoom y Focus | Cerrado funcionalmente | [Comportamiento y comprobaciones](PLAN_FOCUS.md) |
 | 5.1 · Limpieza | Completado | `a942475`, 487 pruebas y build local |
 | 5.2 · Documentación | Completado | [Uso y recuperación](README.md), [arquitectura](ARCHITECTURE.md), cambios y planes consolidados |
-| 5.3 · Validación | Pendiente | Instalar desde cero, ejecutar pruebas, compilar y revisar artefactos, versiones y diferencias con main. Comprobar la tablet. |
+| 5.3 · Validación | Completado | [Informe de validación](VALIDATION.md) · 488 pruebas, compilación reproducible y comprobación de Focus en tablet. |
 | 5.4 · Git | Pendiente | Subir la rama, integrar en main, verificar, acordar versión y etiqueta, revisar ramas integradas. Mantener separado el experimento Shizuku. |
 
 ## Madurez hacia 1.0

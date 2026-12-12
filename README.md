@@ -51,4 +51,4 @@ Antes de cambiar de dispositivo, ejecutar *Guardar tinta ahora*, esperar a que t
 
 ## Limitaciones conocidas
 
-La cola comparte un único guardado pendiente entre notas y todavía carece de recuperación automática fiable. Los cambios rápidos de documento requieren especial cuidado. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar la última transición de salida, rotación y teclado virtual. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.
+La cola comparte un único guardado pendiente entre notas y todavía carece de recuperación automática fiable. Los cambios rápidos de documento requieren especial cuidado. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar rotación y teclado virtual. La [validación de integración](VALIDATION.md) cubre una salida de Focus en horizontal. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.

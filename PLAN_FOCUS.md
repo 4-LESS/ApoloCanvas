@@ -11,7 +11,7 @@ La implementación funcional está cerrada. Este documento consolida las cuatro 
 | 3 · Controles | `71cc82b` y `b6ff53e` dejan el ancho a la columna. En la nota queda el tirador inferior. Entrada y salida comparten la esquina izquierda y el menú conserva la derecha. Los controles de 44 × 44 px permanecen fuera de la transformación del papel. |
 | 4 · Cámara y retorno | `bbf98fd` abre inicialmente al 90 %, admite del 50 % al 400 % y conserva el ajuste al ancho al 100 %. El editor se recompone antes del fundido de salida. En movimiento reducido se omiten las copias de transición. |
 
-La primera prueba en Galaxy Tab confirmó buenas sensaciones de escritura, tamaño y barra compartida. El rechazo de palma y la suavidad de las transiciones motivaron ajustes. El cierre funcional recoge esa evaluación general. La última compilación requiere una comprobación visual específica.
+La primera prueba en Galaxy Tab confirmó buenas sensaciones de escritura, tamaño y barra compartida. El rechazo de palma y la suavidad de las transiciones motivaron ajustes. El cierre funcional recoge esa evaluación general. La [validación 5.3](VALIDATION.md) comprobó la navegación y el retorno en horizontal. Las casillas cubren escenarios más amplios que siguen pendientes de completar.
 
 ## Prueba de regresión en Galaxy Tab
 

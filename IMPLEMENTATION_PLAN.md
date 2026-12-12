@@ -4,13 +4,13 @@ Actualizado el 12 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
-Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. Siguen pendientes la validación 5.3 y la integración en Git 5.4.
+Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](VALIDATION.md) está completa. Queda pendiente la integración en Git 5.4.
 
 ## Punto de partida
 
 - Existen escritura libre, bloques anclados, motores de lápices y formas, lazo, historial, perfiles, favoritos, vistas SVG y navegación con zoom. Conservar la lectura de documentos existentes y el formato V2 durante las extracciones.
 - Focus usa papel propio, cámara por caja y la misma barra y capa de tinta. Mantener los controles simétricos, la entrada inicial al 90 %, el retorno a la cámara recordada y el crecimiento persistente solo cuando la tinta lo exige o el usuario ajusta la altura.
-- La última salida de Focus compone el editor antes del fundido. Las copias temporales de tinta y resaltador tienen un coste de memoria que falta medir. Comprobar el parpadeo en la tablet.
+- La última salida de Focus compone el editor antes del fundido. Las copias temporales de tinta y resaltador tienen un coste de memoria que falta medir. La primera captura de salida en tablet no mostró cuadros vacíos.
 - [CanvasController](src/engine/CanvasController.ts) aún coordina entrada, renderizado, historial, navegación y DOM. [styles.css](styles.css) mezcla reglas globales y componentes. [PersistenceQueue](src/io/PersistenceQueue.ts) comparte una única operación pendiente entre notas.
 - Base local de la limpieza 5.1 con 487 pruebas aprobadas, compilación de producción y análisis sintáctico de CSS sin advertencias. Las pruebas con DOM simulado no acreditan rendimiento, composición de pantalla ni sincronización real.
 
@@ -94,3 +94,4 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 |---|---|---|---|
 | 2026-12-11 | Integración 5.1 · `a942475` | Cámara antigua y estilos obsoletos retirados, herramientas locales ignoradas, sin referencias a Shizuku en código ni dependencias. Build y 487 pruebas correctas. | Verificación visual en Galaxy Tab, fases 5.2 a 5.4 de integración. |
 | 2026-12-12 | Integración 5.2 · Documentación | Guía de uso, recuperación, arquitectura, historial y planes consolidados. | Validación limpia 5.3 y publicación 5.4. |
+| 2026-12-12 | Integración 5.3 · 4d41b86 | [Validación](VALIDATION.md) de versiones, 488 pruebas, builds y Galaxy Tab. | Integración en Git 5.4. |

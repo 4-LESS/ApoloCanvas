@@ -19,7 +19,7 @@ Cambios frente a `main` en `3e8e0ca`.
 - Eliminados la cámara antigua sin uso y estilos heredados. Se excluyeron del repositorio los archivos locales de herramientas (`a942475`).
 - Plan de implementación revisado y documentación de instalación, arquitectura, recuperación y validación consolidada en la fase 5.2.
 
-La limpieza 5.1 pasó 487 pruebas locales. Falta comprobar en la Galaxy Tab los últimos cambios visuales y validar una instalación limpia.
+La limpieza 5.1 pasó 487 pruebas locales. La [fase 5.3](VALIDATION.md) corrigió la versión raíz del lockfile en 4d41b86, incorporó una prueba de metadatos y verificó 488 pruebas, compilación limpia y navegación en Galaxy Tab.
 
 ## Base integrada en main · 3e8e0ca
 
