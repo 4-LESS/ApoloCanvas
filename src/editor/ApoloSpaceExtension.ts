@@ -338,9 +338,12 @@ export interface SpaceMutation {
  * matching `boxId`, or `-1` if not present. Ignores unrelated fenced codeblocks.
  */
 export function findApoloSpaceBlockLineInMarkdown(content: string, boxId: string): number {
-    const normalizedId = normalizeBoxId(boxId);
-    if (!normalizedId || !content) return -1;
+    return scanApoloSpaceLines(content).get(normalizeBoxId(boxId)) ?? -1;
+}
 
+/** Resolve all live boxes once per editor change, independent of the spelling of their marker. */
+export function scanApoloSpaceLines(content: string): Map<string, number> {
+    const positions = new Map<string, number>();
     const lines = content.split(/\r?\n/);
     let inOtherCodeBlock = false;
     let otherFence = '';
@@ -364,9 +367,7 @@ export function findApoloSpaceBlockLineInMarkdown(content: string, boxId: string
                 j++;
             }
             const parsed = parseApoloSpaceBlock(body.join('\n'));
-            if (parsed.id === normalizedId) {
-                return i;
-            }
+            if (parsed.id && !positions.has(parsed.id)) positions.set(parsed.id, i);
             i = j;
             continue;
         }
@@ -378,15 +379,14 @@ export function findApoloSpaceBlockLineInMarkdown(content: string, boxId: string
             continue;
         }
 
-        if (line.includes('data-apolo-space')) {
-            const parsed = parseApoloSpaceHtml(line);
-            if (parsed?.id === normalizedId) {
-                return i;
+        if (/data-apolo-space/i.test(line)) {
+            for (const match of line.matchAll(/data-apolo-space(?:-id)?=(?:"[^"]+"|'[^']+'|[^\s>]+)/gi)) {
+                const parsed = parseApoloSpaceHtml(match[0]);
+                if (parsed?.id && !positions.has(parsed.id)) positions.set(parsed.id, i);
             }
         }
     }
-
-    return -1;
+    return positions;
 }
 
 export function applySpaceMutationToMarkdown(content: string, mutation: SpaceMutation): string {

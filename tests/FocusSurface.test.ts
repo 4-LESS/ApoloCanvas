@@ -178,6 +178,7 @@ test('focus edits one box, keeps the complete save and restores the original vie
         c.syncBoxElements();
         c.zoom = 2;
         scroller.scrollTop = 230;
+        scroller.scrollLeft = 67;
         const toolbar = c.toolbar.container;
         let saved: string[] = [];
         c.persistence.enqueue = (doc: typeof docModel) => { saved = doc.elements.map(e => e.blockId); };
@@ -211,6 +212,7 @@ test('focus edits one box, keeps the complete save and restores the original vie
         assert.equal(c.toolbar.container, toolbar);
         assert.equal(c.layer.parentElement, scroller);
         assert.equal(scroller.scrollTop, 230);
+        assert.equal(scroller.scrollLeft, 67);
         assert.equal(c.zoom, 2);
         assert.equal(c.surfaceElements.length, 3);
         c.openBoxFullscreen('exercise');
@@ -218,7 +220,13 @@ test('focus edits one box, keeps the complete save and restores the original vie
         assert.equal(c.canUndo(), false);
         c.resetView();
         assert.equal(c.focusCamera.zoom, 1);
+        scroller.scrollTop = 0;
+        scroller.scrollLeft = 0;
         c.closeBoxFullscreen();
+        assert.equal(scroller.scrollTop, 230);
+        assert.equal(scroller.scrollLeft, 67);
+        assert.equal(c.zoom, 2);
+        assert.equal(c.toolbar.container, toolbar);
         await controller.flush();
     } finally {
         controller.destroy();

@@ -275,6 +275,11 @@ export function getOrCreateStrokeSprite(
     const rawScale = ratio * zoomRasterBucket(zoom);
     const maxDim = 4096;
     const scale = Math.min(rawScale, maxDim / Math.max(cssW, cssH));
+    // A capped sprite would be upscaled and blur. Let paintElement draw the visible vector path.
+    if (scale + 1e-3 < ratio * zoom) {
+        strokeCache.delete(el.id);
+        return null;
+    }
     const profile = el.style.profile ?? 'fountain';
 
     const existing = strokeCache.get(el.id);
@@ -335,7 +340,6 @@ export function getOrCreateStrokeSprite(
     };
 
     strokeCache.set(el.id, offscreen);
-    el.cacheCanvas = offscreen;
     return offscreen;
 }
 

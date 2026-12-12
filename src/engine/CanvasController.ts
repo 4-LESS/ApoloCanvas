@@ -134,6 +134,8 @@ import {
 } from './anchoring/SmartAnchor.ts';
 import {
     applySpaceMutationToMarkdown,
+    findApoloSpaceBlockLineInMarkdown,
+    scanApoloSpaceLines,
     BoxRegistry,
     escapeRegExp,
     htmlEscapeAttribute,
@@ -3380,20 +3382,17 @@ export class CanvasController {
         if (!this.options.readonly && this.editor) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             if (cm && cm.state && cm.state.doc) {
-                const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                const baseTop = contentEl
-                    ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                    : 0;
+                const { top: baseTop, scale } = this.editorMetrics(cm, scrollerRect.top);
 
                 // Determine first content line (skipping frontmatter properties)
                 const firstContentLine = this.getFirstContentLine();
 
                 const firstLineNum = Math.min(cm.state.doc.lines, Math.max(1, firstContentLine + 1));
                 const firstBlock = cm.lineBlockAt(cm.state.doc.line(firstLineNum).from);
-                contentTop = baseTop + firstBlock.top;
+                contentTop = baseTop + firstBlock.top / scale;
 
                 const lastBlock = cm.lineBlockAt(cm.state.doc.line(cm.state.doc.lines).from);
-                contentBottom = baseTop + lastBlock.bottom;
+                contentBottom = baseTop + lastBlock.bottom / scale;
             }
         } else {
             // Reading Mode: use rendered content blocks + preview header floor
@@ -4383,6 +4382,21 @@ export class CanvasController {
         return { left, width };
     }
 
+    /** CM measures line blocks in scaled pixels. Its last measured scale can lag a live gesture. */
+    private editorMetrics(cm: EditorView, scrollerTop: number): { top: number; scale: number } {
+        const scale = cm.scaleY > 0 ? cm.scaleY : this.zoom;
+        const content = cm.contentDOM ?? this.scroller.querySelector<HTMLElement>('.cm-content');
+        const top = content ? (content.getBoundingClientRect().top - scrollerTop + this.currentScrollTop) / this.zoom : 0;
+        return { top: top + (cm.documentPadding?.top ?? 0) / scale, scale };
+    }
+
+    private editorLineTop(cm: EditorView, from: number, scrollerTop: number): number {
+        const coords = cm.coordsAtPos(from);
+        if (coords) return (coords.top - scrollerTop + this.currentScrollTop) / this.zoom;
+        const { top, scale } = this.editorMetrics(cm, scrollerTop);
+        return top + cm.lineBlockAt(from).top / scale;
+    }
+
     private getBlockTop(blockId: string, anchorText?: string): number {
         if (this.focusView) return 0;
         const cacheKey = anchorText ? `${blockId}#${anchorText}` : blockId;
@@ -4408,18 +4422,11 @@ export class CanvasController {
             if (this.editor) {
                 const cm = (this.editor as any)?.cm as EditorView | undefined;
                 if (cm && cm.state && cm.state.doc) {
-                    const docStr = cm.state.doc.toString();
-                    const marker = `data-apolo-space="${spaceId}"`;
-                    const markerAlt = `data-apolo-space-id="${spaceId}"`;
-                    let idx = docStr.indexOf(marker);
-                    if (idx === -1) idx = docStr.indexOf(markerAlt);
-                    if (idx !== -1) {
-                        const lineBlock = cm.lineBlockAt(idx);
-                        const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                        const contentTop = contentEl
-                            ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                            : 0;
-                        const top = contentTop + lineBlock.top;
+                    const line = findApoloSpaceBlockLineInMarkdown(cm.state.doc.toString(), spaceId);
+                    if (line >= 0) {
+                        const metrics = this.editorMetrics(cm, scrollerRect.top);
+                        const lineBlock = cm.lineBlockAt(cm.state.doc.line(line + 1).from);
+                        const top = metrics.top + lineBlock.top / metrics.scale;
                         this.blockPositionCache.set(cacheKey, top);
                         this.blockPositionCache.set(blockId, top);
                         return top;
@@ -4525,20 +4532,7 @@ export class CanvasController {
 
                     const clampedLineNum = Math.min(cm.state.doc.lines, Math.max(1, targetLine + 1));
                     const line = cm.state.doc.line(clampedLineNum);
-                    // Use coordsAtPos when the line is mounted: cm.lineBlockAt().top is distorted
-                    // when CM6's requestMeasure() reads scaled getBoundingClientRect() under CSS zoom.
-                    const coords = cm.coordsAtPos(line.from);
-                    let top: number;
-                    if (coords) {
-                        top = (coords.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
-                    } else {
-                        const lineBlock = cm.lineBlockAt(line.from);
-                        const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                        const contentTop = contentEl
-                            ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                            : 0;
-                        top = contentTop + lineBlock.top / this.zoom;
-                    }
+                    const top = this.editorLineTop(cm, line.from, scrollerRect.top);
                     this.blockPositionCache.set(cacheKey, top);
                     this.blockPositionCache.set(blockId, top);
                     return top;
@@ -4761,7 +4755,7 @@ export class CanvasController {
                 const elH = Math.max(120, rect.height / this.zoom);
                 return { originX, scaleWidth, originY, boxHeight: elH || boxH, isBox: true };
             }
-            const cachedTop = this.blockPositionCache.get(blockId);
+            const cachedTop = this.getBlockTop(blockId);
             const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
             return { originX: contentLeft, scaleWidth: contentWidth, originY: cachedTop ?? 0, boxHeight: boxH, isBox: true };
         }
@@ -4822,17 +4816,13 @@ export class CanvasController {
         if (!this.options.readonly && this.editor) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             if (cm && cm.state && cm.state.doc) {
-                const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                const contentTop = contentEl
-                    ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                    : 0;
-                const localY = Math.max(0, docY - contentTop);
-                const lineBlock = cm.lineBlockAtHeight(localY);
+                const { top, scale } = this.editorMetrics(cm, scrollerRect.top);
+                const lineBlock = cm.lineBlockAtHeight(Math.max(0, docY - top) * scale);
                 const line = cm.state.doc.lineAt(lineBlock.from);
                 const lineIndex = line.number - 1; // 0-based
                 let text = line.text.trim();
                 let anchorLine = lineIndex;
-                let blockTop = contentTop + lineBlock.top;
+                let from = line.from;
 
                 // If drawing on an empty line, look upwards for nearest preceding line with real text
                 // so we don't anchor with empty text to frontmatter '---'
@@ -4843,13 +4833,13 @@ export class CanvasController {
                         if (prevText && prevText !== '---') {
                             text = prevText;
                             anchorLine = l - 1;
-                            const prevBlock = cm.lineBlockAt(prevLine.from);
-                            blockTop = contentTop + prevBlock.top;
+                            from = prevLine.from;
                             break;
                         }
                     }
                 }
 
+                const blockTop = this.editorLineTop(cm, from, scrollerRect.top);
                 const resBlockId = `line:${anchorLine}`;
                 this.blockPositionCache.set(resBlockId, blockTop);
                 if (text) {
@@ -6046,7 +6036,7 @@ export class CanvasController {
         for (let l = 0; l < lineCount; l++) {
             allLines.push(this.editor.getLine(l));
         }
-        const docText = allLines.join('\n');
+        const boxes = scanApoloSpaceLines(allLines.join('\n'));
         const cm = (this.editor as any)?.cm as EditorView | undefined;
         const { width: contentWidth } = this.getContentGeometry();
 
@@ -6070,22 +6060,16 @@ export class CanvasController {
             // Case 2: Space block anchor - handle deleted space block
             else if (element.blockId.startsWith('space:')) {
                 const spaceId = element.blockId.slice(6);
-                const marker = `data-apolo-space="${spaceId}"`;
-                const markerAlt = `data-apolo-space-id="${spaceId}"`;
-                if (!docText.includes(marker) && !docText.includes(markerAlt)) {
+                if (!boxes.has(normalizeBoxId(spaceId))) {
                     // Space block was deleted from markdown: reanchor to nearest line
                     const cachedTop = this.blockPositionCache.get(element.blockId);
                     if (cachedTop !== undefined && cm && cm.state && cm.state.doc) {
-                        const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-                        const scrollerRect = this.scroller.getBoundingClientRect();
-                        const contentTop = contentEl
-                            ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                            : 0;
-                        const localY = Math.max(0, cachedTop - contentTop);
-                        const lineBlock = cm.lineBlockAtHeight(localY);
+                        const scrollerTop = this.scroller.getBoundingClientRect().top;
+                        const { top, scale } = this.editorMetrics(cm, scrollerTop);
+                        const lineBlock = cm.lineBlockAtHeight(Math.max(0, cachedTop - top) * scale);
                         const line = cm.state.doc.lineAt(lineBlock.from);
                         const newLine = line.number - 1;
-                        const newLineTop = contentTop + lineBlock.top;
+                        const newLineTop = this.editorLineTop(cm, line.from, scrollerTop);
                         const deltaV = (cachedTop - newLineTop) / contentWidth;
 
                         element.blockId = `line:${newLine}`;
@@ -6572,11 +6556,14 @@ export class CanvasController {
         if (this.lastAppliedZoom !== this.zoom) this.applyContentZoom();
         this.positionLayer();
 
-        const ratio = Math.max(1, window.devicePixelRatio || 1);
-        const width = this.viewport.clientWidth;
-        const height = this.viewport.clientHeight;
+        const width = Math.max(1, this.viewport.clientWidth);
+        const height = Math.max(1, this.viewport.clientHeight);
+        // Use each actual backing dimension. Rounding or the 4096 cap may affect one axis only.
+        const ratioX = this.canvas.width / width;
+        const ratioY = this.canvas.height / height;
         const sTop = this.currentScrollTop;
         const sLeft = this.currentScrollLeft;
+        const transform = [ratioX * this.zoom, 0, 0, ratioY * this.zoom, -ratioX * sLeft, -ratioY * sTop] as const;
 
         this.context.setTransform(1, 0, 0, 1, 0, 0);
         this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -6587,13 +6574,8 @@ export class CanvasController {
             this.highlighterDryContext.setTransform(1, 0, 0, 1, 0, 0);
             this.highlighterDryContext.clearRect(0, 0, this.highlighterDryCanvas.width, this.highlighterDryCanvas.height);
 
-            const m0 = ratio * this.zoom;
-            const m3 = ratio * this.zoom;
-            const m4 = -ratio * sLeft;
-            const m5 = -ratio * sTop;
-
-            this.dryContext.setTransform(m0, 0, 0, m3, m4, m5);
-            this.highlighterDryContext.setTransform(m0, 0, 0, m3, m4, m5);
+            this.dryContext.setTransform(...transform);
+            this.highlighterDryContext.setTransform(...transform);
 
             const buffer = 200;
             const viewport: BoundingBox = {
@@ -6625,14 +6607,7 @@ export class CanvasController {
         }
 
         this.dryContext.setTransform(1, 0, 0, 1, 0, 0);
-        this.context.setTransform(
-            ratio * this.zoom,
-            0,
-            0,
-            ratio * this.zoom,
-            -ratio * sLeft,
-            -ratio * sTop,
-        );
+        this.context.setTransform(...transform);
 
         if (this.points.size > 0 && this.activeStart && !this.movingSelection && !this.handleDrag) {
             if (this.tool === 'lasso') {

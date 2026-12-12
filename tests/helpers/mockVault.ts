@@ -179,23 +179,15 @@ export function createMockVault(initialFiles: Record<string, string | Uint8Array
     return { vault, files, directories, config };
 }
 
-export function makeStroke(id: string, blockId?: string): StrokeElement {
+export function makeStroke(id: string, blockId = 'line:0'): StrokeElement {
     return {
         id,
         type: 'stroke',
-        tool: 'pen',
-        profile: 'fountain',
-        points: [
-            { x: 0.1, y: 20, p: 0.5, t: 0 },
-            { x: 0.4, y: 40, p: 0.6, t: 10 },
-        ],
-        style: {
-            color: '#2F6BFF',
-            width: 3,
-            opacity: 1,
-        },
-        bbox: { minX: 0.1, minY: 20, maxX: 0.4, maxY: 40 },
+        zIndex: 0,
+        points: [0.1, 0.025, 0.5, 0, 0.25, 0.04, 0.52, 5, 0.4, 0.05, 0.6, 10],
+        style: { color: '#2F6BFF', width: 3, opacity: 1, pattern: 'solid', profile: 'fountain' },
+        bounds: { minX: 0.1, minY: 0.025, maxX: 0.4, maxY: 0.05 },
         blockId,
         timestamp: Date.now(),
-    } as StrokeElement;
+    };
 }

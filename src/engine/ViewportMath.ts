@@ -38,7 +38,8 @@ export function zoomRasterBucket(zoom: number): number {
     if (zoom <= 1.5) return 1.5;
     if (zoom <= 2) return 2;
     if (zoom <= 3) return 3;
-    return 4;
+    // The fit-width scale multiplies the Focus camera and may exceed the 4x gesture limit.
+    return Math.ceil(zoom);
 }
 
 export function easeOutCubic(t: number): number {

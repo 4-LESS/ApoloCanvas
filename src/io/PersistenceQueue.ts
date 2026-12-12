@@ -15,7 +15,7 @@ import type {
     StrokeElement,
 } from '../core/types.ts';
 import { BoxRegistry } from '../core/BoxRegistry.ts';
-import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml } from '../editor/ApoloSpaceExtension.ts';
+import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml, scanApoloSpaceLines } from '../editor/ApoloSpaceExtension.ts';
 import { getPenPlugin, type PenSvgOutput } from '../engine/pens/index.ts';
 import {
     clearDanglingBindings,
@@ -295,30 +295,7 @@ export function syncMarkdownFallbackEmbeds(
 
 /** Extracts box IDs referenced in markdown `apolo-space` HTML divs and codeblocks. */
 function scanMarkdownBoxIds(content: string): Set<string> {
-    const boxIds = new Set<string>();
-    const htmlDivRegex = /<div\s+[^>]*data-apolo-space(?:-id)?=(?:"[^"]+"|'[^']+'|[^\s>]+)[^>]*>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = htmlDivRegex.exec(content)) !== null) {
-        const parsed = parseApoloSpaceHtml(`${match[0]}</div>`);
-        if (parsed?.id) {
-            boxIds.add(parsed.id);
-        }
-    }
-    const attrFallbackRegex = /data-apolo-space(?:-id)?=["']([^"']+)["']/gi;
-    while ((match = attrFallbackRegex.exec(content)) !== null) {
-        const norm = normalizeBoxId(match[1]);
-        if (norm) {
-            boxIds.add(norm);
-        }
-    }
-    const codeRegex = /```apolo-space\b([\s\S]*?)```/gi;
-    while ((match = codeRegex.exec(content)) !== null) {
-        const parsed = parseApoloSpaceBlock(match[1]);
-        if (parsed?.id) {
-            boxIds.add(parsed.id);
-        }
-    }
-    return boxIds;
+    return new Set(scanApoloSpaceLines(content).keys());
 }
 
 interface SaveContext {
@@ -557,7 +534,9 @@ export class PersistenceQueue {
     private stage(document: PageDocument, file: TFile, pageId: string, moved?: SaveContext): void {
         // Different views can use different pageIds for the same Markdown file.
         const path = normalizeVaultNotePath(file.path);
-        const copy = JSON.parse(JSON.stringify(document)) as PageDocument;
+        const copy = JSON.parse(JSON.stringify({
+            ...document, elements: stripTransientElementProps(document.elements),
+        })) as PageDocument;
         copy.notePath = path;
         this.cacheByPageId.set(path, copy);
         const view = normalizeVaultNotePath(pageId);
