@@ -34,14 +34,14 @@ Se pueden mejorar controles desde la fase 1. Obtener las mediciones de la fase 2
 
 ## Fase 1 · Estabilidad e integridad de datos
 
-**Implementada en bug/save-per-note** con validación local. Falta la prueba en tablet.
+**Implementada en bug/save-per-note** con validación local. Funcionamiento confirmado por el usuario en tablet.
 
 1. [x] Escribir primero una prueba con reloj y adaptador controlables. Intercalar A1, B1 y A2, bloquear la primera escritura y comprobar desde disco que quedan A2 y B1. Repetir con dos vistas de una misma nota.
 2. [x] Sustituir el único pendiente por entradas por documento con identidad estable, revisión creciente y última instantánea. Mantener inicialmente la serialización de escrituras físicas. Fusionar solo las pendientes de la misma nota. Permitir vaciar una nota o todas y esperar también los trabajos en vuelo.
 3. [x] Conservar la última revisión hasta confirmar los archivos necesarios. Inyectar fallos al escribir tinta global, SVG y manifiesto. Reintentar con espera limitada, impedir que una revisión antigua sobrescriba una nueva y ofrecer reintento manual con aviso persistente.
 4. [x] Definir recuperación local ante cierre inesperado. Registrar la revisión recuperable antes de iniciar la escritura, retirarla al confirmar y comparar con cambios externos al reabrir. Ante conflicto conservar ambas versiones y pedir elección. Probar renombre, movimiento, borrado y descarga del plugin sin recrear notas borradas.
 5. [x] Cerrar regresiones visuales de zoom, nitidez, scroll y restauración de Focus. Insertar cinco párrafos antes de un esquema y verificar posición en edición, lectura y reapertura. Comprobar el SVG sin plugin en Chromium.
-6. [ ] [Repetir en Galaxy Tab](../releases/VALIDATION.md#madurez-1) con Obsidian.
+6. [x] [Repetir en Galaxy Tab](../releases/VALIDATION.md#madurez-1) con Obsidian.
 
 **Cierre.** Alternar rápidamente diez notas con marcas identificables, vaciar, destruir la instancia y abrir desde almacenamiento sin reutilizar caché. Comparar identificadores, geometría, estilos y cajas. Tras un fallo inducido, cada edición debe quedar confirmada o recuperable con aviso visible. Bloquear la siguiente migración del guardado si alguna se pierde silenciosamente.
 
@@ -97,5 +97,5 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 | 2026-12-12 | Integración 5.2 · Documentación | Guía de uso, recuperación, arquitectura, historial y planes consolidados. | Validación limpia 5.3 y publicación 5.4. |
 | 2026-12-12 | Integración 5.3 · 4d41b86 | [Validación](../releases/VALIDATION.md) de versiones, 488 pruebas, builds y Galaxy Tab. | Integración en Git 5.4. |
 | 2026-12-12 | Integración 5.4 · v0.2.0 | [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10), versiones alineadas y [revisión de ramas](ROADMAP.md). | Madurez 1 · aislamiento de guardados por documento. |
-| 2026-12-12 | Madurez 1 · 15c2029, aa73ff3, bb973de | Guardado, fallos y recuperación local. | Android. |
-| 2026-12-12 | Madurez 1 · c054dde, 2a17755, eb1d6e2 | 529 pruebas y build correctos. Anclajes, Focus y conflictos. | Galaxy Tab. |
+| 2026-12-12 | Madurez 1 · 15c2029, aa73ff3, bb973de | Guardado, fallos y recuperación local. | Validado por el usuario. |
+| 2026-12-12 | Madurez 1 · c054dde, 2a17755, eb1d6e2 | 529 pruebas y build correctos. Anclajes, Focus y conflictos. | Validado por el usuario. |

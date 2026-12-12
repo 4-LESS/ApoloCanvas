@@ -53,7 +53,9 @@ En una exportación limpia con core.autocrlf activo, Git convertía los saltos d
 - Chromium 159 con IndexedDB real y vault simulado. Recarga antes del guardado tras confirmar la copia local. Se restauraron dos trazos y se retiró el registro. Una página independiente mostró el SVG de 800 × 240 con 677 píxeles azules.
 - En CodeMirror dentro de Chromium, la línea 11 mantuvo su anclaje en 186,875 px al alternar 100 %, 200 %, 250 %, 300 % y 400 %. Focus y lectura de Obsidian se probaron con DOM simulado.
 
-### Pendiente en Galaxy Tab
+### Galaxy Tab · 12 de diciembre de 2026
+
+El usuario confirmó el funcionamiento general en tablet. Recorrido de referencia sin mediciones de rendimiento:
 
 1. Recargar el plugin actualizado. Alternar A1, B1 y A2 en dos notas de prueba con tinta libre y en caja. Reabrir ambas.
 2. Al 200 %, insertar cinco párrafos antes del esquema. Cambiar enseguida de nota y comparar posición en edición y lectura al volver.
