@@ -27,6 +27,8 @@ export type IconName =
     | 'link'
     | 'close'
     | 'check'
+    | 'focusIn'
+    | 'focusOut'
     | 'compress'
     | 'trash'
     | 'dragGrip'
@@ -155,6 +157,12 @@ const ICON_DEFINITIONS: Record<IconName, SvgElementDef[]> = {
     ],
     check: [
         { type: 'path', d: 'M5 13l4 4L19 7' },
+    ],
+    focusIn: [
+        { type: 'path', d: 'M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5' },
+    ],
+    focusOut: [
+        { type: 'path', d: 'M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5' },
     ],
     compress: [
         { type: 'path', d: 'M4 14h6v6 M20 10h-6V4 M14 10l7-7 M10 14L3 21' },

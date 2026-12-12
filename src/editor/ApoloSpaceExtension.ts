@@ -121,7 +121,7 @@ export class ApoloSpaceWidget extends WidgetType {
         div.style.setProperty('display', 'block', 'important');
         div.style.setProperty('user-select', 'none', 'important');
 
-        // Subtle top-left 3-dots button for space settings
+        // Subtle top-right 3-dots button for space settings
         const optionsBtn = document.createElement('button');
         optionsBtn.className = 'apolo-box-options-btn clickable-icon';
         optionsBtn.type = 'button';

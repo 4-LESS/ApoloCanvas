@@ -378,7 +378,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
                 // En modo lectura no se muestran asas ni botones de menú; sólo la caja y sus trazos
                 const existingHandle = s.querySelector('.apolo-box-handle');
-                const existingOptions = s.querySelector('.apolo-box-options-btn');
+                const existingOptions = s.querySelector('.apolo-box-options-btn:not(.apolo-box-expand)');
                 if (isPreview) {
                     if (existingHandle) existingHandle.remove();
                     if (existingOptions) existingOptions.remove();

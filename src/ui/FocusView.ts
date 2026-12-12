@@ -1,3 +1,5 @@
+import { createDotsIcon } from './theme.ts';
+import { createSvgIcon } from './kit/Icon.ts';
 import type { ToolbarSlot } from '../core/types.ts';
 import { focusProjection, type FocusCamera } from '../engine/ViewportMath.ts';
 
@@ -45,16 +47,20 @@ export class FocusView {
         this.paper.style.setProperty('--apolo-grid-step', width / (Number(source.dataset.apoloGridDensity) || 32) + 'px');
         this.paper.style.setProperty('width', width + 'px', 'important');
         this.back.type = 'button';
-        this.back.className = 'apolo-focus-back';
-        this.back.textContent = '‹ Volver';
+        this.back.className = 'apolo-box-options-btn apolo-focus-back';
+        this.back.title = 'Salir de Focus (Esc)';
+        this.back.setAttribute('aria-label', 'Salir de Focus');
+        this.back.appendChild(createSvgIcon('focusOut', { size: 18 }));
         this.back.addEventListener('click', close);
-        this.viewport.appendChild(this.paper);
         this.settings.type = 'button';
-        this.settings.className = 'apolo-focus-settings';
-        this.settings.textContent = 'Página ⋯';
-        this.settings.setAttribute('aria-label', 'Opciones de página');
+        this.settings.className = 'apolo-box-options-btn';
+        this.settings.title = 'Opciones del espacio';
+        this.settings.setAttribute('aria-label', this.settings.title);
+        this.settings.appendChild(createDotsIcon());
         this.settings.dataset.apoloPopoverTrigger = 'true';
-        this.bounds.append(this.viewport, this.back, this.settings);
+        // Siblings of the paper stay reachable at every zoom and scroll position.
+        this.viewport.append(this.paper, this.back, this.settings);
+        this.bounds.appendChild(this.viewport);
         this.root.appendChild(this.bounds);
         this.setSlot(slot);
         document.body.appendChild(this.root);

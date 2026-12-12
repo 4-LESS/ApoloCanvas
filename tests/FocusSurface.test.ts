@@ -17,6 +17,34 @@ function shortPaper(id: string) {
     return { c, canvas, source, finish: () => { controller.destroy(); teardown(); } };
 }
 
+test('the note and Focus share icon controls, with a single direct action for each direction', () => {
+    const { c, source, finish } = shortPaper('icon-controls');
+    try {
+        const enter = source.querySelector('.apolo-box-expand');
+        const options = source.querySelector('.apolo-box-options-btn:not(.apolo-box-expand)');
+        const { back, settings, viewport } = c.focusView;
+        assert.equal(back.parentElement, viewport);
+        assert.equal(settings.parentElement, viewport);
+        assert.equal(enter.getAttribute('aria-label'), 'Enfocar canvas');
+        assert.equal(back.getAttribute('aria-label'), 'Salir de Focus');
+        for (const button of [enter, back, options, settings]) {
+            assert.equal(button.textContent, '');
+            assert.equal(button.firstChild.tagName.toLowerCase(), 'svg');
+        }
+        assert.equal(settings.firstChild.children.length, options.firstChild.children.length);
+        assert.equal(settings.firstChild.children.length, 3);
+        back.dispatchEvent({ type: 'click' });
+        assert.equal(c.isBoxFocused, false);
+        c.openBoxMenuFor('icon-controls', options);
+        const actions = c.boxMenu.container.querySelectorAll('.apolo-box-menu-action-btn');
+        assert.equal(actions.length, 3);
+        assert.equal(source.querySelectorAll('.apolo-box-handle').length, 1);
+        assert.equal(source.querySelectorAll('[role="separator"]').length, 0);
+        enter.dispatchEvent({ type: 'click' });
+        assert.equal(c.isBoxFocused, true);
+    } finally { finish(); }
+});
+
 test('extra paper stays temporary when navigating or undoing a low stroke', () => {
     const { c, canvas, source, finish } = shortPaper('undo-height');
     try {

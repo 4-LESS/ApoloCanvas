@@ -2226,20 +2226,21 @@
 }
 
 /* ==========================================================================
-   Drawing Box Options Button (Top-right 3-dots) & Resize Handle (Bottom)
+   Box controls: focus on the left, options on the right, height below
    Visible únicamente en Modo Edición
    ========================================================================== */
+.apolo-focus-viewport > button.apolo-box-options-btn,
 .is-tablet .apolo-space-block .apolo-box-options-btn,
 .is-mobile .apolo-space-block .apolo-box-options-btn,
 .apolo-space-block .apolo-box-options-btn,
 .apolo-box-options-btn {
   display: inline-flex;
   position: absolute;
-  top: 8px;
-  right: 10px;
+  top: 2px;
+  right: 6px;
   left: auto;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border-radius: 6px;
   align-items: center;
   justify-content: center;
@@ -2249,7 +2250,7 @@
   color: var(--text-muted);
   cursor: pointer;
   z-index: 5;
-  opacity: 0.35;
+  opacity: .65;
   transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
   padding: 0;
   pointer-events: auto;
@@ -2258,10 +2259,13 @@
   -webkit-user-select: none;
 }
 
-.apolo-box-options-btn::before {
-  content: "";
-  position: absolute;
-  inset: -6px;
+:is(.apolo-space-block, .apolo-space, .apolo-space-widget, [data-apolo-space], .apolo-focus-viewport) button.apolo-box-options-btn:is(.apolo-box-expand, .apolo-focus-back) {
+  right: auto;
+  left: 6px;
+}
+
+.apolo-focus-viewport > button.apolo-box-options-btn {
+  z-index: calc(var(--apolo-layer-canvas, 6) + 1);
 }
 
 .apolo-box-options-btn svg,
@@ -6308,16 +6312,6 @@ button.apolo-profile-cancel-btn,
 }
 
 /* Dedicated paper sits outside the editor. Only the ink layer changes parents. */
-:is(.apolo-space-block, .apolo-space, .apolo-space-widget, [data-apolo-space]) button.apolo-box-options-btn.apolo-box-expand {
-  right: 48px;
-  top: 1px;
-  width: 44px;
-  height: 44px;
-  font-size: 22px;
-  opacity: .65;
-  padding: 0;
-}
-
 .apolo-focus-view,
 .apolo-ui.is-apolo-focusing {
   position: fixed;
@@ -6348,22 +6342,6 @@ button.apolo-profile-cancel-btn,
 .apolo-focus-bounds[data-slot="tc"] .apolo-focus-viewport { top: 86px; }
 .apolo-focus-bounds[data-slot="bc"] .apolo-focus-viewport { bottom: 86px; }
 .apolo-focus-bounds[data-slot="tc"] { top: calc(48px + env(safe-area-inset-top, 0px)); }
-.apolo-focus-bounds[data-slot="tc"] :is(.apolo-focus-back, .apolo-focus-settings) { top: -44px; }
-.apolo-focus-bounds :is(.apolo-focus-back, .apolo-focus-settings) {
-  position: absolute;
-  left: 16px;
-  top: 8px;
-  height: 44px;
-  padding: 0 16px;
-  border-radius: 22px;
-  font-weight: 500;
-  touch-action: manipulation;
-}
-.apolo-focus-bounds button.apolo-focus-settings { left: 122px; }
-@media (max-width: 470px) {
-  .apolo-focus-bounds :is(.apolo-focus-back, .apolo-focus-settings) { padding: 0 6px; left: 4px; }
-  .apolo-focus-bounds button.apolo-focus-settings { left: 74px; }
-}
 .apolo-focus-viewport .apolo-focus-paper {
   position: absolute !important;
   inset: 0 auto auto 0;

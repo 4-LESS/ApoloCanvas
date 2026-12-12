@@ -122,7 +122,7 @@ import { FocusView, type FocusBookmark } from '../ui/FocusView.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
 import { clampZoom, easeOutCubic, fitZoom, flingStep, focalScroll, focusTransform, type FlingState } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
-import { PopoverController } from '../ui/kit/index.ts';
+import { createSvgIcon, PopoverController } from '../ui/kit/index.ts';
 import { createDotsIcon, DEFAULT_FAVORITES, isDarkTheme, PEN_PROFILES } from '../ui/theme.ts';
 import { smoothPressure } from './input/PressureCurve.ts';
 import { shapeHitDoc, splitStrokeDoc, strokeHitDoc } from './eraser/StrokeEraser.ts';
@@ -1108,9 +1108,6 @@ export class CanvasController {
             onDeleteBox: (boxId) => {
                 this.deleteBox(boxId);
             },
-            onFullscreen: (boxId) => {
-                this.openBoxFullscreen(boxId);
-            },
             onExportSvg: () => {
                 this.toast?.show('Exportación SVGcompanion disponible en paso d');
             },
@@ -1936,7 +1933,7 @@ export class CanvasController {
                 button.dataset.apoloExpand = id;
                 button.setAttribute('aria-label', 'Enfocar canvas');
                 button.title = 'Enfocar canvas';
-                button.textContent = '⛶';
+                button.appendChild(createSvgIcon('focusIn', { size: 18 }));
                 button.addEventListener('click', () => this.openBoxFullscreen(id));
                 el.appendChild(button);
             }
@@ -1951,7 +1948,7 @@ export class CanvasController {
                 const existingPreviewSvg = el.querySelector<HTMLElement>('.apolo-box-preview-svg');
                 if (existingPreviewSvg) existingPreviewSvg.remove();
 
-                // 1. Subtle top-left 3-dots button
+                // 1. Subtle top-right 3-dots button
                 if (!existingOptions) {
                     const optBtn = document.createElement('button');
                     optBtn.className = 'apolo-box-options-btn';
