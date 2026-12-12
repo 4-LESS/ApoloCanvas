@@ -1,5 +1,10 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Madurez 1
+
+- Guardado por nota, reintentos y recuperación local con copia ante conflictos.
+- Correcciones de anclaje al editar con zoom, nitidez en alta densidad e historial tras recuperar tinta.
+
 ## [0.2.0](https://github.com/4-LESS/ApoloCanvas/tree/v0.2.0) · 12 de diciembre de 2026
 
 [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) · [Cambios desde la base anterior](https://github.com/4-LESS/ApoloCanvas/compare/3e8e0ca...v0.2.0)

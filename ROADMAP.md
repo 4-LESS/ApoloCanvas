@@ -20,9 +20,9 @@ Las fases de madurez tienen numeración independiente. El cierre funcional de Fo
 
 | Fase | Situación actual | Condición para avanzar |
 |---|---|---|
-| 1 · Integridad | Zoom y Focus tienen pruebas. Persiste el riesgo de reemplazar un guardado pendiente. | Aislar documentos y recuperar fallos. Comprobar diez notas alternadas y reapertura desde disco. |
+| 1 · Integridad | Implementada en bug/save-per-note. 529 pruebas aprobadas. | [Validar en Galaxy Tab](VALIDATION.md#madurez-1). |
 | 2 · Galaxy Tab | Validación manual parcial. Sin línea base de rendimiento. | Medir escritura y gestos, probar teclado, rotación, palma, clases largas y sincronización de ida y vuelta. |
 | 3 · Arquitectura | Matemáticas y vista de Focus separadas. El controlador aún concentra la coordinación y el dibujo. | Extraer cámara, sesión Focus, entrada, renderizado, historial y editor por etapas. Modularizar CSS y repetir las mediciones. |
 | 4 · Versión estable | Documentación inicial y scripts locales disponibles. | Automatizar validación, ensayar restauración, revisar diagnósticos y cumplir los criterios de 1.0. |
 
-**Primera tarea técnica sugerida tras la integración.** Reproducir en una prueba el orden A1, B1, A2 con la primera escritura bloqueada. Verificar que los cambios de ambas notas sobreviven a la reapertura. Refinar en paralelo una interacción de tablet por iteración y conservar su prueba de regresión.
+**Próximo paso.** Verificar la fase 1 en Galaxy Tab antes de medir la experiencia de escritura.

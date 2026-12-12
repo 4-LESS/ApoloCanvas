@@ -10,7 +10,7 @@ Estado de la integración a diciembre de 2026. Las extracciones propuestas está
 4. [PersistenceQueue](src/io/PersistenceQueue.ts) copia el documento al encolar, mantiene caché por página, agrupa cambios durante una espera breve y serializa las escrituras. [ApnotePaths](src/io/ApnotePaths.ts) define las rutas. Ver el [ejemplo de almacenamiento](README.md).
 5. [ApnoteWorkspace](src/io/ApnoteWorkspace.ts) coordina operaciones del vault y exportación. [ApnoteSync](src/io/ApnoteSync.ts) gestiona, entre otras tareas, cambios de ruta. [ApnoteZip](src/io/ApnoteZip.ts) implementa paquetes portátiles.
 
-**Riesgo de persistencia.** La caché tiene varias entradas, pero `pending` contiene una sola operación. `flushSave()` la retira antes de terminar la escritura. La cadena serializa escrituras ya despachadas y permite continuar tras un error. Quedan pendientes el aislamiento por documento y la recuperación de lotes fallidos. Al probar el guardado, reabrir desde disco sin la caché original.
+**Guardado por nota.** DocumentSaveQueue agrupa revisiones por ruta Markdown y serializa escrituras. El vaciado espera los trabajos en curso. Los errores transitorios admiten reintentos tras 1, 3 y 10 segundos. RecoveryJournal inicia una copia en IndexedDB al encolar y espera su confirmación antes de escribir en el vault. Solo elimina la revisión confirmada al terminar. InkWriteGuard compara huellas por vista y registra escrituras parciales. InkRecovery permite restaurar sobre una base coincidente o crear otra nota. El renombre traslada las revisiones y el borrado cancela las pendientes.
 
 ## Cámara y Focus
 

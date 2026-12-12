@@ -44,3 +44,18 @@ Android 17, Obsidian 1.15.1, orientación horizontal, 2800 × 1752, tema oscuro.
 Se actualizaron los metadatos de npm y Obsidian. La compilación de producción mantiene el mismo JavaScript y los estilos de la validación en tablet. El manifiesto 0.2.0 en Windows mide 272 bytes y su SHA-256 es 12a661d607b304b85afc0e4b204e3011126a0bb1c3b7d293633597033debbf47.
 
 En una exportación limpia con core.autocrlf activo, Git convertía los saltos de línea del JavaScript a CRLF y esbuild volvía a LF. Se fijó LF para main.js en .gitattributes. El control de entrega compara las huellas de los tres artefactos antes y después de compilar, ejecuta las 488 pruebas y verifica la sintaxis de JavaScript y CSS. La referencia de Git para reproducir esta entrega es v0.2.0.
+
+## Madurez 1
+
+12 de diciembre de 2026 · bug/save-per-note · eb1d6e2. Pasaron 529 pruebas en 92 suites, compilación y comprobación sintáctica de main.js.
+
+- Vault simulado. A1 bloqueada, B1 y A2, dos vistas y diez notas leídas desde instancias nuevas. Se compararon trazos, geometría, estilos y cajas. Se inyectaron errores, cambios externos, renombre, borrado y descarga.
+- Chromium 159 con IndexedDB real y vault simulado. Recarga antes del guardado tras confirmar la copia local. Se restauraron dos trazos y se retiró el registro. Una página independiente mostró el SVG de 800 × 240 con 677 píxeles azules.
+- En CodeMirror dentro de Chromium, la línea 11 mantuvo su anclaje en 186,875 px al alternar 100 %, 200 %, 250 %, 300 % y 400 %. Focus y lectura de Obsidian se probaron con DOM simulado.
+
+### Pendiente en Galaxy Tab
+
+1. Recargar el plugin actualizado. Alternar A1, B1 y A2 en dos notas de prueba con tinta libre y en caja. Reabrir ambas.
+2. Al 200 %, insertar cinco párrafos antes del esquema. Cambiar enseguida de nota y comparar posición en edición y lectura al volver.
+3. Entrar y salir dos veces de Focus, ampliar al 400 % y escribir junto al borde derecho. Comprobar nitidez, barra, zoom y ambos ejes de desplazamiento al volver.
+4. Tras guardar sin avisos pendientes, desactivar el plugin, verificar el SVG de la caja en lectura y reactivarlo.

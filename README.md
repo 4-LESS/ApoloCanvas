@@ -45,10 +45,10 @@ Antes de cambiar de dispositivo, ejecutar *Guardar tinta ahora*, esperar a que t
 ## Si falta tinta o falla el guardado
 
 1. Mantener abierta la sesión que todavía muestra los trazos. Pausar la sincronización y conservar una copia de los archivos de ambos dispositivos antes de reemplazar nada.
-2. Comprobar espacio disponible, permisos y ruta central. Si se ve la tinta, intentar exportar la nota y verificar el resultado. *Guardar tinta ahora* vacía la cola pendiente. Un aviso de éxito por sí solo no demuestra que se haya recuperado una escritura fallida.
+2. Comprueba el espacio y los permisos. *Guardar tinta ahora* guarda la nota activa. Si hay un aviso, mantén Obsidian abierto y usa *Reintentar guardados pendientes*. Ante cambios externos, abre *Revisar tinta recuperable* y elige *Crear copia*. *Restaurar aquí* requiere que los archivos coincidan con la base de la edición. *Decidir después* conserva la revisión local.
 3. En una copia separada del vault, restaurar Markdown, manifiesto, tinta global y SVG de una misma revisión. Comprobar escritura libre, cajas y lectura tras reabrir. Conservar las dos versiones si hay conflicto.
 4. Reanudar la sincronización una vez verificado el contenido. Posponer migraciones y limpieza de recursos huérfanos mientras se investiga una pérdida.
 
 ## Limitaciones conocidas
 
-La cola comparte un único guardado pendiente entre notas y todavía carece de recuperación automática fiable. Los cambios rápidos de documento requieren especial cuidado. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar rotación y teclado virtual. La [validación de integración](VALIDATION.md) cubre una salida de Focus en horizontal. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.
+En desarrollo cada nota tiene su propio guardado pendiente. La recuperación usa IndexedDB en este dispositivo. Sin espacio local o si la app se cierra antes de completar la copia puede perderse la última revisión. Los pliegues y párrafos con muchas líneas pueden afectar al anclaje. Quedan por medir latencia, memoria y fluidez en la Galaxy Tab, y por validar rotación y teclado virtual. La [validación de integración](VALIDATION.md) cubre una salida de Focus en horizontal. El HUD del S-Pen ayuda a inspeccionar la entrada. El [roadmap](ROADMAP.md) identifica las pruebas pendientes.
