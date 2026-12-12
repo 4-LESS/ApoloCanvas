@@ -1,10 +1,10 @@
 # Registro de cambios · Apolo Canvas
 
-La versión declarada sigue siendo 0.1.0. Este registro comienza con la integración de zoom y Focus. Los grupos siguen el historial de Git y no representan versiones publicadas.
+## [0.2.0](https://github.com/4-LESS/ApoloCanvas/tree/v0.2.0) · 12 de diciembre de 2026
 
-## Sin publicar · feat/zoom-pan
+[PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) · [Cambios desde la base anterior](https://github.com/4-LESS/ApoloCanvas/compare/3e8e0ca...v0.2.0)
 
-Cambios frente a `main` en `3e8e0ca`.
+La actualización conserva el formato de notas V2 y el requisito de Obsidian 1.5.0. Tras actualizar los tres archivos, recargar Obsidian para que la sesión adopte los controles nuevos.
 
 ### Escritura y navegación
 

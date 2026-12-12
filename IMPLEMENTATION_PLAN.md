@@ -4,7 +4,7 @@ Actualizado el 12 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
-Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](VALIDATION.md) está completa. Queda pendiente la integración en Git 5.4.
+Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](VALIDATION.md) está completa. El [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) reúne la integración 5.4 para v0.2.0.
 
 ## Punto de partida
 
@@ -95,3 +95,4 @@ Para cerrar cada hito añadir una fila con la evidencia y dejar explícita la va
 | 2026-12-11 | Integración 5.1 · `a942475` | Cámara antigua y estilos obsoletos retirados, herramientas locales ignoradas, sin referencias a Shizuku en código ni dependencias. Build y 487 pruebas correctas. | Verificación visual en Galaxy Tab, fases 5.2 a 5.4 de integración. |
 | 2026-12-12 | Integración 5.2 · Documentación | Guía de uso, recuperación, arquitectura, historial y planes consolidados. | Validación limpia 5.3 y publicación 5.4. |
 | 2026-12-12 | Integración 5.3 · 4d41b86 | [Validación](VALIDATION.md) de versiones, 488 pruebas, builds y Galaxy Tab. | Integración en Git 5.4. |
+| 2026-12-12 | Integración 5.4 · v0.2.0 | [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10), versiones alineadas y [revisión de ramas](ROADMAP.md). | Madurez 1 · aislamiento de guardados por documento. |

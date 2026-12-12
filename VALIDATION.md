@@ -2,7 +2,7 @@
 
 12 de diciembre de 2026 · `feat/zoom-pan` · revisión ejecutable `4d41b86` · base `main` y remoto `3e8e0ca`.
 
-**Resultado.** Validación de integración aprobada para preparar 5.4. La versión sigue en 0.1.0. Esta comprobación cubre la distribución y navegación de Focus. Los criterios de estabilidad de 1.0 siguen en el [plan](IMPLEMENTATION_PLAN.md).
+**Resultado.** Validación de integración aprobada para preparar 5.4. La validación en tablet se realizó con la versión 0.1.0, antes del cambio de metadatos de 5.4. Esta comprobación cubre la distribución y navegación de Focus. Los criterios de estabilidad de 1.0 siguen en el [plan](IMPLEMENTATION_PLAN.md).
 
 ## Reproducción en PC
 
@@ -38,3 +38,9 @@ Android 17, Obsidian 1.15.1, orientación horizontal, 2800 × 1752, tema oscuro.
 | Integridad | Las huellas del Markdown, JSON global y manifiesto permanecieron iguales desde antes del reinicio. Las de ambos SVG permanecieron iguales desde antes de la primera salida hasta el regreso a lectura. |
 
 **Pendiente para la validación de uso diario.** Lápiz físico y palma, pellizco multitáctil, teclado, rotación, movimiento reducido, edición persistente, sincronización entre dispositivos y sesiones prolongadas. Ver [matriz de Focus](PLAN_FOCUS.md).
+
+## Fase 5.4 · Verificación de v0.2.0
+
+Se actualizaron los metadatos de npm y Obsidian. La compilación de producción mantiene el mismo JavaScript y los estilos de la validación en tablet. El manifiesto 0.2.0 en Windows mide 272 bytes y su SHA-256 es 12a661d607b304b85afc0e4b204e3011126a0bb1c3b7d293633597033debbf47.
+
+En una exportación limpia con core.autocrlf activo, Git convertía los saltos de línea del JavaScript a CRLF y esbuild volvía a LF. Se fijó LF para main.js en .gitattributes. El control de entrega compara las huellas de los tres artefactos antes y después de compilar, ejecuta las 488 pruebas y verifica la sintaxis de JavaScript y CSS. La referencia de Git para reproducir esta entrega es v0.2.0.

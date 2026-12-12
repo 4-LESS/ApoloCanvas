@@ -6,7 +6,7 @@ Plugin personal para escribir con el S-Pen sobre notas Markdown en Obsidian. Per
 
 ## Instalación y actualización
 
-La versión declarada en [manifest.json](manifest.json) es 0.1.0. Requiere Obsidian 1.5.0 o posterior. Funciona en escritorio y móvil sin instalar un puente Android.
+La versión declarada en [manifest.json](manifest.json) es 0.2.0. Requiere Obsidian 1.5.0 o posterior. Funciona en escritorio y móvil sin instalar un puente Android.
 
 1. En el PC, desde la raíz del proyecto, usar Node.js 24 y npm. La última ejecución local utilizó Node.js 24.15.0.
 2. Instalar las dependencias del archivo de bloqueo, ejecutar las pruebas y compilar.

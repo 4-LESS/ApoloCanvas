@@ -10,7 +10,9 @@ Corte del 12 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | 5.1 · Limpieza | Completado | `a942475`, 487 pruebas y build local |
 | 5.2 · Documentación | Completado | [Uso y recuperación](README.md), [arquitectura](ARCHITECTURE.md), cambios y planes consolidados |
 | 5.3 · Validación | Completado | [Informe de validación](VALIDATION.md) · 488 pruebas, compilación reproducible y comprobación de Focus en tablet. |
-| 5.4 · Git | Pendiente | Subir la rama, integrar en main, verificar, acordar versión y etiqueta, revisar ramas integradas. Mantener separado el experimento Shizuku. |
+| 5.4 · Git | Completado | [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) de feat/zoom-pan en main y etiqueta [v0.2.0](https://github.com/4-LESS/ApoloCanvas/tree/v0.2.0). |
+
+**Revisión de ramas.** main ya contenía bug/sync-without-shizuku y feat/apnote-satellite-bundle. La integración incorpora el trabajo adaptado de zoom desde feat/zoom-pan. Se conservan aparte feat/smooth-zoom-pan como referencia histórica y feat/spen-shizuku-bridge como experimento.
 
 ## Madurez hacia 1.0
 
