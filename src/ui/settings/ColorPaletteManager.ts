@@ -1,5 +1,5 @@
 import { Notice } from 'obsidian';
-import type ApoloCanvasPlugin from '../../main.ts';
+import type { ColorPaletteHost } from './SettingsHost.ts';
 import type {
     WorkspaceColorCarousels,
     ColorCarouselProfile,
@@ -34,12 +34,12 @@ const SCOPE_OPTIONS: Record<PaletteScopeKey, string> = {
 };
 
 export class ColorPaletteManager {
-    private readonly plugin: ApoloCanvasPlugin;
+    private readonly plugin: ColorPaletteHost;
     private colorPicker: ColorPickerPopover | null = null;
     private openSections = new Set<string>(['global']);
     private outsidePointerListener: ((e: PointerEvent | MouseEvent) => void) | null = null;
 
-    constructor(plugin: ApoloCanvasPlugin) {
+    constructor(plugin: ColorPaletteHost) {
         this.plugin = plugin;
     }
 

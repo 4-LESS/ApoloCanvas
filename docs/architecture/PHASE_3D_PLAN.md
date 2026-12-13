@@ -33,7 +33,7 @@ La cola conserva la decisión de cuándo y dónde escribir. La construcción del
 
 | Hito | Trabajo y commit previsto | Condición de entrada y cierre |
 |---|---|---|
-| [ ] 3D.6 | `refactor(settings): extract settings tab` · Trasladar ApoloCanvasSettingsTab a src/ui/settings y pasar solo operaciones necesarias. | Al modificar ajustes. Comprobar apertura con y sin editor, persistencia, actualización de perfiles y tema, recarga y ausencia de ciclos con main.ts. |
+| [x] 3D.6 | `refactor(settings): extract settings tab` · Trasladar ApoloCanvasSettingsTab a src/ui/settings y pasar solo operaciones necesarias. | 619/619 pruebas, build `a6340e67987e`, 0 ciclos estáticos. `src/main.ts` reducido de 1.553 a 1.098 líneas; `SettingsHost` acotado a 11 miembros y `ColorPaletteHost` a 3 miembros sin referencias de vuelta a `main.ts`. |
 | [ ] 3D.7 | `refactor(types): split domain declarations` · Separar tinta, herramientas, cajas y favoritos por dominio. Conservar types.ts como punto de reexportación. Separar constantes de ejecución de importaciones solo de tipos. | Si hay fricción entre dominios. Revisar dependencias antes de mover cada grupo. Mantener imports públicos, valores por defecto y orden de inicialización. Evitar que módulos internos importen su propio índice. |
 
 ## Verificación y registro por hito
