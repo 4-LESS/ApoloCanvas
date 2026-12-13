@@ -34,12 +34,12 @@ test('the active view profiles pen, focus, index, cache and history separately a
         source.dataset.apoloSpaceId = 'profile-box';
         source.dataset.h = '350';
         scroller.appendChild(source);
-        c.syncBoxElements();
+        c.boxes.syncBoxElements();
         controller.setSpenDebugHud(true);
-        c.openBoxFullscreen('profile-box');
+        c.focus.open('profile-box', c.getFocusHost());
         dragGesture(canvas, [100, 100], [200, 120]);
-        c.paint();
-        c.closeBoxFullscreen();
+        c.renderer.paint(c.getRendererHost());
+        c.focus.close(false, c.getFocusHost());
         const data = controller.diagnosticReport()!;
         const ops = data.profile!.operations;
         for (const name of ['focusEnter', 'focusExit', 'paint', 'focusPaint', 'penUp', 'penMove', 'history', 'index']) {

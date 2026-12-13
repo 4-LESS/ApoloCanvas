@@ -1,4 +1,6 @@
 import type {
+    BoxMetadata,
+    StrokeElement,
     BoundingBox,
     CanvasElement,
     EraserMode,
@@ -21,6 +23,7 @@ import {
     findNearestSnapPort,
     followBoundConnectors,
     getShapeKeyPoints,
+    applyGeometryToShapeElement,
     getShapePlugin,
     mapShapeElementPoints,
     pointInPolygon,
@@ -135,14 +138,140 @@ export class DocumentSession {
 
     constructor(document?: PageDocument) {
         this.document = document ?? createEmptyDocument();
+        this.document.elements ??= [];
     }
 
     replaceDocument(nextDoc: PageDocument): void {
         this.document = nextDoc;
+        this.document.elements ??= [];
         this.history.clear();
         this.selection = [];
         this.index.clear();
         this.liveSyncBeforeElements = null;
+    }
+
+
+    selectOnly(element?: CanvasElement): void {
+        this.selection = element ? [element] : [];
+    }
+
+    copySelection(): void {
+        this.clipboard = cloneElements(this.selection);
+    }
+
+    setSelectionRegularization(enabled: boolean, host: DocumentSessionHost): void {
+        const shapes = this.selection.filter((el): el is ShapeElement => el.type === 'shape');
+        if (!shapes.length) return;
+        this.recordHistory(host);
+        for (const shape of shapes) {
+            shape.regularize = enabled;
+            host.deleteStrokeCache(shape.id);
+        }
+        this.rebuildIndex(host);
+        host.markRenderDirty(true);
+        host.schedulePaint();
+        this.persistSoon(host);
+    }
+
+    reanchorElement(element: CanvasElement, line: number, text?: string, deltaV = 0): void {
+        element.blockId = 'line:' + line;
+        if (text !== undefined) element.anchorText = text;
+        if (!deltaV) return;
+        element.bounds.minY += deltaV;
+        element.bounds.maxY += deltaV;
+        if (element.type === 'stroke') {
+            for (let i = 1; i < element.points.length; i += 4) element.points[i] += deltaV;
+        } else {
+            mapShapeElementPoints(element, (u, v) => ({ x: u, y: v + deltaV }));
+        }
+    }
+
+    rename(path: string): void {
+        this.document.id = path;
+        this.document.notePath = path;
+    }
+
+    registerBox(id: string, metadata: BoxMetadata): void {
+        (this.document.boxes ??= {})[id] = metadata;
+    }
+
+    updateBoxProperty<K extends keyof BoxMetadata>(id: string, key: K, value: BoxMetadata[K], height: number): void {
+        const boxes = this.document.boxes ??= {};
+        const box = boxes[id] ??= { height };
+        box[key] = value;
+        if (key === 'gridStyle') box.gridVisible = value !== 'none';
+    }
+
+    updateBoxHeight(id: string, height: number, previousHeight: number | undefined, emitLive: boolean): boolean {
+        const boxes = this.document.boxes ??= {};
+        const previous = boxes[id] ? { ...boxes[id] } : null;
+        if (boxes[id]) boxes[id].height = height;
+        else boxes[id] = { height, gridVisible: true };
+        if ((previous?.height ?? previousHeight) === height) return false;
+        if (emitLive) this.liveSync?.emitLocalBoxMeta(id, boxes[id], previous);
+        return true;
+    }
+
+    clearBox(id: string, host: DocumentSessionHost): number {
+        this.recordHistory(host);
+        const count = this.document.elements.length;
+        this.document.elements = this.document.elements.filter(el => el.blockId !== 'space:' + id);
+        this.rebuildIndex(host);
+        return count - this.document.elements.length;
+    }
+
+    removeBox(boxId: string, normalizedId: string, host: DocumentSessionHost): void {
+        if (this.document.boxes) {
+            delete this.document.boxes[boxId];
+            delete this.document.boxes[normalizedId];
+        }
+        const rawBlockId = `space:${boxId}`;
+        const normalizedBlockId = `space:${normalizedId}`;
+        this.document.elements = this.document.elements.filter(
+            el => el.blockId !== rawBlockId && el.blockId !== normalizedBlockId
+        );
+        this.rebuildIndex(host);
+    }
+
+    restoreHandleSnapshot(snapshot: HistorySnapshot, id: string, host: DocumentSessionHost): void {
+        this.document.elements = cloneElements(snapshot.elements);
+        const restored = this.document.elements.find(el => el.id === id);
+        this.selection = restored ? [restored] : [];
+        host.deleteStrokeCache(id);
+        this.rebuildIndex(host);
+        host.emitSelection();
+    }
+
+    setShapeGeometry(shape: ShapeElement, geometry: ShapeRenderGeometry, anchor: AnchorGeometry, regularize?: boolean): void {
+        applyGeometryToShapeElement(shape, geometry, anchor.originX, anchor.originY, anchor.scaleWidth);
+        if (regularize !== undefined) shape.regularize = regularize;
+    }
+
+    bindEndpoint(shape: ShapeElement, endpoint: 'start' | 'end', snap: SnapPortHit | null): void {
+        setBinding(shape, endpoint, snap ? { elementId: snap.elementId, portId: snap.portId } : null);
+    }
+
+    // A shape belongs to the gesture's snapshot, including recognized freehand shapes.
+    addShape(element: ShapeElement): void {
+        this.document.elements.push(element);
+    }
+
+    addStroke(element: StrokeElement, hadLiveStroke: boolean, host: DocumentSessionHost): void {
+        this.document.elements.push(element);
+        if (this.liveSync) {
+            if (hadLiveStroke) {
+                this.liveSync.emitLocalStrokeLive('end', element.id, element.blockId, element.anchorText ?? '', element.style, []);
+            }
+            this.liveSync.emitLocalElementUpsert(element, null);
+        }
+        host.timeMetric('history', () => this.history.pushAdd(element));
+        const undo = this.canUndo();
+        host.setToolbarHistory(undo, false);
+        host.emitHistoryChanged(undo, false);
+        if (!host.isFocusMode() || element.blockId === 'space:' + host.getFocusedBoxId()) {
+            this.indexElement(element, host);
+        }
+        host.markRenderDirty(true);
     }
 
     getSurfaceElements(focusedBoxId: string | null): CanvasElement[] {

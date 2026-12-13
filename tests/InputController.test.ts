@@ -48,7 +48,7 @@ function createInputHost(overrides: Partial<InputControllerHost> = {}) {
         findShapeAtDocPoint: () => null,
         selectShape: () => {},
         getShapeDocGeometry: () => ({ x0: 0, y0: 0, x1: 10, y1: 10, regularize: false }),
-        createHistorySnapshot: () => ({}),
+        createHistorySnapshot: () => ({ elements: [] }),
         applyLinearSlide: () => false,
         commitLinearSlide: () => {},
         panFocusCamera: (dx, dy) => { calls.panFocusCamera.push({ dx, dy }); },
@@ -223,4 +223,19 @@ describe('InputController (Phase 3.3)', () => {
         assert.equal(cleared, 1);
         input.destroy();
     });
+});
+
+it('commits the snapshot taken before a touch segment slide exactly once', () => {
+    const input = new InputController();
+    const snapshot = { elements: [] };
+    const committed: unknown[] = [];
+    const { host } = createInputHost({ commitLinearSlide: value => committed.push(value) });
+    input.touchSlideState = {
+        elementId: 'line', pointerId: 7, segIdx: 0, changed: true, snapshot,
+        startGeom: { x0: 0, x1: 50, y0: 0, y1: 0, regularize: false },
+    };
+    input.onTouchEnd(pointerEvent(7, 50, 20), host);
+    assert.equal(committed.length, 1);
+    assert.equal(committed[0], snapshot);
+    assert.equal(input.touchSlideState, null);
 });

@@ -227,3 +227,52 @@ describe('DocumentSession (Phase 3.5)', () => {
         assert.equal(getState().persistCalls, 1);
     });
 });
+
+describe('DocumentSession mutation boundaries', () => {
+    it('broadcasts the final sample before the upsert and adds exactly one history entry', () => {
+        const session = new DocumentSession();
+        const events: string[] = [];
+        session.liveSync = {
+            client: { connectionState: 'connected' },
+            engine: { canLocalUndo: true },
+            emitLocalStrokeLive: (phase: string) => events.push(phase),
+            emitLocalElementUpsert: (element: CanvasElement) => events.push(element.id),
+        } as unknown as LiveSyncSession;
+        const { host, getState } = createDocHost({
+            setToolbarHistory: (undo, redo) => events.push([undo, redo].join('/')),
+        });
+        session.addStroke(makeStroke('local'), true, host);
+        assert.deepEqual(events, ['end', 'local', 'true/false']);
+        assert.equal(getState().renderDirty, true);
+        session.liveSync = null;
+        session.performUndo(host);
+        assert.equal(session.document.elements.length, 0);
+        assert.equal(session.canUndo(), false);
+    });
+
+    it('preserves prior box metadata and suppresses unchanged and remote height echoes', () => {
+        const session = new DocumentSession();
+        const emitted: number[] = [];
+        session.liveSync = {
+            emitLocalBoxMeta: (_id: string, _next: unknown, prev: { height: number }) => emitted.push(prev.height),
+        } as unknown as LiveSyncSession;
+        session.registerBox('a', { height: 200, gridVisible: false });
+        assert.equal(session.updateBoxHeight('a', 300, undefined, true), true);
+        assert.equal(session.updateBoxHeight('a', 300, undefined, true), false);
+        assert.equal(session.updateBoxHeight('a', 400, undefined, false), true);
+        assert.deepEqual(emitted, [200]);
+        assert.deepEqual(session.document.boxes?.a, { height: 400, gridVisible: false });
+    });
+
+    it('moves detached box ink and its bounds together when reanchoring to Markdown', () => {
+        const session = new DocumentSession(makeDoc());
+        const stroke = session.document.elements[1] as StrokeElement;
+        session.reanchorElement(stroke, 9, 'title', 0.25);
+        assert.equal(stroke.blockId, 'line:9');
+        assert.equal(stroke.anchorText, 'title');
+        assert.equal(stroke.points[1], 0.85);
+        assert.equal(stroke.bounds.minY, 0.85);
+        assert.equal(stroke.points[5], 1.05);
+        assert.equal(stroke.bounds.maxY, 1.05);
+    });
+});

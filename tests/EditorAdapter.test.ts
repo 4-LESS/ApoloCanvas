@@ -46,6 +46,7 @@ function createEditorHost(overrides: Partial<EditorAdapterHost> = {}) {
         getZoom: () => 1,
         getCurrentScroll: () => ({ left: 0, top: 0 }),
         getElements: () => [],
+        reanchorElement: () => {},
         getElementDocBounds: () => ({ minX: 0, maxX: 0, minY: 0, maxY: 0 }),
         getDocumentContentBounds: () => ({ contentTop: 0 }),
         findSpaceElementById: () => null,

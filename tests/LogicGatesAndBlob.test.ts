@@ -388,7 +388,7 @@ describe('Logic gates & closed fillable freeform blob shape', () => {
         // Exercise live preview path while active points exist
         const liveMock = createMockCanvasCtx();
         internals.context = liveMock.ctx;
-        assert.doesNotThrow(() => internals.paintActive());
+        assert.doesNotThrow(() => internals.renderer.paintActive(internals.getRendererHost()));
         assert.equal(liveMock.strokes.length, 1, 'paintActive renders live blob contour');
         assert.ok(liveMock.closedCount >= 1, 'paintActive renders closed blob contour');
 
@@ -406,11 +406,11 @@ describe('Logic gates & closed fillable freeform blob shape', () => {
         pointer(canvas, 'pointerdown', 290, 180);
         pointer(canvas, 'pointerup', 290.5, 180.5);
         assert.equal(controller.getDocument().elements.length, 1);
-        assert.deepEqual(internals.selection.map((el: CanvasElement) => el.id), [blob.id], 'Stationary tap selects the blob');
+        assert.deepEqual(internals.docSession.selection.map((el: CanvasElement) => el.id), [blob.id], 'Stationary tap selects the blob');
 
         // Reactive property bar fill change updates selected blob & renders closed SVG with fill
-        internals.estuche.callbacks.onChangeFillPattern('hachure');
-        internals.estuche.callbacks.onChangeFillColor('#E11D48');
+        internals.ui.estuche.callbacks.onChangeFillPattern('hachure');
+        internals.ui.estuche.callbacks.onChangeFillColor('#E11D48');
         assert.equal(blob.fillEnabled, true);
         assert.equal(blob.fillPattern, 'hachure');
         assert.equal(blob.fillColor, '#E11D48');

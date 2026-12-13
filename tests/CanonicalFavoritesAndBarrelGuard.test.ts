@@ -323,7 +323,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             });
 
             assert.strictEqual(controller.isDrawing, true, 'Stroke must be active after pointerdown');
-            const initialPoints = (controller as any).points.size;
+            const initialPoints = (controller as any).drawing.points.size;
             assert.ok(initialPoints > 0, 'Initial points must be recorded');
 
             // 2. Immediate synthetic contextmenu (e.g. quick tap firing contextmenu on Android)
@@ -345,8 +345,8 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             assert.strictEqual(cmStopped, true, 'Contextmenu propagation must be stopped');
             // Crucial: Stroke must NOT be cancelled because barrel button was never confirmed!
             assert.strictEqual(controller.isDrawing, true, 'Normal tap must preserve active stroke');
-            assert.strictEqual((controller as any).points.size, initialPoints, 'Points must remain intact');
-            assert.strictEqual((controller as any).penBarrelPressed, false, 'penBarrelPressed must remain false');
+            assert.strictEqual((controller as any).drawing.points.size, initialPoints, 'Points must remain intact');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, false, 'penBarrelPressed must remain false');
 
             controller.destroy();
         });
@@ -368,7 +368,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             });
 
             // penBarrelPressed is latched to true
-            assert.strictEqual((controller as any).penBarrelPressed, true, 'penBarrelPressed latched on barrel pointerdown');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true, 'penBarrelPressed latched on barrel pointerdown');
 
             // 2. Synthetic contextmenu arrives
             canvas.dispatchEvent({
@@ -384,7 +384,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
 
             // Confirmed barrel: nascent stroke is cancelled
             assert.strictEqual(controller.isDrawing, false, 'Nascent stroke cancelled on confirmed barrel');
-            assert.strictEqual((controller as any).penBarrelPressed, true, 'penBarrelPressed remains true');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true, 'penBarrelPressed remains true');
 
             controller.destroy();
         });
@@ -393,7 +393,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             const { controller, canvas } = setupCanvasController();
 
             // 1. Hover-barrel latches penBarrelPressed
-            (controller as any).penBarrelPressed = true;
+            (controller as any).drawing.penBarrelPressed = true;
 
             // 2. Normal pen pointerdown arrives with tip only (button: 0, buttons: 1)
             canvas.dispatchEvent({
@@ -409,7 +409,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             });
 
             // penBarrelPressed must be reset to false immediately
-            assert.strictEqual((controller as any).penBarrelPressed, false, 'penBarrelPressed reset on normal pen tip touch');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, false, 'penBarrelPressed reset on normal pen tip touch');
 
             // 3. Synthetic contextmenu without barrel does NOT cancel the new stroke
             canvas.dispatchEvent({
@@ -477,7 +477,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
 
         test('S-Pen barrel drag on canvas erases existing stroke instead of cycling favorites or drawing ink, even with contextmenu', () => {
             const { controller, canvas } = setupCanvasController();
-            const docModel = (controller as any).document;
+            const docModel = (controller as any).docSession.document;
 
             // Draw a normal stroke first across (50, 100) -> (150, 100)
             canvas.dispatchEvent({
@@ -504,7 +504,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
                 preventDefault: () => {}, stopPropagation: () => {},
             });
             assert.strictEqual(controller.isDrawing, false, 'Barrel erase must not report as ink drawing');
-            assert.strictEqual((controller as any).barrelActive, true, 'Barrel eraser session must activate on canvas');
+            assert.strictEqual((controller as any).drawing.barrelActive, true, 'Barrel eraser session must activate on canvas');
 
             // Late contextmenu during barrel erase must not cancel active barrel session
             canvas.dispatchEvent({
@@ -512,7 +512,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
                 button: 2, buttons: 2, clientX: 100, clientY: 100,
                 preventDefault: () => {}, stopPropagation: () => {},
             });
-            assert.strictEqual((controller as any).barrelActive, true, 'Late contextmenu must not abort barrel erase');
+            assert.strictEqual((controller as any).drawing.barrelActive, true, 'Late contextmenu must not abort barrel erase');
 
             canvas.dispatchEvent({
                 type: 'pointermove', pointerId: 2, pointerType: 'pen',
@@ -526,7 +526,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             });
 
             assert.strictEqual(docModel.elements.length, 0, 'Barrel erase should remove intersected stroke without adding new ink');
-            assert.strictEqual((controller as any).barrelActive, false, 'Barrel session resets on release');
+            assert.strictEqual((controller as any).drawing.barrelActive, false, 'Barrel session resets on release');
             controller.destroy();
         });
 
@@ -534,8 +534,8 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             const { controller, canvas } = setupCanvasController();
             try {
                 // Select shape tool and draw a horizontal line at y = 120 from x = 40 to x = 200
-                controller.setTool('shape');
-                (controller as any).shapeType = 'line';
+                controller.tools.setTool('shape');
+                (controller as any).tools.shapeType = 'line';
                 canvas.dispatchEvent({
                     type: 'pointerdown', pointerId: 10, pointerType: 'pen',
                     button: 0, buttons: 1, pressure: 0.5, clientX: 40, clientY: 120,
@@ -552,7 +552,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
                     preventDefault: () => {}, stopPropagation: () => {},
                 });
 
-                const docModel = (controller as any).document;
+                const docModel = (controller as any).docSession.document;
                 assert.strictEqual(docModel.elements.length, 1, 'Line shape should exist');
                 const initialY = docModel.elements[0].startY;
 
@@ -562,8 +562,8 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
                     button: 5, buttons: 32, pressure: 0.5, clientX: 120, clientY: 120,
                     preventDefault: () => {}, stopPropagation: () => {},
                 });
-                assert.strictEqual((controller as any).barrelSegmentSlideLatched, true, 'Barrel segment slide should latch');
-                assert.ok((controller as any).handleDrag, 'Segment slide handleDrag should start on barrel press over line');
+                assert.strictEqual((controller as any).drawing.barrelSegmentSlideLatched, true, 'Barrel segment slide should latch');
+                assert.ok((controller as any).shapes.handleDrag, 'Segment slide handleDrag should start on barrel press over line');
 
                 canvas.dispatchEvent({
                     type: 'pointermove', pointerId: 11, pointerType: 'pen',
@@ -576,9 +576,9 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
                     preventDefault: () => {}, stopPropagation: () => {},
                 });
 
-                assert.strictEqual((controller as any).barrelSegmentSlideLatched, false, 'Segment slide latch must clear on pointerup');
-                assert.strictEqual((controller as any).isCtrlDown, false, 'Synthetic Ctrl latch must clear on pointerup');
-                const slidNodes = (controller as any).getShapeDocGeometry(docModel.elements[0]).pathNodes ?? [];
+                assert.strictEqual((controller as any).drawing.barrelSegmentSlideLatched, false, 'Segment slide latch must clear on pointerup');
+                assert.strictEqual((controller as any).drawing.isCtrlDown, false, 'Synthetic Ctrl latch must clear on pointerup');
+                const slidNodes = (controller as any).docSession.getShapeDocGeometry(docModel.elements[0], (controller as any).getDocHost()).pathNodes ?? [];
                 assert.ok(slidNodes.length >= 2 && slidNodes.some((n: any) => n.y > initialY), 'Segment should have slid orthogonally downward');
             } finally {
                 controller.destroy();
@@ -611,7 +611,7 @@ describe('Canonical Profile Store & Stylus Barrel Guard Narrowing', () => {
             assert.strictEqual(auxPrevented, true, 'auxclick must be suppressed while pen mode is active');
 
             // Switch to keyboard/text mode
-            controller.setPenEnabled(false);
+            controller.tools.setPenEnabled(false);
             assert.strictEqual(scroller.classList.contains('apolo-scroller-pen-active'), false);
 
             let selectPreventedInTextMode = false;

@@ -7,7 +7,7 @@
 
 import type { NormalizedShapePoint, ShapeElement } from '../../core/types.ts';
 import type { ShapeRenderGeometry, ShapeStyleConfig } from './types.ts';
-import { getShapePlugin } from './index.ts';
+import { getShapePlugin } from './registry.ts';
 import { getClosedPathBounds } from './blob.ts';
 import { linearPathBounds } from './handles.ts';
 

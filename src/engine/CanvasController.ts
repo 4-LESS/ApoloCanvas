@@ -1,261 +1,46 @@
 import { TabletMetrics } from '../diagnostics/TabletMetrics.ts';
-import type { App, Editor, TFile } from 'obsidian';
+import type { Editor, TFile } from 'obsidian';
 import type { EditorView } from '@codemirror/view';
-import { Transaction } from '@codemirror/state';
-import type {
-    BoundingBox,
-    BoxAccentColor,
-    BoxBgTheme,
-    BoxGridStyle,
-    BoxMetadata,
-    CanvasElement,
-    EraserMode,
-    FavoritableTool,
-    LassoMode,
-    PageDocument,
-    PenFavorite,
-    PenProfileId,
-    Point,
-    ShapeElement,
-    ShapeType,
-    StrokeCache,
-    StrokeElement,
-    StrokePattern,
-    StrokeStyle,
-    ThicknessPreset,
-    ToolbarSlot,
-    ToolType,
-    WorkspaceToolState,
-} from '../core/types.ts';
-import {
-    DEFAULT_WORKSPACE_TOOL_STATE,
-    cloneElements,
-    cloneWorkspaceToolState,
-} from '../core/types.ts';
+import type { BoundingBox, CanvasElement, PageDocument, ShapeElement, StrokeElement } from '../core/types.ts';
+import { cloneElements } from '../core/types.ts';
 import { InputManager } from './input/InputManager.ts';
-import { PointBuffer } from './input/PointBuffer.ts';
-import {
-    applyStrokePattern,
-    bakeLiveStrokeSegment,
-    computeStraightLinePoints,
-    drawPatternedStrokePath,
-    getOrCreateStrokeSprite,
-    type LiveBakeState,
-    renderContinuousSolidStroke,
-} from './PatternedStrokeRenderer.ts';
-import {
-    MAGNETIC_SNAP_RADIUS_PX,
-    applyGeometryToShapeElement,
-    clearDanglingBindings,
-    findNearestSnapPort,
-    followBoundConnectors,
-    isConnectorShape,
-    releaseDetachedBindings,
-    setBinding,
-    type ConnectorGeometryAdapter,
-    type SnapPortHit,
-    getLinearPathNodes,
-    splitLinearSegment,
-    straightenLinearSegment,
-    toggleLinearNodeKind,
-    insertLinearNodeAtPoint,
-    linearPathHit,
-    pointInPolygon,
-    rotatePoint,
-    computeSmartAlignmentGuides,
-    computePointAlignmentGuides,
-    getShapeKeyPoints,
-    findClosestLinearSegment,
-    slideLinearSegment,
-    type AlignmentGuide,
-    type SnapTargetBounds,
-    type ReferencePoint,
-    buildBlobGeometryFromPoints,
-    getShapePlugin,
-    mapShapeElementPoints,
-    refreshShapeElementBounds,
-    shapeElementStyle,
-    shapeElementToGeometry,
-    type ShapeHandleKind,
-    type ShapeRenderGeometry,
-    type ShapeStyleConfig,
-} from './shapes/index.ts';
-import { SpatialGrid } from './spatial/SpatialGrid.ts';
-import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
-import { HistoryManager } from './HistoryManager.ts';
+import { type ConnectorGeometryAdapter, getShapePlugin, shapeElementToGeometry } from './shapes/index.ts';
 import { CameraController } from './camera/CameraController.ts';
-import { FocusSession, type FocusCameraState, type FocusSessionHost } from './focus/FocusSession.ts';
+import { FocusSession, type FocusSessionHost } from './focus/FocusSession.ts';
 import { InputController, type InputControllerHost } from './input/InputController.ts';
 import { InkRenderer, type InkRendererHost } from './render/InkRenderer.ts';
-import {
-    DocumentSession,
-    type DocumentSessionHost,
-    type HistorySnapshot,
-    type ShapeStylePatch,
-} from './document/DocumentSession.ts';
+import { DocumentSession, type DocumentSessionHost } from './document/DocumentSession.ts';
 import { EditorAdapter, type EditorAdapterHost } from './editor/EditorAdapter.ts';
-import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
-import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
-import { PersistenceQueue, syncBoxPreviewSvg } from '../io/PersistenceQueue.ts';
-import {
-    ShapeRecognizer,
-    type RecognizedShape,
-} from '../tools/ShapeRecognizer.ts';
-import { Predictor } from './input/Predictor.ts';
-import { isConfirmedBarrelPress, isStylusBarrelButton, isStylusHoverBarrel, hasDeliberateStylusMovement } from './input/StylusCapabilities.ts';
-import { EngineEventBus } from '../core/events.ts';
-import { Toolbar } from '../ui/Toolbar.ts';
-import { ToolEstuche } from '../ui/ToolEstuche.ts';
-import {
-    findMatchingFavorite,
-    getNextFavoritePreset,
-    toggleFavoritePreset,
-    removeFavoriteById,
-    reorderFavorites,
-    getActiveStrokeProfile,
-    getActiveShapeProfile,
-    syncLegacyFavoritesSlice,
-    getCanonicalFavorites,
-    setCanonicalFavorites,
-    findMatchingProfile,
-    switchStrokeProfile,
-    switchShapeProfile,
-    createStrokeProfile,
-    createShapeProfile,
-    renameStrokeProfile,
-    deleteStrokeProfile,
-    renameShapeProfile,
-    deleteShapeProfile,
-    renameFavoritePreset,
-    type ToolFavoritePreset,
-} from '../ui/favorites/FavoritesStore.ts';
-import { LassoMenu } from '../ui/LassoMenu.ts';
-import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
-import type { FocusView } from '../ui/FocusView.ts';
-import { ZoomPill } from '../ui/ZoomPill.ts';
-import { clampZoom } from './ViewportMath.ts';
-import { Toast } from '../ui/Toast.ts';
-import { createSvgIcon, PopoverController } from '../ui/kit/index.ts';
-import { createDotsIcon, DEFAULT_FAVORITES, isDarkTheme, PEN_PROFILES } from '../ui/theme.ts';
-import { smoothPressure } from './input/PressureCurve.ts';
-import { shapeHitDoc, splitStrokeDoc, strokeHitDoc } from './eraser/StrokeEraser.ts';
-import { splitShapeDoc } from './eraser/ShapeEraser.ts';
-import {
-    findBestMatchingLine,
-    findBestMatchingPreviewBlock,
-    type PreviewBlockInfo,
-} from './anchoring/SmartAnchor.ts';
-import {
-    applySpaceMutationToMarkdown,
-    findApoloSpaceBlockLineInMarkdown,
-    scanApoloSpaceLines,
-    BoxRegistry,
-    escapeRegExp,
-    htmlEscapeAttribute,
-    normalizeBoxId,
-    type SpaceMutation,
-} from '../editor/ApoloSpaceExtension.ts';
-import { findCanvasInsertionLine, insertCanvasIntoMarkdown } from '../editor/CanvasInsertion.ts';
-import {
-    type DocumentContentBounds,
-    isInkAllowedAt,
-    isScreenPointForbidden,
-    sanitizeNormalizedPoint,
-    snapNormalizedPoint,
-    type SpaceBlockRegion,
-    DEFAULT_INK_LIMITS,
-    splitStrokeIntoValidRuns,
-} from './anchoring/InkBoundary.ts';
+import { PersistenceQueue } from '../io/PersistenceQueue.ts';
+import { isConfirmedBarrelPress, isStylusBarrelButton } from './input/StylusCapabilities.ts';
+import { isDarkTheme } from '../ui/theme.ts';
+import { BoxRegistry } from '../editor/ApoloSpaceExtension.ts';
+import { type DocumentContentBounds, isScreenPointForbidden, type SpaceBlockRegion } from './anchoring/InkBoundary.ts';
+import type { CanvasControllerOptions, Anchor } from './CanvasOptions.ts';
+import { ToolController } from './tools/ToolController.ts';
+import { CanvasUI } from './ui/CanvasUI.ts';
+import { BoxController } from './boxes/BoxController.ts';
+import { DrawingSession } from './input/DrawingSession.ts';
+import { ShapeInteraction } from './shapes/ShapeInteraction.ts';
+import { CanvasNavigation } from './camera/CanvasNavigation.ts';
 
-export interface CanvasControllerOptions {
-    palmRejectionCooldownMs: number;
-    autoSaveDebounceMs: number;
-    defaultPenColor: string;
-    defaultPenWidth: number;
-    enabled: boolean;
-    enableMouseDrawing: boolean;
-    shapeRecognition: boolean;
-    straightenLines?: boolean;
-    gridDensity?: number;
-    defaultBoxHeight?: number;
-    defaultBoxGridStyle?: BoxGridStyle;
-    defaultBoxGridDensity?: number;
-    defaultBoxBorderOutline?: boolean;
-    defaultBoxBgTheme?: BoxBgTheme;
-    defaultBoxAccentColor?: BoxAccentColor;
-    defaultBoxCustomBgColor?: string;
-    eventBus?: EngineEventBus;
-    app: App;
-    viewContainer?: HTMLElement;
-    readonly?: boolean;
-    toolbarSlot?: ToolbarSlot;
-    showSpenDebugHud?: boolean;
-    favorites?: PenFavorite[];
-    toolPalettes?: {
-        pen?: { colors: string[]; opacities: number[] };
-        highlighter?: { colors: string[]; opacities: number[] };
-        shape?: { colors: string[]; opacities: number[] };
-    };
-    toolState?: WorkspaceToolState;
-    onToolStateChange?: (state: WorkspaceToolState) => void;
-    onPenEnabledChange?: (enabled: boolean) => void;
-    onToggleStraighten?: (enabled: boolean) => void;
-    onToolbarSlotChange?: (slot: ToolbarSlot) => void;
-    onFavoritesChange?: (favorites: PenFavorite[]) => void;
-    onToggleFavorite?: () => void;
-    onApplyFavorite?: (preset: ToolFavoritePreset) => void;
-    onDeleteFavorite?: (presetId: string) => void;
-    onReorderFavorites?: (fromIndex: number, toIndex: number) => void;
-    onToolPalettesChange?: (palettes: {
-        pen: { colors: string[]; opacities: number[] };
-        highlighter: { colors: string[]; opacities: number[] };
-        shape: { colors: string[]; opacities: number[] };
-    }) => void;
-}
+export type { CanvasControllerOptions } from './CanvasOptions.ts';
 
-interface Anchor {
-    blockId: string;
-    text: string;
-    y: number;
-    isBox?: boolean;
-}
-
-interface TouchPoint {
-    x: number;
-    y: number;
-}
-
-/** Live drag of one parametric control handle of the selected ShapeElement. */
-interface ShapeHandleDragState {
-    elementId: string;
-    handleId: string;
-    kind: ShapeHandleKind;
-    /** Document-space geometry captured at pointerdown; every move re-applies from it. */
-    startGeom: ShapeRenderGeometry;
-    /** Handle position minus pointer position at grab time, so the handle does not jump. */
-    grabOffsetX: number;
-    grabOffsetY: number;
-    /** Pre-drag state, pushed to the undo stack on pointerup only if something changed. */
-    snapshot: HistorySnapshot;
-    changed: boolean;
-    /** Port the dragged connector endpoint is currently magnetized to (start / end handles only). */
-    snap: SnapPortHit | null;
-}
-
-/** Screen-space pick radius of shape control handles. */
-const SHAPE_HANDLE_HIT_RADIUS_PX = 12;
-/** Pointer travel (document px) below which a shape-tool gesture is a tap that selects. */
-const SHAPE_TAP_SLOP_PX = 4;
-/** Consecutive style edits on the same selection within this window share one undo step (slider drags). */
-const SHAPE_STYLE_HISTORY_COALESCE_MS = 700;
-
-/**
- * High-performance engineering canvas controller.
- * Manages the double-buffered rendering motor, 120Hz input loop, spatial indexing,
- * block-level anchor synchronization, and interfaces with the decoupled UI shell.
- */
+/** Composes the per-view sessions and owns the Obsidian view lifecycle. */
 export class CanvasController {
+    private readonly docSession: DocumentSession;
+    private readonly camera = new CameraController();
+    private readonly focus = new FocusSession();
+    private readonly gestureInput = new InputController();
+    private readonly renderer = new InkRenderer();
+    private readonly editorAdapter = new EditorAdapter();
+    readonly tools: ToolController;
+    readonly ui: CanvasUI;
+    readonly boxes: BoxController;
+    readonly drawing: DrawingSession;
+    readonly shapes: ShapeInteraction;
+    readonly navigation: CanvasNavigation;
     pageId: string;
     private readonly layer = document.createElement('div');
     private readonly canvas = document.createElement('canvas');
@@ -265,214 +50,65 @@ export class CanvasController {
     private readonly dryContext: CanvasRenderingContext2D;
     private readonly highlighterDryContext: CanvasRenderingContext2D;
 
-    // UI Components
-    private readonly uiRoot = document.createElement('div');
-    private toolbar: Toolbar | null = null;
-    private estuche: ToolEstuche | null = null;
-    private lassoMenu: LassoMenu | null = null;
-    private zoomPill: ZoomPill | null = null;
-    private _focus?: FocusSession;
-    private focusHost?: FocusSessionHost;
-    private get focus(): FocusSession { return this._focus ??= new FocusSession(); }
-    private get focusView(): FocusView | null { return this.focus.view; }
-    private set focusView(v: FocusView | null) { this.focus.view = v; }
-    private _docSession?: DocumentSession;
-    private docHost?: DocumentSessionHost;
-    private get docSession(): DocumentSession { return this._docSession ??= new DocumentSession(); }
-    private get historyManager(): HistoryManager { return this.docSession.history; }
-    private get history(): unknown[] { return (this.historyManager as any).undoStack; }
-    private get liveSync(): LiveSyncSession | null { return this.docSession.liveSync; }
-    private set liveSync(v: LiveSyncSession | null) { this.docSession.liveSync = v; }
-    private get activeLiveStrokeId(): string { return this.docSession.activeLiveStrokeId; }
-    private set activeLiveStrokeId(v: string) { this.docSession.activeLiveStrokeId = v; }
-    private get liveSyncBeforeElements(): CanvasElement[] | null { return this.docSession.liveSyncBeforeElements; }
-    private set liveSyncBeforeElements(v: CanvasElement[] | null) { this.docSession.liveSyncBeforeElements = v; }
-    private get focusedBoxId(): string | null { return this.focus.boxId; }
-    private set focusedBoxId(v: string | null) { this.focus.boxId = v; }
-    private get focusCamera(): FocusCameraState { return this.focus.camera; }
-    private set focusCamera(v: FocusCameraState) { this.focus.camera = v; }
-    private toast: Toast | null = null;
-    private boxMenu: BoxMenu | null = null;
-    private readonly popoverController = new PopoverController();
-    private activeHandleDrag: {
-        boxId: string;
-        startY: number;
-        initialHeight: number;
-        minAllowedHeight: number;
-        hasMoved: boolean;
-        pointerId: number;
-        handleEl: HTMLElement;
-        spaceEl: HTMLElement | null;
-    } | null = null;
+    // Bind services once per view, outside the pointer and paint loops.
+    private readonly hosts: {
+        focus?: FocusSessionHost;
+        doc?: DocumentSessionHost;
+        editor?: EditorAdapterHost;
+        input?: InputControllerHost;
+        renderer?: InkRendererHost;
+    } = {};
 
     // Engine Core Subsystems
     private readonly input: InputManager | null = null;
-    private readonly points = new PointBuffer(32768);
-    private get index(): SpatialGrid { return this.docSession.index; }
     private readonly visible: CanvasElement[] = [];
-    private readonly recognizer = new ShapeRecognizer();
-    private readonly predictor = new Predictor(12, 0.72, 5);
-    private _gestureInput?: InputController;
-    private inputHost?: InputControllerHost;
-    private get gestureInput(): InputController { return this._gestureInput ??= new InputController(); }
-    private get touches(): Map<number, TouchPoint> { return this.gestureInput.touches; }
-    private set touches(v: Map<number, TouchPoint>) { this.gestureInput.touches = v; }
-    private _renderer?: InkRenderer;
-    private rendererHost?: InkRendererHost;
-    private get renderer(): InkRenderer { return this._renderer ??= new InkRenderer(); }
-    private get strokeCache(): StrokeCache { return this.renderer.strokeCache; }
 
     // Scroller properties
-    private readonly originalScrollerPosition: string;
-    private readonly originalScrollerOverflow: string;
-    private readonly originalScrollerUserSelect: string;
+    private readonly originalStyle: Pick<CSSStyleDeclaration, 'position' | 'overflow' | 'userSelect' | 'webkitUserSelect'>;
     private resizeObserver: ResizeObserver | null = null;
     private sizerObserver: ResizeObserver | null = null;
+
     private scrollHandler: ((event?: Event) => void) | null = null;
     private lastScrollTop = -1;
     private lastScrollLeft = -1;
     private pendingText?: EditorView['state']['doc'];
-    private reanchorTimer: number | null = null;
     private frame = 0;
+
     private readonly onAnimationFrame = (): void => {
         this.frame = 0;
-        this.paint();
+        this.renderer.paint(this.getRendererHost());
     };
-    private get renderDirty(): boolean { return this.renderer.renderDirty; }
-    private set renderDirty(v: boolean) { this.renderer.renderDirty = v; }
-
-    // Document & Tool State
-    private get document(): PageDocument { return this.docSession.document; }
-    private set document(v: PageDocument) { this.docSession.document = v; }
-    private toolState: WorkspaceToolState;
-    private tool: ToolType = 'pen';
-    private style: StrokeStyle;
-    private shapeType: ShapeType = 'rect';
-    private penProfileId: PenProfileId = 'fountain';
-    private penEnabled: boolean;
-    private shapeRecognition: boolean;
-    private barrelActive = false;
-    private barrelEraseSession = false;
-    private barrelSegmentSlideLatched = false;
-    private penBarrelPressed = false;
-    private isPenTipDown = false;
-    private lastPointerDownTime = 0;
-    private pointerDownStartPos: { x: number; y: number } | null = null;
-    private strokeStartTime = 0;
-    private isShiftDown = false;
-    private isCtrlDown = false;
-    private penDwellTimer: number | null = null;
     private metrics?: TabletMetrics;
-    private metricLabel = '';
-    private lastDebugUpdate = -Infinity;
-    private showSpenDebugHud = false;
-    private debugInputHudEl: HTMLElement | null = null;
-    private readonly debugHudLogs: string[] = [];
-    private eraserMode: EraserMode = 'whole';
-    private eraserRadius = 18;
-    private scribbleToErase = true;
-    private lassoMode: LassoMode = 'free';
-    private snapGrid = false;
-    private gridDensity = 32;
-    private smoothing = 0.6;
-    private pressureSensitivity = 0.75;
-    private favorites: PenFavorite[];
-    private activeFavoriteIndex = 0;
-    private toolPalettes: Record<'pen' | 'highlighter' | 'shape', { colors: string[]; opacities: number[] }>;
-    private activeColorSlots: Record<'pen' | 'highlighter' | 'shape', number> = {
-        pen: 0,
-        highlighter: 0,
-        shape: 0,
+    private readonly hud = {
+        enabled: false,
+        element: null as HTMLElement | null,
+        label: '',
+        logs: [] as string[],
+        lastUpdate: -Infinity,
     };
-    private toolbarSlot: ToolbarSlot = 'tc';
 
-    // Selection & Manipulation
-    private get selection(): CanvasElement[] { return this.docSession.selection; }
-    private set selection(v: CanvasElement[]) { this.docSession.selection = v; }
-    private lastHandleTap: { shapeId: string; handleId: string; time: number; x: number; y: number } | null = null;
-    private activeAlignmentGuides: AlignmentGuide[] = [];
-    private handleDrag: ShapeHandleDragState | null = null;
-    private moveSelectionSnapshot: HistorySnapshot | null = null;
-    private moveSelectionStartPt: { x: number; y: number } | null = null;
-    private moveSelectionInitialBounds: SnapTargetBounds | null = null;
-    private moveSelectionCurrentDx = 0;
-    private moveSelectionCurrentDy = 0;
-    // Hold-to-snap: dwell detection at the end of a freehand stroke
-    private get snapPreview(): RecognizedShape | null { return this.gestureInput.snapPreview; }
-    private set snapPreview(v: RecognizedShape | null) { this.gestureInput.snapPreview = v; }
-    private hoverSnapPort: SnapPortHit | null = null;
-    private get lastShapeStyleEdit() { return this.docSession.lastShapeStyleEdit; }
-    private set lastShapeStyleEdit(v: { at: number; key: string }) { this.docSession.lastShapeStyleEdit = v; }
-    private suppressSelectionStyleSync = false;
     /** Anchor-aware document geometry access for magnetic connectors. */
     private readonly connectorAdapter: ConnectorGeometryAdapter = {
-        getGeometry: (element) => this.getShapeDocGeometry(element),
+        getGeometry: (element) => this.docSession.getShapeDocGeometry(element, this.getDocHost()),
         setGeometry: (element, geom) => {
             const anchor = this.getElementAnchorGeometry(element.blockId, element.anchorText);
-            applyGeometryToShapeElement(element, geom, anchor.originX, anchor.originY, anchor.scaleWidth);
-            this.strokeCache.delete(element.id);
+            this.docSession.setShapeGeometry(element, geom, anchor);
+            this.renderer.strokeCache.delete(element.id);
         },
     };
-    private activeStart: Point | null = null;
 
     public get isDrawing(): boolean {
-        return this.activeStart !== null && !this.barrelActive && !this.barrelEraseSession;
+        return this.drawing.isDrawing;
     }
-    get isBoxFocused(): boolean { return !!this.focusView; }
-    private activeAnchor: Anchor | null = null;
-    private activeBlockTop = 0;
-    private get blockPositionCache(): Map<string, number> { return this.editorAdapter.blockPositionCache; }
-    private movingSelection = false;
-    private get clipboard(): CanvasElement[] { return this.docSession.clipboard; }
-    private set clipboard(v: CanvasElement[]) { this.docSession.clipboard = v; }
-    private readonly predictedPoint: Point = { x: 0, y: 0, pressure: 0, time: 0 };
-    private hasPrediction = false;
 
-    // Live O(1) Incremental Baking Buffer
-    private readonly liveBakeState: LiveBakeState = {
-        liveBakeCanvas: null,
-        liveBakeCtx: null,
-        liveBakedIndex: 0,
-        liveBakeSegState: {},
-        liveBakeZoom: -1,
-        liveBakeScrollLeft: -1,
-        liveBakeScrollTop: -1,
-        liveBakeStyleKey: '',
-    };
-    private straightenLines = false;
+    get isBoxFocused(): boolean { return !!this.focus.view; }
 
-    // Zoom & Viewport State (Single Source of Truth: {zoom, scrollLeft, scrollTop})
-    private _camera?: CameraController;
-    private get camera(): CameraController { return this._camera ??= new CameraController(); }
-    private get zoomAnimRaf(): number { return this.camera.activeZoomAnimRaf; }
-    private set zoomAnimRaf(v: number) { this.camera.activeZoomAnimRaf = v; }
-    private get gestureDistance(): number { return (this.camera as any).gestureDistance; }
-    private get noteZoom(): number { return this.camera.zoom; }
-    private set noteZoom(v: number) { this.camera.zoom = v; }
-    private get lastAppliedZoom(): number { return this.camera.lastAppliedZoom; }
-    private set lastAppliedZoom(v: number) { this.camera.lastAppliedZoom = v; }
-    private get gestureDirty(): boolean { return this.camera.gestureDirty; }
-    private set gestureDirty(v: boolean) { this.camera.gestureDirty = v; }
-    private get zoom(): number { return this.focusView?.projection.scale ?? this.noteZoom; }
-    private set zoom(value: number) { this.noteZoom = value; }
-    private get viewport(): HTMLElement { return this.focusView?.viewport ?? this.scroller; }
-    private get focusZoomTarget(): number | null { return this.focus.zoomTarget; }
-    private set focusZoomTarget(v: number | null) { this.focus.zoomTarget = v; }
+    private get zoom(): number { return this.focus.view?.projection.scale ?? this.camera.zoom; }
 
-    private spacerDebounceTimer: number | null = null;
-    private previewReanchorTimer: number | null = null;
-    private _editorAdapter?: EditorAdapter;
-    private editorHost?: EditorAdapterHost;
-    private get editorAdapter(): EditorAdapter { return this._editorAdapter ??= new EditorAdapter(); }
-    private get pendingSpaceMutations(): SpaceMutation[] { return this.editorAdapter.pendingSpaceMutations; }
-    private set pendingSpaceMutations(v: SpaceMutation[]) {
-        this.editorAdapter.pendingSpaceMutations.length = 0;
-        this.editorAdapter.pendingSpaceMutations.push(...v);
-    }
-    private lastBoxOptionsTapAt = 0;
-    private readonly handledBoxEvents = new WeakSet<Event>();
+    private set zoom(value: number) { this.camera.zoom = value; }
+
+    private get viewport(): HTMLElement { return this.focus.view?.viewport ?? this.scroller; }
     private destroyed = false;
-
     private readonly scroller: HTMLElement;
     private readonly editor: Editor | undefined;
     private file: TFile;
@@ -493,81 +129,143 @@ export class CanvasController {
         this.file = file;
         this.persistence = persistence;
         this.options = options;
-        this._docSession = new DocumentSession(documentModel);
-        if (!this.document.elements) {
-            this.document.elements = [];
-        }
-        if (this.document.boxes) {
-            for (const [id, meta] of Object.entries(this.document.boxes)) {
-                BoxRegistry.setHeight(id, meta.height);
-                if (meta.gridVisible !== undefined) BoxRegistry.setGridVisible(id, meta.gridVisible);
-                if (meta.gridStyle !== undefined) BoxRegistry.setGridStyle(id, meta.gridStyle);
-                if (meta.bgTheme !== undefined) BoxRegistry.setBgTheme(id, meta.bgTheme);
-                if (meta.customBgColor !== undefined) BoxRegistry.setCustomBgColor(id, meta.customBgColor);
-                if (meta.accentColor !== undefined) BoxRegistry.setAccentColor(id, meta.accentColor);
-                if (meta.gridDensity !== undefined) BoxRegistry.setGridDensity(id, meta.gridDensity);
-                if (meta.borderOutline !== undefined) BoxRegistry.setBorderOutline(id, meta.borderOutline);
-                if (meta.snapToGrid !== undefined) BoxRegistry.setSnapActive(id, meta.snapToGrid);
-            }
-        }
+        this.docSession = new DocumentSession(documentModel);
+        // Resolve peers created later through getters. Constructors must not invoke ports.
+        // All event handlers are bound once, before input or UI is enabled.
+        const canvas = this;
+        this.tools = new ToolController({
+            docSession: this.docSession,
+            getDocHost: this.getDocHost.bind(this),
+            options: this.options,
+            schedulePaint: this.schedulePaint.bind(this),
+            updateLayerPointerEvents: this.updateLayerPointerEvents.bind(this),
+            editor: this.editor,
+            get ui() { return canvas.ui; },
+            focus: this.focus,
+            renderer: this.renderer,
+            get drawing() { return canvas.drawing; },
+        });
+        this.ui = new CanvasUI({
+            options: this.options,
+            getDocHost: this.getDocHost.bind(this),
+            schedulePaint: this.schedulePaint.bind(this),
+            get file() { return canvas.file; },
+            getEditorHost: this.getEditorHost.bind(this),
+            canvas: this.canvas,
+            shouldAcceptDrawingPointer: this.shouldAcceptDrawingPointer.bind(this),
+            get currentScrollLeft() { return canvas.currentScrollLeft; },
+            get zoom() { return canvas.zoom; },
+            get currentScrollTop() { return canvas.currentScrollTop; },
+            isPenBarrelEvent: this.isPenBarrelEvent.bind(this),
+            tools: this.tools,
+            docSession: this.docSession,
+            focus: this.focus,
+            get boxes() { return canvas.boxes; },
+            get drawing() { return canvas.drawing; },
+            get navigation() { return canvas.navigation; },
+            editorAdapter: this.editorAdapter,
+            get shapes() { return canvas.shapes; },
+        });
+        this.boxes = new BoxController({
+            scroller: this.scroller,
+            getEditorHost: this.getEditorHost.bind(this),
+            getDocHost: this.getDocHost.bind(this),
+            options: this.options,
+            getElementAnchorGeometry: this.getElementAnchorGeometry.bind(this),
+            getElementDocBounds: this.getElementDocBounds.bind(this),
+            schedulePaint: this.schedulePaint.bind(this),
+            getFocusHost: this.getFocusHost.bind(this),
+            editor: this.editor,
+            updateDebugHud: this.updateDebugHud.bind(this),
+            get isDrawing() { return canvas.isDrawing; },
+            cancelActiveStroke: this.cancelActiveStroke.bind(this),
+            isPenBarrelEvent: this.isPenBarrelEvent.bind(this),
+            isEventInUiControl: this.isEventInUiControl.bind(this),
+            canvas: this.canvas,
+            get zoom() { return canvas.zoom; },
+            get currentScrollTop() { return canvas.currentScrollTop; },
+            get file() { return canvas.file; },
+            docSession: this.docSession,
+            focus: this.focus,
+            editorAdapter: this.editorAdapter,
+            renderer: this.renderer,
+            ui: this.ui,
+            get drawing() { return canvas.drawing; },
+            tools: this.tools,
+        });
+        this.drawing = new DrawingSession({
+            isEventInUiControl: this.isEventInUiControl.bind(this),
+            updateDebugHud: this.updateDebugHud.bind(this),
+            isPenBarrelEvent: this.isPenBarrelEvent.bind(this),
+            getDocHost: this.getDocHost.bind(this),
+            get currentScrollLeft() { return canvas.currentScrollLeft; },
+            get zoom() { return canvas.zoom; },
+            get currentScrollTop() { return canvas.currentScrollTop; },
+            schedulePaint: this.schedulePaint.bind(this),
+            getDocumentContentBounds: this.getDocumentContentBounds.bind(this),
+            anchorAt: this.anchorAt.bind(this),
+            get metrics() { return canvas.metrics; },
+            get surfaceElements() { return canvas.surfaceElements; },
+            getElementDocBounds: this.getElementDocBounds.bind(this),
+            options: this.options,
+            get pageId() { return canvas.pageId; },
+            getElementAnchorGeometry: this.getElementAnchorGeometry.bind(this),
+            getOrCreateStrokeCache: this.getOrCreateStrokeCache.bind(this),
+            get destroyed() { return canvas.destroyed; },
+            tools: this.tools,
+            ui: this.ui,
+            focus: this.focus,
+            get shapes() { return canvas.shapes; },
+            docSession: this.docSession,
+            get navigation() { return canvas.navigation; },
+            boxes: this.boxes,
+            renderer: this.renderer,
+            gestureInput: this.gestureInput,
+        });
+        this.shapes = new ShapeInteraction({
+            docSession: this.docSession,
+            getDocHost: this.getDocHost.bind(this),
+            get zoom() { return canvas.zoom; },
+            getElementAnchorGeometry: this.getElementAnchorGeometry.bind(this),
+            schedulePaint: this.schedulePaint.bind(this),
+            options: this.options,
+            get pageId() { return canvas.pageId; },
+            drawing: this.drawing,
+            renderer: this.renderer,
+            tools: this.tools,
+            ui: this.ui,
+        });
+        this.navigation = new CanvasNavigation({
+            focus: this.focus,
+            getSizerElement: this.getSizerElement.bind(this),
+            scroller: this.scroller,
+            layer: this.layer,
+            getDocHost: this.getDocHost.bind(this),
+            editor: this.editor,
+            get frame() { return canvas.frame; },
+            set frame(value) { canvas.frame = value; },
+            getRendererHost: this.getRendererHost.bind(this),
+            get currentScrollLeft() { return canvas.currentScrollLeft; },
+            get currentScrollTop() { return canvas.currentScrollTop; },
+            get zoom() { return canvas.zoom; },
+            get metrics() { return canvas.metrics; },
+            options: this.options,
+            schedulePaint: this.schedulePaint.bind(this),
+            get viewport() { return canvas.viewport; },
+            getFocusHost: this.getFocusHost.bind(this),
+            camera: this.camera,
+            boxes: this.boxes,
+            editorAdapter: this.editorAdapter,
+            docSession: this.docSession,
+            renderer: this.renderer,
+            ui: this.ui,
+            drawing: this.drawing,
+            gestureInput: this.gestureInput,
+        });
+        this.boxes.restoreRegistry();
         this.pageId = pageId;
-        this.shapeRecognition = options.shapeRecognition;
-        this.gridDensity = options.gridDensity ?? 32;
-        this.toolbarSlot = options.toolbarSlot ?? 'tc';
-        this.favorites = options.favorites && options.favorites.length === 4
-            ? [...options.favorites]
-            : [...DEFAULT_FAVORITES];
-
-        if (options.toolState) {
-            this.toolState = cloneWorkspaceToolState(options.toolState);
-        } else {
-            this.toolState = cloneWorkspaceToolState(DEFAULT_WORKSPACE_TOOL_STATE);
-            if (options.defaultPenColor) this.toolState.pen.color = options.defaultPenColor;
-            if (options.defaultPenWidth) this.toolState.pen.width = options.defaultPenWidth;
-            if (options.straightenLines !== undefined) this.toolState.pen.straightenLines = options.straightenLines;
-            if (options.enabled !== undefined) this.toolState.penEnabled = options.enabled;
-            if (options.favorites && options.favorites.length === 4) {
-                this.toolState.pen.palette.colors = options.favorites.map(f => f.color);
-            }
-            if (options.toolPalettes) {
-                if (options.toolPalettes.pen) {
-                    this.toolState.pen.palette = {
-                        colors: [...options.toolPalettes.pen.colors],
-                        opacities: [...options.toolPalettes.pen.opacities],
-                    };
-                }
-                if (options.toolPalettes.highlighter) {
-                    this.toolState.highlighter.palette = {
-                        colors: [...options.toolPalettes.highlighter.colors],
-                        opacities: [...options.toolPalettes.highlighter.opacities],
-                    };
-                }
-                if (options.toolPalettes.shape) {
-                    this.toolState.shape.palette = {
-                        colors: [...options.toolPalettes.shape.colors],
-                        opacities: [...options.toolPalettes.shape.opacities],
-                    };
-                }
-            }
-        }
-
-        this.penEnabled = this.toolState.penEnabled;
-        this.straightenLines = this.toolState.pen.straightenLines;
-        this.toolPalettes = {
-            pen: { colors: [...this.toolState.pen.palette.colors], opacities: [...this.toolState.pen.palette.opacities] },
-            highlighter: { colors: [...this.toolState.highlighter.palette.colors], opacities: [...this.toolState.highlighter.palette.opacities] },
-            shape: { colors: [...this.toolState.shape.palette.colors], opacities: [...this.toolState.shape.palette.opacities] },
-        };
-
-        this.style = {
-            color: this.toolState.pen.color,
-            width: this.toolState.pen.width,
-            opacity: this.toolState.pen.opacity,
-            pattern: this.toolState.pen.pattern,
-            lineCap: 'round',
-        };
-
-        this.applyWorkspaceToolState(this.toolState, false);
+        this.tools.initialize(options);
+        this.ui.toolbarSlot = options.toolbarSlot ?? 'tc';
 
         // Disable `desynchronized` in readonly Reading Mode (and on static dry layers) to prevent
         // Chromium/Electron DirectComposition swapchain holes over `.markdown-preview-sizer` in themes
@@ -586,9 +284,8 @@ export class CanvasController {
         if (!highlighterDryContext) throw new Error('Canvas 2D is unavailable in this Obsidian WebView.');
         this.highlighterDryContext = highlighterDryContext;
 
-        this.originalScrollerPosition = scroller.style.position;
-        this.originalScrollerOverflow = scroller.style.overflow;
-        this.originalScrollerUserSelect = scroller.style.userSelect;
+        const { position, overflow, userSelect, webkitUserSelect } = scroller.style;
+        this.originalStyle = { position, overflow, userSelect, webkitUserSelect };
         if (getComputedStyle(scroller).position === 'static') scroller.style.position = 'relative';
 
         this.layer.className = 'apolo-canvas-layer';
@@ -602,33 +299,25 @@ export class CanvasController {
 
         // Mount decoupled UI components if not readonly
         if (!this.options.readonly) {
-            this.mountUiRoot();
+            this.ui.mount();
 
-            this.toast = new Toast(this.uiRoot);
-            this.initToolbar();
-            this.initEstuche();
-            this.initLassoMenu();
-            this.initZoomPill();
-            this.initBoxMenu();
+            this.hud.enabled = Boolean(options.showSpenDebugHud);
 
-            this.showSpenDebugHud = Boolean(options.showSpenDebugHud);
-
-
-            this.scroller.addEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
-            this.scroller.addEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
-            this.canvas.addEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
-            this.canvas.addEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
-            this.scroller.addEventListener('pointermove', this.onPointerMove, { capture: true, passive: false });
-            this.canvas.addEventListener('pointermove', this.onPointerMove, { capture: true, passive: false });
-            this.scroller.addEventListener('pointerup', this.onPointerUp, { capture: true, passive: false });
-            this.canvas.addEventListener('pointerup', this.onPointerUp, { capture: true, passive: false });
-            this.scroller.addEventListener('pointercancel', this.onPointerCancel, { capture: true, passive: false });
-            this.canvas.addEventListener('pointercancel', this.onPointerCancel, { capture: true, passive: false });
-            this.scroller.addEventListener('pointerleave', this.onPointerLeave, { capture: true, passive: false });
-            this.canvas.addEventListener('pointerleave', this.onPointerLeave, { capture: true, passive: false });
-            this.canvas.addEventListener('lostpointercapture', this.onLostPointerCapture);
-            this.scroller.addEventListener('contextmenu', this.onCanvasContextMenu, { capture: true, passive: false });
-            this.canvas.addEventListener('contextmenu', this.onCanvasContextMenu, { capture: true, passive: false });
+            this.scroller.addEventListener('pointerdown', this.boxes.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
+            this.scroller.addEventListener('touchstart', this.boxes.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
+            this.canvas.addEventListener('pointerdown', this.boxes.onCanvasPointerDownHandleCheck, { capture: true, passive: false });
+            this.canvas.addEventListener('touchstart', this.boxes.onCanvasTouchStartHandleCheck, { capture: true, passive: false });
+            this.scroller.addEventListener('pointermove', this.drawing.onPointerMove, { capture: true, passive: false });
+            this.canvas.addEventListener('pointermove', this.drawing.onPointerMove, { capture: true, passive: false });
+            this.scroller.addEventListener('pointerup', this.drawing.onPointerUp, { capture: true, passive: false });
+            this.canvas.addEventListener('pointerup', this.drawing.onPointerUp, { capture: true, passive: false });
+            this.scroller.addEventListener('pointercancel', this.drawing.onPointerCancel, { capture: true, passive: false });
+            this.canvas.addEventListener('pointercancel', this.drawing.onPointerCancel, { capture: true, passive: false });
+            this.scroller.addEventListener('pointerleave', this.drawing.onPointerLeave, { capture: true, passive: false });
+            this.canvas.addEventListener('pointerleave', this.drawing.onPointerLeave, { capture: true, passive: false });
+            this.canvas.addEventListener('lostpointercapture', this.drawing.onLostPointerCapture);
+            this.scroller.addEventListener('contextmenu', this.boxes.onCanvasContextMenu, { capture: true, passive: false });
+            this.canvas.addEventListener('contextmenu', this.boxes.onCanvasContextMenu, { capture: true, passive: false });
             this.scroller.addEventListener('selectstart', this.onScrollerSuppressTextSelection, { capture: true, passive: false });
             this.scroller.addEventListener('dragstart', this.onScrollerSuppressTextSelection, { capture: true, passive: false });
             this.scroller.addEventListener('auxclick', this.onScrollerSuppressTextSelection, { capture: true, passive: false });
@@ -637,49 +326,49 @@ export class CanvasController {
                 palmRejectionCooldownMs: options.palmRejectionCooldownMs,
                 enableMouseDrawing: options.enableMouseDrawing,
                 shouldAcceptPointer: (event) => this.shouldAcceptDrawingPointer(event),
-                onStrokeStart: (point, barrel, rawEvent) => this.begin(point, barrel, rawEvent),
+                onStrokeStart: (point, barrel, rawEvent) => this.drawing.begin(point, barrel, rawEvent),
                 onStrokeMove: (points, barrel, rawEvent) => this.metrics
-                    ? this.metrics.profile.time('penMove', () => this.move(points, barrel, rawEvent))
-                    : this.move(points, barrel, rawEvent),
+                    ? this.metrics.profile.time('penMove', () => this.drawing.move(points, barrel, rawEvent))
+                    : this.drawing.move(points, barrel, rawEvent),
                 onStrokeEnd: (point, barrel, rawEvent) => this.metrics
-                    ? this.metrics.profile.time('penUp', () => this.end(point, barrel, rawEvent.timeStamp, rawEvent))
-                    : this.end(point, barrel, rawEvent.timeStamp, rawEvent),
-                onStrokeCancel: () => this.cancel(),
+                    ? this.metrics.profile.time('penUp', () => this.drawing.end(point, barrel, rawEvent.timeStamp, rawEvent))
+                    : this.drawing.end(point, barrel, rawEvent.timeStamp, rawEvent),
+                onStrokeCancel: () => this.drawing.cancel(),
                 onNonDrawingPointerDown: (event) => {
-                    if (this.penEnabled) return;
-                    if (this.activeHandleDrag) return;
+                    if (this.tools.penEnabled) return;
+                    if (this.boxes.activeHandleDrag) return;
                     if (this.input?.shouldRejectTouch() || this.input?.isPalmRejected()) return;
                     if (this.input?.isPointerRejected(event.pointerId)) return;
                     if (isScreenPointForbidden(event.clientX, event.clientY)) return;
-                    if (this.isAnyMenuOpen()) return;
-                    this.focusEditorAt(event.clientX, event.clientY);
+                    if (this.ui.isAnyMenuOpen()) return;
+                    this.editorAdapter.focusEditorAt(event.clientX, event.clientY, this.getEditorHost());
                 },
-                onHover: (event) => this.updateCursor(event),
-                onPointerLeave: () => this.resetCursor(),
+                onHover: (event) => this.ui.updateCursor(event),
+                onPointerLeave: () => this.ui.resetCursor(),
                 onPenHoverOrContact: () => this.cancelSingleFingerTouch(),
             });
 
-            window.addEventListener('pointermove', this.onWindowPointerMoveHandleDrag, { passive: false });
-            window.addEventListener('pointerup', this.onWindowPointerUpHandleDrag, { passive: false });
-            window.addEventListener('pointercancel', this.onWindowPointerUpHandleDrag, { passive: false });
-            window.addEventListener('pointerup', this.onPointerUp, { passive: false });
-            window.addEventListener('pointercancel', this.onPointerCancel, { passive: false });
+            window.addEventListener('pointermove', this.boxes.onWindowPointerMoveHandleDrag, { passive: false });
+            window.addEventListener('pointerup', this.boxes.onWindowPointerUpHandleDrag, { passive: false });
+            window.addEventListener('pointercancel', this.boxes.onWindowPointerUpHandleDrag, { passive: false });
+            window.addEventListener('pointerup', this.drawing.onPointerUp, { passive: false });
+            window.addEventListener('pointercancel', this.drawing.onPointerCancel, { passive: false });
 
             this.canvas.addEventListener('pointerdown', this.onTouchDown, { passive: false });
             this.canvas.addEventListener('pointermove', this.onTouchMove, { passive: false });
             this.canvas.addEventListener('pointerup', this.onTouchEnd, { passive: false });
             this.canvas.addEventListener('pointercancel', this.onTouchEnd, { passive: false });
             this.canvas.addEventListener('dblclick', this.onCanvasDblClick);
-            this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
-            this.scroller.addEventListener('wheel', this.onWheel, { capture: true, passive: false });
-            window.addEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
-            window.addEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
+            this.canvas.addEventListener('wheel', this.navigation.onWheel, { passive: false });
+            this.scroller.addEventListener('wheel', this.navigation.onWheel, { capture: true, passive: false });
+            window.addEventListener('pointerdown', this.ui.onDocumentPointerDown, { capture: true });
+            window.addEventListener('touchstart', this.ui.onDocumentTouchStart, { capture: true });
             window.addEventListener('keydown', this.onDocumentKeyDown);
             window.addEventListener('keyup', this.onDocumentKeyUp);
         }
 
         this.scrollHandler = (event?: Event) => {
-            if (this.focusView) return;
+            if (this.focus.view) return;
             if (event && event.target && event.target !== this.scroller && event.target !== window && event.target !== document) {
                 return;
             }
@@ -690,56 +379,56 @@ export class CanvasController {
             this.metrics?.mark('pan');
             this.lastScrollTop = currentTop;
             this.lastScrollLeft = currentLeft;
-            this.renderDirty = true;
-            if (!this.camera.isLiveTransforming) this.positionLayer(); // sync, no one-frame lag
+            this.renderer.renderDirty = true;
+            if (!this.camera.isLiveTransforming) this.renderer.positionLayer(this.layer, Boolean(this.focus.view), this.currentScrollLeft, this.currentScrollTop); // sync, no one-frame lag
             this.schedulePaint();
-            this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
+            this.ui.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
         };
 
         scroller.addEventListener('scroll', this.scrollHandler, { passive: true });
         window.addEventListener('scroll', this.scrollHandler, { capture: true, passive: true });
 
         this.resizeObserver = new ResizeObserver(() => {
-            if (this.focusView) return;
-            this.strokeCache.clear();
-            this.positionLayer();
+            if (this.focus.view) return;
+            this.renderer.strokeCache.clear();
+            this.renderer.positionLayer(this.layer, Boolean(this.focus.view), this.currentScrollLeft, this.currentScrollTop);
             this.resize();
             if (this.options.readonly) {
                 this.reanchorPreview();
             } else {
                 this.scheduleReanchor();
             }
-            this.renderDirty = true;
+            this.renderer.renderDirty = true;
             this.schedulePaint();
-            this.toolbar?.setSlot(this.toolbarSlot);
-            if (this.estuche?.isOpen()) {
-                this.estuche.position();
+            this.ui.toolbar?.setSlot(this.ui.toolbarSlot);
+            if (this.ui.estuche?.isOpen()) {
+                this.ui.estuche.position();
             }
-            this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
+            this.ui.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
         });
         this.resizeObserver.observe(scroller);
 
         this.sizerObserver = new ResizeObserver(() => {
-            if (this.focusView) return;
-            this.syncBoxElements();
+            if (this.focus.view) return;
+            this.boxes.syncBoxElements();
             if (this.zoom > 1.0) {
-                this.applyContentZoom();
+                this.navigation.applyContentZoom();
             }
-            this.renderDirty = true;
+            this.renderer.renderDirty = true;
             this.schedulePaint();
         });
         this.observeSizer();
 
-        this.syncBoxElements();
+        this.boxes.syncBoxElements();
         if (this.options.readonly) {
             this.syncPreviewSpacing();
         }
 
-        this.rebuildIndex();
-        this.positionLayer();
+        this.docSession.rebuildIndex(this.getDocHost());
+        this.renderer.positionLayer(this.layer, Boolean(this.focus.view), this.currentScrollLeft, this.currentScrollTop);
         this.resize();
-        this.paint();
-        if (this.showSpenDebugHud) this.ensureDebugHud();
+        this.renderer.paint(this.getRendererHost());
+        if (this.hud.enabled) this.ensureDebugHud();
 
         if (this.options.readonly) {
             window.setTimeout(() => this.reanchorPreview(), 60);
@@ -749,771 +438,20 @@ export class CanvasController {
     }
 
     private updateLayerPointerEvents(): void {
-        const canDraw = !this.options.readonly && this.penEnabled;
+        const canDraw = !this.options.readonly && this.tools.penEnabled;
         this.layer.classList.toggle('is-readonly', !!this.options.readonly);
         this.layer.classList.toggle('is-pen-disabled', !canDraw);
         this.layer.style.pointerEvents = canDraw ? 'auto' : 'none';
         this.canvas.style.pointerEvents = canDraw ? 'auto' : 'none';
         this.scroller.classList.toggle('apolo-scroller-pen-active', canDraw);
-        this.scroller.style.userSelect = canDraw ? 'none' : this.originalScrollerUserSelect;
-        (this.scroller.style as unknown as Record<string, string>).webkitUserSelect = canDraw ? 'none' : this.originalScrollerUserSelect;
-    }
-
-    private mountUiRoot(): void {
-        if (this.options.readonly) return;
-        this.uiRoot.className = 'apolo-ui';
-        if (typeof document !== 'undefined' && document.body) {
-            const existingRoots = document.body.querySelectorAll(':scope > .apolo-ui');
-            for (let i = 0; i < existingRoots.length; i++) {
-                const node = existingRoots[i];
-                if (node !== this.uiRoot) {
-                    node.remove();
-                }
-            }
-            if (!this.uiRoot.parentElement) {
-                document.body.appendChild(this.uiRoot);
-            }
-        }
-    }
-
-    private isAnyMenuOpen(): boolean {
-        return Boolean(
-            this.estuche?.isOpen() ||
-            this.boxMenu?.isOpen() ||
-            this.lassoMenu?.isOpen()
-        );
-    }
-
-    private initToolbar(): void {
-        this.toolbar = new Toolbar({
-            slot: this.toolbarSlot,
-            penEnabled: this.penEnabled,
-            activeTool: this.tool,
-            activeShape: this.shapeType,
-            activeColor: this.style.color,
-            activeWidth: this.style.width,
-            activeProfileId: this.penProfileId,
-            activeFavoriteIndex: this.activeFavoriteIndex,
-            favorites: this.favorites,
-            toolPalettes: this.toolPalettes,
-            snapGrid: this.snapGrid,
-            canUndo: this.canUndo(),
-            canRedo: this.canRedo(),
-            eraserRadius: this.eraserRadius,
-            eraserMode: this.eraserMode,
-            onCycleFavorite: (_tool) => {
-                this.cycleActiveToolFavorite();
-            },
-            onToggleEstucheFavorites: (tool) => {
-                this.toggleEstucheFavorites(tool);
-            },
-            onSlotChange: (slot) => {
-                this.toolbarSlot = slot;
-                this.focusView?.setSlot(slot);
-                this.estuche?.updateState({ slot });
-                this.options.onToolbarSlotChange?.(slot);
-            },
-            onToggleKeyboardMode: () => {
-                this.setPenEnabled(!this.penEnabled);
-            },
-            onSelectTool: (tool) => {
-                this.estuche?.close();
-                this.setTool(tool);
-            },
-            onToggleEraserMode: () => {
-                this.toggleEraserMode();
-            },
-            onToggleEstuche: (tool) => {
-                if (this.estuche?.isOpen()) {
-                    this.estuche.close();
-                } else {
-                    this.estuche?.open(this.buildEstucheState(tool, false), this.toolbar?.getToolButton(tool));
-                }
-            },
-            onUndo: () => this.performUndo(),
-            onRedo: () => this.performRedo(),
-            onSelectFavorite: (index) => this.selectColorSlot(index),
-            onChangeColor: (color) => this.setInkColor(color),
-            onUpdatePaletteColor: (toolKey, slotIdx, newColor, opacity) => {
-                this.updateToolPaletteColor(toolKey, slotIdx, newColor, opacity);
-            },
-            onSelectThickness: (preset) => this.applyThicknessPreset(preset),
-            onToggleSnapGrid: () => {
-                this.snapGrid = !this.snapGrid;
-                this.toolbar?.setSnapGrid(this.snapGrid);
-                this.estuche?.updateState({ snapGrid: this.snapGrid });
-                this.toast?.show(this.snapGrid ? 'Cuadrícula magnética: Activada' : 'Cuadrícula magnética: Desactivada');
-                this.syncBoxElements();
-                this.renderDirty = true;
-                this.schedulePaint();
-            },
-            onInsertCanvas: () => {
-                void this.insertCanvas();
-            },
-        }, this.uiRoot);
-    }
-
-    private buildEstucheState(tool: ToolType = this.tool, showingFavorites?: boolean): any {
-        const isFavTool = tool === 'pen' || tool === 'highlighter' || tool === 'shape';
-        return {
-            tool,
-            slot: this.toolbarSlot,
-            color: this.style.color,
-            width: this.style.width,
-            profileId: this.penProfileId,
-            smoothing: this.smoothing,
-            pressureSensitivity: this.pressureSensitivity,
-            opacity: isFavTool && (this.toolState as any)[tool]?.opacity !== undefined ? (this.toolState as any)[tool].opacity : this.style.opacity,
-            lineStyle: this.style.pattern,
-            pattern: this.style.pattern,
-            favorites: isFavTool ? this.getToolFavorites(tool) : this.favorites,
-            isCurrentFavorite: isFavTool ? this.isCurrentToolFavorited() : false,
-            ...(showingFavorites !== undefined ? { showingFavorites } : {}),
-            strokeFavoriteProfiles: this.toolState.strokeFavoriteProfiles,
-            activeStrokeProfileId: this.toolState.activeStrokeProfileId,
-            shapeFavoriteProfiles: this.toolState.shapeFavoriteProfiles,
-            activeShapeProfileId: this.toolState.activeShapeProfileId,
-            syncFavoriteProfiles: this.toolState.syncFavoriteProfiles,
-            eraserMode: this.eraserMode,
-            eraserRadius: this.eraserRadius,
-            scribbleToErase: this.scribbleToErase,
-            lassoMode: this.lassoMode,
-            shapeType: this.shapeType,
-            snapGrid: this.snapGrid,
-            straightenLines: this.straightenLines,
-            onlyHighlighter: this.toolState.eraser.onlyHighlighter,
-            regularize: this.toolState.shape.regularize,
-            fillEnabled: this.toolState.shape.fillEnabled,
-            fillColor: this.toolState.shape.fillColor,
-            fillPattern: this.toolState.shape.fillPattern,
-            fillDensity: this.toolState.shape.fillDensity,
-            fillOpacity: this.toolState.shape.fillOpacity,
-            colorCarousels: this.toolState.colorCarousels,
-        };
-    }
-
-    private initEstuche(): void {
-        this.estuche = new ToolEstuche(
-            this.buildEstucheState(this.tool),
-            {
-                onSelectProfile: (profileId) => this.applyPenProfile(profileId),
-                onChangeColor: (color) => this.setInkColor(color),
-                onUpdateColorCarousels: (carousels) => {
-                    this.toolState.colorCarousels = carousels;
-                    this.notifyToolStateChange();
-                },
-                onChangeWidth: (width) => this.setWidth(width),
-                onChangeOpacity: (opacity) => {
-                    const norm = opacity > 1 ? opacity / 100 : Math.max(0, Math.min(1, opacity));
-                    this.style.opacity = norm;
-                    if (this.tool === 'pen') {
-                        this.toolState.pen.opacity = norm;
-                    } else if (this.tool === 'highlighter') {
-                        this.toolState.highlighter.opacity = norm;
-                    } else if (this.tool === 'shape') {
-                        this.toolState.shape.opacity = norm;
-                    }
-                    this.applyStyleToSelectedShapes({ opacity: norm });
-                    this.estuche?.updateState({ opacity: norm });
-                    this.renderDirty = true;
-                    this.schedulePaint();
-                    this.notifyToolStateChange();
-                },
-                onChangeSmoothing: (smoothing) => {
-                    this.smoothing = smoothing;
-                    this.toolState.pen.smoothing = smoothing;
-                    this.syncEstucheFavoriteState();
-                    this.notifyToolStateChange();
-                },
-                onChangePressure: (pressure) => {
-                    this.pressureSensitivity = pressure;
-                    this.renderDirty = true;
-                    this.schedulePaint();
-                },
-                onChangeLineStyle: (pattern) => {
-                    this.style.pattern = pattern;
-                    if (this.tool === 'pen') {
-                        this.toolState.pen.pattern = pattern;
-                    } else if (this.tool === 'highlighter') {
-                        this.toolState.highlighter.pattern = pattern;
-                    } else if (this.tool === 'shape') {
-                        this.toolState.shape.pattern = pattern;
-                    }
-                    this.applyStyleToSelectedShapes({ pattern });
-                    this.estuche?.updateState({ lineStyle: pattern, pattern });
-                    this.options.eventBus?.emit('style:changed', { pattern });
-                    this.syncEstucheFavoriteState();
-                    this.schedulePaint();
-                    this.notifyToolStateChange();
-                },
-                onUseFavorite: (index) => this.applyFavorite(index),
-                onSaveFavorite: (index) => this.saveFavoriteAt(index),
-                onToggleFavorite: () => this.toggleFavorite(),
-                onApplyFavorite: (preset) => this.applyToolFavoritePreset(preset),
-                onDeleteFavorite: (presetId) => this.deleteToolFavoritePreset(presetId),
-                onReorderFavorites: (fromIndex, toIndex) => this.reorderToolFavorites(fromIndex, toIndex),
-                onRenameFavorite: (presetId, newName) => this.renameFavoritePreset(presetId, newName),
-                onSwitchProfile: (profileId) => this.switchFavoriteProfile(profileId),
-                onCreateProfile: (name) => this.createFavoriteProfile(name),
-                onToggleSyncProfiles: (sync) => this.toggleSyncFavoriteProfiles(sync),
-                onSelectEraserMode: (mode) => {
-                    this.setEraserMode(mode);
-                },
-                onChangeEraserRadius: (radius) => {
-                    this.eraserRadius = radius;
-                    this.toolState.eraser.radius = radius;
-                    this.toolbar?.setThicknessValues(this.style.width, this.eraserRadius);
-                    this.notifyToolStateChange();
-                },
-                onToggleScribble: (enabled) => {
-                    this.scribbleToErase = enabled;
-                    this.toolState.eraser.scribbleToErase = enabled;
-                    this.notifyToolStateChange();
-                },
-                onToggleOnlyHighlighter: (enabled) => {
-                    this.toolState.eraser.onlyHighlighter = enabled;
-                    this.notifyToolStateChange();
-                },
-                onSelectLassoMode: (mode) => {
-                    this.lassoMode = mode;
-                    this.toolState.lasso.mode = mode;
-                    this.notifyToolStateChange();
-                },
-                onSelectShapeType: (shapeType) => {
-                    this.shapeType = shapeType;
-                    this.toolState.shape.shapeType = shapeType;
-                    this.hoverSnapPort = null;
-                    this.toolbar?.setShape(shapeType);
-                    this.toolbar?.setTool('shape', shapeType);
-                    this.syncEstucheFavoriteState();
-                    this.notifyToolStateChange();
-                    this.schedulePaint();
-                },
-                onToggleSnapGrid: (enabled) => {
-                    this.snapGrid = enabled;
-                    this.toolState.snapGrid = enabled;
-                    this.toolbar?.setSnapGrid(enabled);
-                    this.renderDirty = true;
-                    this.schedulePaint();
-                    this.notifyToolStateChange();
-                },
-                onToggleRegularize: (enabled) => {
-                    this.toolState.shape.regularize = enabled;
-                    this.estuche?.updateState({ regularize: enabled });
-                    const selected = this.selection.filter((el): el is ShapeElement => el.type === 'shape');
-                    if (selected.length > 0) {
-                        this.recordHistory();
-                        for (const s of selected) {
-                            s.regularize = enabled;
-                            this.strokeCache.delete(s.id);
-                        }
-                        this.rebuildIndex();
-                        this.renderDirty = true;
-                        this.schedulePaint();
-                        this.persistSoon();
-                    }
-                    this.syncEstucheFavoriteState();
-                    this.notifyToolStateChange();
-                },
-                onToggleFillEnabled: (enabled) => this.updateShapeFillState({ fillEnabled: enabled }),
-                onChangeFillColor: (color) => this.updateShapeFillState({ fillColor: color }),
-                onChangeFillPattern: (pattern) => this.updateShapeFillState({ fillPattern: pattern }, { fillEnabled: true, fillPattern: pattern }),
-                onChangeFillDensity: (density) => this.updateShapeFillState({ fillDensity: density }),
-                onChangeFillOpacity: (opacity) => this.updateShapeFillState({ fillOpacity: opacity }),
-                onToggleStraighten: (enabled) => {
-                    this.setStraightenLines(enabled);
-                    this.options.onToggleStraighten?.(enabled);
-                },
-                onClose: () => undefined,
-            },
-            this.uiRoot,
-            this.popoverController,
-        );
-    }
-
-    private updateShapeFillState(
-        patch: Partial<Pick<WorkspaceToolState['shape'], 'fillEnabled' | 'fillColor' | 'fillPattern' | 'fillDensity' | 'fillOpacity'>>,
-        selectedPatch: Partial<Pick<WorkspaceToolState['shape'], 'fillEnabled' | 'fillColor' | 'fillPattern' | 'fillDensity' | 'fillOpacity'>> = patch,
-    ): void {
-        Object.assign(this.toolState.shape, patch);
-        this.applyStyleToSelectedShapes(selectedPatch);
-        this.estuche?.updateState(patch);
-        this.syncEstucheFavoriteState();
-        this.notifyToolStateChange();
-    }
-
-    private initLassoMenu(): void {
-        this.lassoMenu = new LassoMenu({
-            onCopy: () => {
-                this.clipboard = JSON.parse(JSON.stringify(this.selection)) as CanvasElement[];
-                this.toast?.show(`${this.selection.length} elemento(s) copiado(s)`);
-            },
-            onPaste: () => this.duplicateSelection(),
-            onLink: () => {
-                void import('../ui/LinkSuggestModal.ts').then(({ LinkSuggestModal }) => {
-                    new LinkSuggestModal(this.options.app, (target) => {
-                        this.linkSelection(target);
-                    }).open();
-                });
-            },
-            onBringToFront: () => this.changeSelectionOrder(true),
-            onSendToBack: () => this.changeSelectionOrder(false),
-            onDelete: () => this.deleteSelection(),
-            onApplyColor: (color) => this.applyStyleToSelection({ color }),
-            onApplyWidth: (width) => this.applyStyleToSelection({ width }),
-            onApplyPattern: (pattern) => this.applyStyleToSelection({ pattern }),
-            onOpenLinkedNote: (target) => {
-                this.options.app.workspace.openLinkText(target, this.file.path);
-            },
-            onUnlink: () => this.unlinkSelection(),
-            onDeselect: () => {
-                this.selection = [];
-                this.lassoMenu?.hide();
-                this.schedulePaint();
-            },
-        }, this.uiRoot);
-    }
-
-
-    private initZoomPill(): void {
-        this.zoomPill = new ZoomPill({
-            onZoomIn: () => this.stepZoom(1),
-            onZoomOut: () => this.stepZoom(-1),
-            onZoomFit: () => this.resetView(),
-        }, this.uiRoot);
-    }
-
-    private initBoxMenu(): void {
-        this.boxMenu = new BoxMenu({
-            onSetGridStyle: (boxId, style) => {
-                this.updateBoxProperty(boxId, 'gridStyle', style);
-                this.toast?.show(`Rejilla: ${style === 'dots' ? 'Puntos' : style === 'grid' ? 'Cuadrícula' : style === 'ruled' ? 'Rayas' : 'En blanco'}`);
-            },
-            onSetBgTheme: (boxId, theme) => {
-                this.updateBoxProperty(boxId, 'bgTheme', theme);
-                this.toast?.show('Fondo actualizado');
-            },
-            onSetAccentColor: (boxId, accent) => {
-                this.updateBoxProperty(boxId, 'accentColor', accent);
-                this.toast?.show('Acento lateral actualizado');
-            },
-            onSetGridDensity: (boxId, density) => {
-                this.updateBoxProperty(boxId, 'gridDensity', density);
-                const { width: contentWidth } = this.getContentGeometry();
-                if (contentWidth > 0 && density > 0) {
-                    const stepPx = Math.round((contentWidth / density) * 100) / 100;
-                    for (const el of this.findSpaceElementsById(boxId)) {
-                        el.style.setProperty('--apolo-grid-step', `${stepPx}px`);
-                    }
-                }
-                this.toast?.show(`Espaciado: ${density === 40 ? 'Fino' : density === 32 ? 'Normal' : 'Amplio'}`);
-            },
-            onToggleBorderOutline: (boxId, outline) => {
-                this.updateBoxProperty(boxId, 'borderOutline', outline);
-                this.toast?.show(outline ? 'Contorno 1px activado' : 'Contorno 1px desactivado');
-            },
-            onFitHeight: (boxId) => {
-                this.fitBoxHeightToContent(boxId);
-            },
-            onClearContent: (boxId) => {
-                this.clearBoxContent(boxId);
-            },
-            onDeleteBox: (boxId) => {
-                this.deleteBox(boxId);
-            },
-            onExportSvg: () => {
-                this.toast?.show('Exportación SVGcompanion disponible en paso d');
-            },
-        }, this.uiRoot, this.popoverController);
-    }
-
-    private findSpaceElementsById(boxId: string): HTMLElement[] {
-        if (!boxId || typeof this.scroller?.querySelectorAll !== 'function') return [];
-        const candidates = this.scroller.querySelectorAll<HTMLElement>(
-            '.apolo-space, .apolo-space-block, .apolo-space-widget, [data-apolo-space], [data-apolo-space-id]'
-        );
-        const matches: HTMLElement[] = [];
-        for (let i = 0; i < candidates.length; i++) {
-            const el = candidates[i];
-            const id = el.dataset?.apoloSpace || el.dataset?.apoloSpaceId || el.getAttribute?.('data-apolo-space') || el.getAttribute?.('data-apolo-space-id');
-            if (id === boxId) {
-                matches.push(el);
-            }
-        }
-        return matches;
-    }
-
-    private findSpaceElementById(boxId: string): HTMLElement | null {
-        const list = this.findSpaceElementsById(boxId);
-        return list.length > 0 ? list[0] : null;
-    }
-
-    private updateBoxProperty<K extends keyof BoxMetadata>(boxId: string, key: K, value: BoxMetadata[K]): void {
-        if (!this.document.boxes) this.document.boxes = {};
-        if (!this.document.boxes[boxId]) {
-            const h = BoxRegistry.getHeight(boxId) ?? 120;
-            this.document.boxes[boxId] = { height: h, [key]: value };
-        } else {
-            this.document.boxes[boxId][key] = value;
-        }
-
-        if (key === 'gridStyle') {
-            BoxRegistry.setGridStyle(boxId, value as BoxGridStyle);
-            this.document.boxes[boxId].gridVisible = value !== 'none';
-        } else if (key === 'bgTheme') {
-            BoxRegistry.setBgTheme(boxId, value as BoxBgTheme);
-        } else if (key === 'accentColor') {
-            BoxRegistry.setAccentColor(boxId, value as BoxAccentColor);
-        } else if (key === 'gridDensity') {
-            BoxRegistry.setGridDensity(boxId, value as number);
-        } else if (key === 'borderOutline') {
-            BoxRegistry.setBorderOutline(boxId, !!value);
-        }
-
-        const surfaces = this.findSpaceElementsById(boxId);
-        if (this.focusView && this.focusedBoxId === boxId) surfaces.push(this.focusView.paper);
-        for (const el of surfaces) {
-            if (key === 'gridStyle') {
-                el.dataset.apoloGridStyle = String(value);
-                el.dataset.apoloGrid = value !== 'none' ? 'true' : 'false';
-            } else if (key === 'bgTheme') {
-                el.dataset.apoloBgTheme = String(value);
-                const customBg = BoxRegistry.getCustomBgColor(boxId);
-                if (customBg) {
-                    el.style.setProperty('background-color', customBg, 'important');
-                } else if (value === 'pitch-black') {
-                    el.style.setProperty('background-color', '#000000', 'important');
-                } else if (value === 'graphite') {
-                    el.style.setProperty('background-color', '#27272a', 'important');
-                } else if (value === 'transparent') {
-                    el.style.setProperty('background-color', 'transparent', 'important');
-                } else {
-                    el.style.removeProperty('background-color');
-                }
-            } else if (key === 'accentColor') {
-                el.dataset.apoloAccent = String(value);
-            } else if (key === 'borderOutline') {
-                el.dataset.apoloBorder = value ? 'true' : 'false';
-            } else if (key === 'gridDensity') {
-                el.dataset.apoloGridDensity = String(value);
-                const { width: contentWidth } = this.getContentGeometry();
-                const boxWidth = el.clientWidth || el.offsetWidth || contentWidth || 800;
-                const density = Number(value) || 32;
-                if (boxWidth > 0 && density > 0) {
-                    const stepPx = Math.round((boxWidth / density) * 100) / 100;
-                    el.style.setProperty('--apolo-grid-step', `${stepPx}px`);
-                }
-            } else if (key === 'customBgColor') {
-                if (value) {
-                    el.style.setProperty('background-color', String(value), 'important');
-                } else {
-                    el.style.removeProperty('background-color');
-                }
-            }
-        }
-
-        this.persistSoon();
-    }
-
-    public updateDefaultBoxBgTheme(theme: BoxBgTheme): void {
-        this.options.defaultBoxBgTheme = theme;
-        if (this.document.boxes) {
-            for (const boxId of Object.keys(this.document.boxes)) {
-                this.document.boxes[boxId].bgTheme = theme;
-            }
-        }
-        this.syncBoxElements();
-        this.persistSoon();
-    }
-
-    public setDefaultBoxAccentColor(accent: BoxAccentColor): void {
-        this.options.defaultBoxAccentColor = accent;
+        this.scroller.style.userSelect = canDraw ? 'none' : this.originalStyle.userSelect;
+        (this.scroller.style as unknown as Record<string, string>).webkitUserSelect = canDraw ? 'none' : this.originalStyle.userSelect;
     }
 
     public setPalmRejectionCooldown(ms: number): void {
         this.options.palmRejectionCooldownMs = ms;
         this.input?.setPalmRejectionCooldown(ms);
     }
-
-    private getBoxMinimumHeight(boxId: string): number {
-        return Math.max(120, Math.ceil(this.getBoxInkBottom(boxId) + 24));
-    }
-
-    private getBoxInkBottom(boxId: string): number {
-        const spaceBlockId = `space:${boxId}`;
-        const geom = this.getElementAnchorGeometry(spaceBlockId);
-
-        let maxDocY = 0;
-        let hasContent = false;
-        for (const el of this.document.elements) {
-            if (el.blockId === spaceBlockId) {
-                hasContent = true;
-                const b = this.getElementDocBounds(el);
-                if (b.maxY > maxDocY) maxDocY = b.maxY;
-            }
-        }
-
-        if (hasContent && maxDocY > geom.originY) {
-            return maxDocY - geom.originY;
-        }
-        return 0;
-    }
-
-    private clearBoxContent(boxId: string): void {
-        const spaceBlockId = `space:${boxId}`;
-        const prevCount = this.document.elements.length;
-        this.recordHistory();
-        this.document.elements = this.document.elements.filter(el => el.blockId !== spaceBlockId);
-        const removed = prevCount - this.document.elements.length;
-        this.rebuildIndex();
-        this.persistSoon();
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.toast?.show(`Espacio limpiado (${removed} trazo/s eliminado/s)`);
-    }
-
-    private openBoxMenuFor(boxId: string, anchorEl: HTMLElement): void {
-        const anchorRect = anchorEl.getBoundingClientRect();
-        const meta = this.document.boxes?.[boxId];
-        const state: BoxMenuState = {
-            focused: this.focusedBoxId === boxId,
-            gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
-            bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
-            customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
-            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
-            gridDensity: meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId),
-            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
-        };
-        this.boxMenu?.show(boxId, anchorRect, state);
-    }
-
-    private fitBoxHeightToContent(boxId: string): void {
-        this.recordHistory();
-        const spaceBlockId = `space:${boxId}`;
-        const geom = this.getElementAnchorGeometry(spaceBlockId);
-
-        let maxDocY = 0;
-        let hasContent = false;
-        for (const el of this.document.elements) {
-            if (el.blockId === spaceBlockId) {
-                hasContent = true;
-                const b = this.getElementDocBounds(el);
-                if (b.maxY > maxDocY) maxDocY = b.maxY;
-            }
-        }
-
-        let newHeight = 120;
-        if (hasContent && maxDocY > geom.originY) {
-            const inkHeight = maxDocY - geom.originY;
-            newHeight = Math.max(120, Math.ceil(inkHeight + 36));
-        }
-
-        this.applyBoxHeight(boxId, newHeight);
-        this.queueSpaceMutation({ type: 'update', id: boxId, height: newHeight });
-        this.persistSoon();
-        this.toast?.show(`Altura ajustada: ${newHeight} px`);
-    }
-
-    private deleteBox(boxId: string): void {
-        const normalizedId = normalizeBoxId(boxId);
-        if (this.document.boxes) {
-            delete this.document.boxes[boxId];
-            delete this.document.boxes[normalizedId];
-        }
-        const rawBlockId = `space:${boxId}`;
-        const normalizedBlockId = `space:${normalizedId}`;
-        this.document.elements = this.document.elements.filter(
-            el => el.blockId !== rawBlockId && el.blockId !== normalizedBlockId
-        );
-        this.rebuildIndex();
-        this.queueSpaceMutation({ type: 'delete', id: boxId });
-        for (const el of this.findSpaceElementsById(boxId)) {
-            el.remove();
-        }
-        this.requestCmMeasure();
-        this.persistSoon();
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.toast?.show('Espacio eliminado');
-    }
-
-    private applyBoxHeight(boxId: string, newHeight: number, emitLive = true): void {
-        const clampedHeight = Math.max(120, Math.min(3000, newHeight));
-        const prevMeta = this.document.boxes?.[boxId] ? { ...this.document.boxes[boxId] } : null;
-        const prevHeight = prevMeta?.height ?? BoxRegistry.getHeight(boxId);
-        BoxRegistry.setHeight(boxId, clampedHeight);
-        if (!this.document.boxes) this.document.boxes = {};
-        if (!this.document.boxes[boxId]) {
-            this.document.boxes[boxId] = { height: clampedHeight, gridVisible: true };
-        } else {
-            this.document.boxes[boxId].height = clampedHeight;
-        }
-
-        for (const el of this.findSpaceElementsById(boxId)) {
-            el.style.setProperty('height', `${clampedHeight}px`, 'important');
-            el.style.setProperty('min-height', `${clampedHeight}px`, 'important');
-            el.dataset.apoloHeight = String(clampedHeight);
-            const embedParent = el.closest<HTMLElement>('.cm-embed-block');
-            if (embedParent) {
-                embedParent.style.setProperty('min-height', `${clampedHeight}px`, 'important');
-            }
-        }
-
-        if (this.focusView && this.focusedBoxId === boxId) {
-            this.focusView.reserveSpace(clampedHeight);
-            this.layoutFocus();
-        }
-
-        if (prevHeight !== clampedHeight) {
-            this.blockPositionCache.clear();
-            if (emitLive && this.liveSync) {
-                this.liveSync.emitLocalBoxMeta(boxId, this.document.boxes[boxId], prevMeta);
-            }
-        }
-
-        this.requestCmMeasure();
-        this.renderDirty = true;
-        this.schedulePaint();
-    }
-
-    private requestCmMeasure(): void {
-        if (this.editor) {
-            const cm = (this.editor as any)?.cm as EditorView | undefined;
-            cm?.requestMeasure();
-        }
-    }
-
-    private findBoxOptionsButtonAt(clientX: number, clientY: number): HTMLElement | null {
-        if (this.focusView) return null;
-        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-        if (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function') {
-            const elements = document.elementsFromPoint(clientX, clientY);
-            for (const el of elements) {
-                if (el.classList?.contains('apolo-box-options-btn')) {
-                    return el as HTMLElement;
-                }
-                const closest = (el as Element).closest?.('.apolo-box-options-btn');
-                if (closest) {
-                    return closest as HTMLElement;
-                }
-            }
-        }
-        if (typeof this.scroller?.querySelectorAll === 'function') {
-            const buttons = this.scroller.querySelectorAll<HTMLElement>('.apolo-box-options-btn');
-            const tolerance = 8;
-            for (let i = 0; i < buttons.length; i++) {
-                const btn = buttons[i];
-                const rect = btn.getBoundingClientRect();
-                if (rect.width === 0 && rect.height === 0) continue;
-                if (
-                    clientX >= rect.left - tolerance &&
-                    clientX <= rect.right + tolerance &&
-                    clientY >= rect.top - tolerance &&
-                    clientY <= rect.bottom + tolerance
-                ) {
-                    return btn;
-                }
-            }
-        }
-        return null;
-    }
-
-    private findBoxHandleAt(clientX: number, clientY: number): HTMLElement | null {
-        if (this.focusView) return null;
-        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
-        if (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function') {
-            const elements = document.elementsFromPoint(clientX, clientY);
-            for (const el of elements) {
-                if (el.classList?.contains('apolo-box-handle')) {
-                    return el as HTMLElement;
-                }
-                const closest = (el as Element).closest?.('.apolo-box-handle');
-                if (closest) {
-                    return closest as HTMLElement;
-                }
-            }
-        }
-        if (typeof this.scroller?.querySelectorAll === 'function') {
-            const handles = this.scroller.querySelectorAll<HTMLElement>('.apolo-box-handle');
-            const tolerance = 6;
-            for (let i = 0; i < handles.length; i++) {
-                const handle = handles[i];
-                const rect = handle.getBoundingClientRect();
-                if (rect.width === 0 && rect.height === 0) continue;
-                if (
-                    clientX >= rect.left - tolerance &&
-                    clientX <= rect.right + tolerance &&
-                    clientY >= rect.top - tolerance &&
-                    clientY <= rect.bottom + tolerance
-                ) {
-                    return handle;
-                }
-            }
-        }
-        return null;
-    }
-
-    private toggleBoxMenuFromButton(actualBtn: HTMLElement): void {
-        if (actualBtn.dataset.apoloExpand && !this.focusView) {
-            this.openBoxFullscreen(actualBtn.dataset.apoloExpand);
-            return;
-        }
-        const now = Date.now();
-        if (now - this.lastBoxOptionsTapAt < 300) {
-            return;
-        }
-        this.lastBoxOptionsTapAt = now;
-        const boxId = actualBtn.dataset.apoloBoxId
-            || actualBtn.closest('.apolo-space-block')?.getAttribute('data-apolo-space-id')
-            || actualBtn.closest('.apolo-space-block')?.getAttribute('data-apolo-space')
-            || '';
-        if (boxId) {
-            if (this.boxMenu?.isOpen() && this.boxMenu.boxId === boxId) {
-                this.boxMenu.hide();
-            } else {
-                this.openBoxMenuFor(boxId, actualBtn);
-            }
-        }
-    }
-
-    private readonly onCanvasContextMenu = (event: MouseEvent | PointerEvent): void => {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation?.();
-
-        // Strictly reject non-pen pointers (mouse, touch)
-        if ('pointerType' in event && (event as any).pointerType && (event as any).pointerType !== 'pen') {
-            return;
-        }
-
-        // Only confirmed physical barrel button signals are allowed to cancel strokes or latch barrel state
-        const isConfirmedBarrel = this.penBarrelPressed || isConfirmedBarrelPress(event as any) || isStylusBarrelButton(event);
-        if (!isConfirmedBarrel) {
-            this.updateDebugHud(event, 'contextmenu-unconfirmed-ignored');
-            return;
-        }
-
-        // If the stylus has already demonstrated deliberate drawing movement (>8px from pointerdown),
-        // do NOT abort or discard the active stroke on stray contextmenu signals.
-        const hasMoved = hasDeliberateStylusMovement(
-            this.pointerDownStartPos,
-            { x: event.clientX, y: event.clientY },
-            8,
-        );
-        if (hasMoved) {
-            this.updateDebugHud(event, 'contextmenu-ignore-moving-stroke');
-            return;
-        }
-
-        // Confirmed stationary barrel press: cancel nascent stroke if drawing
-        if (this.isDrawing) {
-            this.cancelActiveStroke();
-        }
-
-        this.isPenTipDown = false;
-        this.penBarrelPressed = true;
-        this.updateDebugHud(event, 'barrel-contextmenu');
-    };
 
     private isPenBarrelEvent(e: PointerEvent | MouseEvent): boolean {
         return isConfirmedBarrelPress(e as PointerEvent) || isStylusBarrelButton(e);
@@ -1522,7 +460,7 @@ export class CanvasController {
     private isEventInUiControl(event: Event): boolean {
         const target = event.target as { tagName?: string; closest?: (sel: string) => unknown } | null;
         if (!target) return false;
-        if (typeof Node !== 'undefined' && target instanceof Node && this.uiRoot?.contains(target)) {
+        if (typeof Node !== 'undefined' && target instanceof Node && this.ui.uiRoot?.contains(target)) {
             return true;
         }
         if (typeof target.closest === 'function' && target.closest('.apolo-ui')) {
@@ -1533,180 +471,45 @@ export class CanvasController {
     }
 
     private readonly onScrollerSuppressTextSelection = (event: Event): void => {
-        if (!this.penEnabled || this.options.readonly) return;
+        if (!this.tools.penEnabled || this.options.readonly) return;
         if (this.isEventInUiControl(event)) return;
         event.preventDefault();
         event.stopPropagation();
     };
 
-    private readonly onCanvasPointerDownHandleCheck = (event: PointerEvent): void => {
-        if (event.pointerType === 'pen') {
-            this.isPenTipDown = true;
-            if (isConfirmedBarrelPress(event) || this.isPenBarrelEvent(event)) {
-                this.penBarrelPressed = true;
-                if (!this.isEventInUiControl(event)) {
-                    event.preventDefault();
-                }
-            } else {
-                this.penBarrelPressed = false;
-            }
-        }
-        this.lastPointerDownTime = performance.now();
-        this.pointerDownStartPos = { x: event.clientX, y: event.clientY };
-        this.updateDebugHud(event);
-
-        if (this.handledBoxEvents.has(event)) return;
-
-        const elements = (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function')
-            ? document.elementsFromPoint(event.clientX, event.clientY)
-            : [];
-
-        // 1. Check if tap is on top-left 3-dots options button
-        const optionsBtn = this.findBoxOptionsButtonAt(event.clientX, event.clientY);
-
-        // Instant menu dismissal if box menu is open and tap is outside it
-        if (this.boxMenu?.isOpen()) {
-            const isInsideMenu = (event.target instanceof Node && this.boxMenu.container.contains(event.target))
-                || elements.some(el => this.boxMenu?.container.contains(el));
-            if (!isInsideMenu && !optionsBtn) {
-                this.boxMenu.hide();
-            }
-        }
-
-        if (optionsBtn) {
-            this.handledBoxEvents.add(event);
-            event.preventDefault();
-            event.stopPropagation();
-            event.stopImmediatePropagation?.();
-            this.toggleBoxMenuFromButton(optionsBtn);
-            return;
-        }
-
-        // 2. Check if tap is on bottom drag handle
-        const handleEl = this.findBoxHandleAt(event.clientX, event.clientY);
-
-        if (handleEl) {
-            this.handledBoxEvents.add(event);
-            event.preventDefault();
-            event.stopPropagation();
-            event.stopImmediatePropagation?.();
-            this.startHandleDrag(event, handleEl);
-        }
-    };
-
-    private readonly onCanvasTouchStartHandleCheck = (event: TouchEvent): void => {
-        if (this.handledBoxEvents.has(event)) return;
-        const touch = event.touches?.[0] ?? event.changedTouches?.[0];
-        if (!touch) return;
-
-        const optionsBtn = this.findBoxOptionsButtonAt(touch.clientX, touch.clientY);
-        if (optionsBtn) {
-            this.handledBoxEvents.add(event);
-            event.preventDefault();
-            event.stopPropagation();
-            event.stopImmediatePropagation?.();
-            this.toggleBoxMenuFromButton(optionsBtn);
-            return;
-        }
-
-        const handleEl = this.findBoxHandleAt(touch.clientX, touch.clientY);
-        if (handleEl) {
-            this.handledBoxEvents.add(event);
-            event.stopPropagation();
-        }
-    };
-
-    private readonly onPointerMove = (e: PointerEvent): void => {
-        if (e.pointerType === 'pen') {
-            // Stylus barrel detection in hover (Windows Ink / W3C reports buttons & 32 / button 5;
-            // Android / DeX reports buttons & 2 / button 2).
-            const barrelHoverActive = !this.isPenTipDown && !this.isDrawing && isStylusHoverBarrel(e);
-
-            if (barrelHoverActive) {
-                if (!this.penBarrelPressed) {
-                    this.penBarrelPressed = true;
-                }
-                if (this.penEnabled && !this.isEventInUiControl(e)) {
-                    this.updateCursor(e);
-                }
-                this.updateDebugHud(e, 'hover-barrel');
-                e.preventDefault();
-                e.stopPropagation();
-                e.stopImmediatePropagation?.();
-                return;
-            }
-
-            if (this.penBarrelPressed && !barrelHoverActive) {
-                if (e.buttons === 0 || !this.isPenBarrelEvent(e)) {
-                    this.penBarrelPressed = false;
-                }
-            }
-        }
-
-        this.updateDebugHud(e);
-
-        if (!this.isDrawing) {
-            return;
-        }
-    };
-
-    private readonly onPointerUp = (e: PointerEvent): void => {
-        if (e.pointerType === 'pen') {
-            this.isPenTipDown = false;
-            if (!this.isPenBarrelEvent(e) || e.buttons === 0) this.penBarrelPressed = false;
-        } else if (e.buttons === 0) {
-            this.penBarrelPressed = false;
-        }
-        this.updateDebugHud(e);
-    };
-
-    private readonly onPointerCancel = (e: PointerEvent): void => {
-        if (e.pointerType === 'pen') {
-            this.isPenTipDown = false;
-        }
-        this.penBarrelPressed = false;
-        this.updateDebugHud(e);
-    };
-
-    private readonly onPointerLeave = this.onPointerCancel;
-
-    private readonly onLostPointerCapture = (e: PointerEvent): void => {
-        if (e.pointerType === 'pen') this.isPenTipDown = false;
-        this.updateDebugHud(e);
-    };
-
     public cancelActiveStroke(): void {
         this.input?.cancelActiveDrawing();
-        this.cancel();
+        this.drawing.cancel();
     }
 
     public setSpenDebugHud(enabled: boolean): void {
         if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
         this.metrics?.stop();
         this.metrics = undefined;
-        this.debugHudLogs.length = 0;
-        this.lastDebugUpdate = -Infinity;
-        this.showSpenDebugHud = enabled;
-        this.debugInputHudEl?.remove();
-        this.debugInputHudEl = null;
+        this.hosts.focus = undefined;
+        this.hud.logs.length = 0;
+        this.hud.lastUpdate = -Infinity;
+        this.hud.enabled = enabled;
+        this.hud.element?.remove();
+        this.hud.element = null;
         if (enabled) this.ensureDebugHud();
     }
 
     public toggleSpenDebugHud(): boolean {
-        this.setSpenDebugHud(!this.showSpenDebugHud);
-        return this.showSpenDebugHud;
+        this.setSpenDebugHud(!this.hud.enabled);
+        return this.hud.enabled;
     }
 
     private ensureDebugHud(): void {
-        if (this.debugInputHudEl) return;
+        if (this.hud.element) return;
         this.metrics = new TabletMetrics(() => this.refreshMetrics());
         this.persistence.setProfile?.(this.file.path, this.metrics.profile);
         const hud = document.createElement('div');
         hud.className = 'apolo-spen-debug-hud';
         hud.style.cssText = 'position:absolute;bottom:12px;left:12px;z-index:1000;pointer-events:none;font:11px/1.3 monospace;white-space:pre;background:rgba(0,0,0,0.75);color:#00ff66;padding:6px 10px;border-radius:6px;border:1px solid rgba(0,255,102,0.4)';
         hud.textContent = 'S-Pen HUD Activo — Esperando eventos...';
-        this.uiRoot.appendChild(hud);
-        this.debugInputHudEl = hud;
+        this.ui.uiRoot.appendChild(hud);
+        this.hud.element = hud;
         hud.style.maxWidth = 'calc(100% - 24px)';
         hud.style.overflow = 'hidden';
         this.refreshMetrics();
@@ -1716,339 +519,53 @@ export class CanvasController {
         if (!this.metrics) return;
         const bytes = (canvas: HTMLCanvasElement | null) => canvas ? canvas.width * canvas.height * 4 : 0;
         let cache = 0;
-        for (const bitmap of this.strokeCache.values()) cache += bytes(bitmap);
+        for (const bitmap of this.renderer.strokeCache.values()) cache += bytes(bitmap);
         const breakdownBytes = {
             layers: bytes(this.canvas) + bytes(this.dryCanvas) + bytes(this.highlighterDryCanvas),
-            live: bytes(this.liveBakeState.liveBakeCanvas),
+            live: bytes(this.drawing.liveBakeState.liveBakeCanvas),
             cache, transitions: this.focus.totalMemoryBytes,
         };
         let visibleStrokes = 0;
         // paintInner includes a 200px prefetch margin. Report only the screen rectangle.
         const { clientWidth, clientHeight } = this.viewport;
         const left = this.currentScrollLeft, top = this.currentScrollTop;
-        const onscreen = this.index.query({
+        const onscreen = this.docSession.index.query({
             minX: left / this.zoom, minY: top / this.zoom,
             maxX: (left + clientWidth) / this.zoom, maxY: (top + clientHeight) / this.zoom,
         }, []);
         for (const stroke of onscreen) if (stroke.type === 'stroke') visibleStrokes++;
         return this.metrics.snapshot({
             visibleStrokes, breakdownBytes, bitmapBytes: this.metrics.profile.memory(breakdownBytes), pendingNotes: this.persistence.pendingCount ?? 0,
-            zoomPercent: Math.round(100 * (this.focusView ? this.focusCamera.zoom : this.zoom)),
-            focus: !!this.focusView,
+            zoomPercent: Math.round(100 * (this.focus.view ? this.focus.camera.zoom : this.zoom)),
+            focus: !!this.focus.view,
         }, includeProfile);
     }
 
     refreshMetrics(): void {
         const data = this.diagnosticReport(false);
-        if (!data || !this.debugInputHudEl) return;
+        if (!data || !this.hud.element) return;
         const f = data.frames[data.activity];
-        this.metricLabel = [
+        this.hud.label = [
             data.activity + ' · ' + (f.fps ?? '—') + ' FPS · p95 ' + (f.p95Ms ?? '—') + ' ms',
             'Lápiz p95 ' + (data.eventToPaint.p95Ms ?? '—') + ' ms · ' + data.visibleStrokes + ' trazos',
             (data.bitmapBytes / 1048576).toFixed(1) + ' MiB · ' + data.rejectedTouches + ' rechazos · ' + data.pendingNotes + ' pendientes',
         ].join('\n');
-        this.debugInputHudEl.textContent = [this.metricLabel, ...this.debugHudLogs].join('\n');
+        this.hud.element.textContent = [this.hud.label, ...this.hud.logs].join('\n');
     }
 
     private updateDebugHud(e: PointerEvent | MouseEvent, context?: string): void {
-        if (!this.showSpenDebugHud) return;
+        if (!this.hud.enabled) return;
         this.ensureDebugHud();
-        if (!this.debugInputHudEl) return;
+        if (!this.hud.element) return;
         const now = performance.now();
-        if (e.type === 'pointermove' && !context && now - this.lastDebugUpdate < 150) return;
-        this.lastDebugUpdate = now;
+        if (e.type === 'pointermove' && !context && now - this.hud.lastUpdate < 150) return;
+        this.hud.lastUpdate = now;
         const pEvent = e as PointerEvent;
         const press = typeof pEvent.pressure === 'number' ? pEvent.pressure.toFixed(2) : '0.00';
-        const line = `[${e.type}${context ? ` (${context})` : ''}] ptr=${pEvent.pointerType ?? 'mouse'} btn=${e.button ?? -1} btns=${e.buttons ?? 0} p=${press} tipDown=${this.isPenTipDown} barrel=${this.penBarrelPressed}`;
-        this.debugHudLogs.push(line);
-        if (this.debugHudLogs.length > 4) this.debugHudLogs.shift();
-        this.debugInputHudEl.textContent = [this.metricLabel, ...this.debugHudLogs].join('\n');
-    }
-
-    private startHandleDrag(event: PointerEvent, handleEl: HTMLElement): void {
-        const boxId = handleEl.dataset.apoloHandleId
-            || handleEl.closest('.apolo-space-block')?.getAttribute('data-apolo-space-id')
-            || handleEl.closest('.apolo-space-block')?.getAttribute('data-apolo-space')
-            || '';
-        if (!boxId) return;
-
-        this.recordHistory();
-
-        const spaceEl = handleEl.closest<HTMLElement>('.apolo-space, .apolo-space-block');
-        if (spaceEl) {
-            spaceEl.classList.add('is-resizing');
-        }
-
-        handleEl.classList.add('is-dragging');
-        const currentHeight = BoxRegistry.getHeight(boxId)
-            ?? (handleEl.parentElement ? handleEl.parentElement.offsetHeight : 120);
-
-        const minAllowedHeight = this.getBoxMinimumHeight(boxId);
-
-        this.activeHandleDrag = {
-            boxId,
-            startY: event.clientY,
-            initialHeight: currentHeight,
-            minAllowedHeight,
-            hasMoved: false,
-            pointerId: event.pointerId,
-            handleEl,
-            spaceEl: spaceEl ?? null,
-        };
-
-        try {
-            this.canvas.setPointerCapture(event.pointerId);
-        } catch { /* best effort */ }
-    }
-
-    private readonly onWindowPointerMoveHandleDrag = (event: PointerEvent): void => {
-        if (!this.activeHandleDrag || event.pointerId !== this.activeHandleDrag.pointerId) return;
-        const deltaY = (event.clientY - this.activeHandleDrag.startY) / this.zoom;
-        if (Math.abs(deltaY) > 3) {
-            this.activeHandleDrag.hasMoved = true;
-        }
-
-        if (this.activeHandleDrag.hasMoved) {
-            event.preventDefault();
-            const minH = this.activeHandleDrag.minAllowedHeight;
-            const newHeight = Math.max(minH, Math.min(3000, Math.round(this.activeHandleDrag.initialHeight + deltaY)));
-            this.applyBoxHeight(this.activeHandleDrag.boxId, newHeight);
-        }
-    };
-
-    private readonly onWindowPointerUpHandleDrag = (event: PointerEvent): void => {
-        if (!this.activeHandleDrag || event.pointerId !== this.activeHandleDrag.pointerId) return;
-        const drag = this.activeHandleDrag;
-        this.activeHandleDrag = null;
-        drag.handleEl.classList.remove('is-dragging');
-        if (drag.spaceEl) {
-            drag.spaceEl.classList.remove('is-resizing');
-        }
-
-        try {
-            if (this.canvas.hasPointerCapture(event.pointerId)) {
-                this.canvas.releasePointerCapture(event.pointerId);
-            }
-        } catch { /* best effort */ }
-
-        if (drag.hasMoved) {
-            // Drag completed: commit mutation and persist
-            const finalHeight = BoxRegistry.getHeight(drag.boxId) ?? drag.initialHeight;
-            this.queueSpaceMutation({ type: 'update', id: drag.boxId, height: finalHeight });
-            this.persistSoon();
-        }
-        // Notice: bottom handle is strictly for manual drag; no menu popup on tap
-    };
-
-    private checkAutoScroll(event: PointerEvent): void {
-        if (this.focusView) return;
-        const scrollerRect = this.scroller.getBoundingClientRect();
-        const bottomThreshold = scrollerRect.bottom - 60;
-        const topThreshold = scrollerRect.top + 40;
-
-        if (event.clientY > bottomThreshold) {
-            const dist = scrollerRect.bottom - event.clientY;
-            const delta = Math.min(20, Math.max(4, Math.round((60 - dist) / 2)));
-            this.scroller.scrollTop += delta;
-        } else if (event.clientY < topThreshold && this.scroller.scrollTop > 0) {
-            const dist = event.clientY - scrollerRect.top;
-            const delta = Math.min(20, Math.max(4, Math.round((40 - dist) / 2)));
-            this.scroller.scrollTop = Math.max(0, this.scroller.scrollTop - delta);
-        }
-    }
-
-    private checkAutoGrowth(rawPoints: Point[]): void {
-        if (this.focusView && this.focusedBoxId) {
-            if (this.tool !== 'pen' && this.tool !== 'highlighter' || this.movingSelection || this.barrelActive) return;
-            const bottom = rawPoints.reduce((max, pt) => Math.max(max, (pt.y + this.currentScrollTop) / this.zoom), 0);
-            this.reserveFocusSpace(bottom);
-            return;
-        }
-        if (!this.activeAnchor || !this.activeAnchor.blockId.startsWith('space:') || rawPoints.length === 0) return;
-        const spaceId = this.activeAnchor.blockId.slice(6);
-        const boxEl = this.findSpaceElementById(spaceId);
-        if (!boxEl) return;
-
-        const scrollerRect = this.scroller.getBoundingClientRect();
-        const boxTop = this.activeBlockTop > 0
-            ? this.activeBlockTop
-            : (boxEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom;
-        const currentHeight = BoxRegistry.getHeight(spaceId) ?? boxEl.offsetHeight;
-
-        let maxDocY = 0;
-        for (let i = 0; i < rawPoints.length; i++) {
-            const docY = (rawPoints[i].y + this.currentScrollTop) / this.zoom;
-            if (docY > maxDocY) maxDocY = docY;
-        }
-
-        const yInBox = maxDocY - boxTop;
-        const TRIGGER_MARGIN = 40; // Umbral de anticipación en px antes del fondo
-
-        if (yInBox + TRIGGER_MARGIN > currentHeight) {
-            const neededHeight = Math.min(3000, Math.ceil(yInBox + TRIGGER_MARGIN));
-            // Apply continuous growth smoothly when needed increment >= 10px
-            if (neededHeight > currentHeight + 10) {
-                this.applyBoxHeight(spaceId, neededHeight);
-            }
-        }
-    }
-
-    private checkAndFixDuplicateBoxIds(): void {
-        if (!this.editor) return;
-        const cm = (this.editor as any)?.cm as EditorView | undefined;
-        if (!cm || !cm.state || !cm.state.doc) return;
-        const doc = cm.state.doc;
-        const seenIds = new Set<string>();
-        const changes: { from: number; to: number; insert: string }[] = [];
-
-        for (let l = 1; l <= doc.lines; l++) {
-            const line = doc.line(l);
-            const match = line.text.match(/data-apolo-space(?:-id)?=["']([^"']+)["']/i);
-            if (match) {
-                const id = match[1];
-                if (seenIds.has(id)) {
-                    // Duplicate box ID found in editor! Generate clean unique ID
-                    const newId = 'c_' + Math.random().toString(36).slice(2, 8);
-                    const prevH = BoxRegistry.getHeight(id) ?? 280;
-                    BoxRegistry.setHeight(newId, prevH);
-                    BoxRegistry.setGridStyle(newId, BoxRegistry.getGridStyle(id));
-                    BoxRegistry.setBgTheme(newId, BoxRegistry.getBgTheme(id));
-                    BoxRegistry.setAccentColor(newId, BoxRegistry.getAccentColor(id));
-                    BoxRegistry.setGridDensity(newId, BoxRegistry.getGridDensity(id));
-                    BoxRegistry.setBorderOutline(newId, BoxRegistry.isBorderOutline(id));
-
-                    const newLineText = line.text.replace(match[0], `data-apolo-space="${newId}"`);
-                    changes.push({ from: line.from, to: line.to, insert: newLineText });
-                    seenIds.add(newId);
-                } else {
-                    seenIds.add(id);
-                }
-            }
-        }
-
-        if (changes.length > 0) {
-            cm.dispatch({
-                changes,
-                annotations: Transaction.addToHistory.of(false),
-            });
-            cm.requestMeasure();
-        }
-    }
-
-    public syncBoxElements(): void {
-        if (this.focusView) return;
-        this.checkAndFixDuplicateBoxIds();
-        const boxEls = this.scroller.querySelectorAll<HTMLElement>(
-            '.apolo-space, .apolo-space-block, .apolo-space-widget, [data-apolo-space], [data-apolo-space-id]'
-        );
-        const isPreview = !!this.options.readonly || !!this.scroller.closest('.markdown-preview-view');
-        for (let i = 0; i < boxEls.length; i++) {
-            const el = boxEls[i];
-            const id = el.dataset.apoloSpace || el.dataset.apoloSpaceId || el.getAttribute('data-apolo-space') || el.getAttribute('data-apolo-space-id');
-            if (!id) continue;
-
-            const sidecarH = BoxRegistry.getHeight(id);
-            const dataH = el.dataset.h ? parseInt(el.dataset.h, 10) : undefined;
-            const h = Math.max(120, sidecarH ?? dataH ?? 120);
-            if (BoxRegistry.getHeight(id) === undefined) {
-                BoxRegistry.setHeight(id, h);
-            }
-
-            el.style.setProperty('height', `${h}px`, 'important');
-            el.style.setProperty('min-height', `${h}px`, 'important');
-            el.style.setProperty('display', 'block', 'important');
-            el.style.setProperty('width', '100%', 'important');
-            el.dataset.apoloHeight = String(h);
-            el.dataset.apoloSpace = id;
-            el.dataset.apoloSpaceId = id;
-            el.dataset.apoloGrid = BoxRegistry.isGridVisible(id) ? 'true' : 'false';
-            el.dataset.apoloGridStyle = BoxRegistry.getGridStyle(id);
-            el.dataset.apoloBgTheme = BoxRegistry.getBgTheme(id);
-            el.dataset.apoloAccent = BoxRegistry.getAccentColor(id);
-            el.dataset.apoloBorder = BoxRegistry.isBorderOutline(id) ? 'true' : 'false';
-            el.dataset.apoloSnap = (BoxRegistry.isSnapActive(id) || this.snapGrid) ? 'true' : 'false';
-            const density = BoxRegistry.getGridDensity(id) || this.document.boxes?.[id]?.gridDensity || this.gridDensity || 32;
-            el.dataset.apoloGridDensity = String(density);
-            const { width: contentWidth } = this.getContentGeometry();
-            const boxWidth = el.clientWidth || el.offsetWidth || contentWidth || 800;
-            if (boxWidth > 0 && density > 0) {
-                const stepPx = Math.round((boxWidth / density) * 100) / 100;
-                el.style.setProperty('--apolo-grid-step', `${stepPx}px`);
-            }
-
-            const effectiveBgTheme = BoxRegistry.getBgTheme(id);
-            el.dataset.apoloBgTheme = effectiveBgTheme;
-            const customBg = BoxRegistry.getCustomBgColor(id);
-            if (customBg) {
-                el.style.setProperty('background-color', customBg, 'important');
-            } else if (effectiveBgTheme === 'pitch-black') {
-                el.style.setProperty('background-color', '#000000', 'important');
-            } else if (effectiveBgTheme === 'graphite') {
-                el.style.setProperty('background-color', '#27272a', 'important');
-            } else if (effectiveBgTheme === 'transparent') {
-                el.style.setProperty('background-color', 'transparent', 'important');
-            } else {
-                el.style.removeProperty('background-color');
-            }
-
-            const embedWrapper = el.closest<HTMLElement>('.cm-embed-block');
-            if (embedWrapper) {
-                embedWrapper.style.setProperty('min-height', `${h}px`, 'important');
-            }
-
-            const existingHandle = el.querySelector<HTMLElement>('.apolo-box-handle');
-            const existingOptions = el.querySelector<HTMLElement>('.apolo-box-options-btn:not(.apolo-box-expand)');
-
-            const expand = el.querySelector<HTMLElement>('.apolo-box-expand');
-            if (isPreview) expand?.remove();
-            else if (!expand) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'apolo-box-options-btn apolo-box-expand';
-                button.dataset.apoloExpand = id;
-                button.setAttribute('aria-label', 'Enfocar canvas');
-                button.title = 'Enfocar canvas';
-                button.appendChild(createSvgIcon('focusIn', { size: 18 }));
-                button.addEventListener('click', () => this.openBoxFullscreen(id));
-                el.appendChild(button);
-            }
-
-            if (isPreview) {
-                if (existingHandle) existingHandle.remove();
-                if (existingOptions) existingOptions.remove();
-
-                const boxElements = this.document.elements.filter(e => e.blockId === `space:${id}`);
-                syncBoxPreviewSvg(el, id, boxElements, Math.round(boxWidth || 800), h, this.document.boxes?.[id]);
-            } else {
-                const existingPreviewSvg = el.querySelector<HTMLElement>('.apolo-box-preview-svg');
-                if (existingPreviewSvg) existingPreviewSvg.remove();
-
-                // 1. Subtle top-right 3-dots button
-                if (!existingOptions) {
-                    const optBtn = document.createElement('button');
-                    optBtn.className = 'apolo-box-options-btn';
-                    optBtn.type = 'button';
-                    optBtn.dataset.apoloBoxId = id;
-                    optBtn.setAttribute('aria-label', 'Opciones del espacio');
-                    optBtn.appendChild(createDotsIcon());
-                    el.appendChild(optBtn);
-                }
-
-                // 2. 44px touch-target bottom resize handle
-                if (!existingHandle) {
-                    const handle = document.createElement('div');
-                    handle.className = 'apolo-box-handle';
-                    handle.dataset.apoloHandleId = id;
-                    handle.setAttribute('role', 'button');
-                    handle.setAttribute('aria-label', 'Redimensionar caja de dibujo');
-
-                    const bar = document.createElement('div');
-                    bar.className = 'apolo-box-handle-bar';
-                    handle.appendChild(bar);
-                    el.appendChild(handle);
-                }
-            }
-        }
+        const line = `[${e.type}${context ? ` (${context})` : ''}] ptr=${pEvent.pointerType ?? 'mouse'} btn=${e.button ?? -1} btns=${e.buttons ?? 0} p=${press} tipDown=${this.drawing.isPenTipDown} barrel=${this.drawing.penBarrelPressed}`;
+        this.hud.logs.push(line);
+        if (this.hud.logs.length > 4) this.hud.logs.shift();
+        this.hud.element.textContent = [this.hud.label, ...this.hud.logs].join('\n');
     }
 
     private getSizerElement(): HTMLElement | null {
@@ -2064,1198 +581,238 @@ export class CanvasController {
         }
     }
 
-    private applyContentZoom(live = false): void {
-        if (this.focusView) return;
-        const sizer = this.getSizerElement();
-        if (!sizer) return;
-        this.camera.applyContentZoom(sizer, this.scroller, live, () => this.requestCmMeasure());
-    }
-
-    /** Expensive, once-per-gesture work: caches, spatial index, CodeMirror measure, crisp re-raster. */
-    private commitZoom(): void {
-        this.gestureDirty = false;
-        this.camera.endLiveTransform(this.layer);
-        this.blockPositionCache.clear();
-        this.rebuildIndex();
-        const cm = (this.editor as any)?.cm as EditorView | undefined;
-        cm?.requestMeasure?.();
-        this.renderDirty = true;
-        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
-        this.paint();
-    }
-
-    /** Max scroll from the real sizer size (works for any zoom). */
-    private scrollLimits(): { x: number; y: number } {
-        return this.camera.computeScrollLimits(
-            this.scroller.scrollWidth,
-            this.scroller.scrollHeight,
-            this.scroller.clientWidth,
-            this.scroller.clientHeight,
-        );
-    }
-
-    private setScrollForFocal(worldX: number, worldY: number, focalX: number, focalY: number): void {
-        this.camera.applyFocalScroll(this.scroller, worldX, worldY, focalX, focalY);
-    }
-
-    private cancelMotion(): void {
-        this.focusZoomTarget = null;
-        this.camera.cancelMotion(() => this.commitZoom());
-    }
-
-    /** Smooth animated zoom around a screen focal point (scroller-local px). */
-    private animateZoomTo(target: number, focalX: number, focalY: number, durationMs = 220): void {
-        this.camera.animateZoomTo(
-            target,
-            focalX,
-            focalY,
-            {
-                getScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-                setScroll: (left, top) => {
-                    this.scroller.scrollLeft = left;
-                    this.scroller.scrollTop = top;
-                },
-                onZoomStep: (z, live) => this.setZoomLevel(z, live),
-                onZoomCommit: () => this.commitZoom(),
-                scrollLimits: () => this.scrollLimits(),
-            },
-            durationMs,
-        );
-    }
-
-    private startFling(vx: number, vy: number): void {
-        this.camera.startFling(
-            vx,
-            vy,
-            () => ({ left: this.scroller.scrollLeft, top: this.scroller.scrollTop }),
-            (left, top) => {
-                this.scroller.scrollLeft = left;
-                this.scroller.scrollTop = top;
-            },
-        );
-    }
-
-    /** Two-finger tap: back to 100% if zoomed, otherwise fit the box under the fingers. */
-    private twoFingerTapToggle(cx: number, cy: number): void {
-        const scrollerRect = this.scroller.getBoundingClientRect();
-        const boxEls = Array.from(this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'));
-        const boxes = boxEls.map(el => {
-            const r = el.getBoundingClientRect();
-            return { left: r.left, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
-        });
-        const target = this.camera.computeTwoFingerTapTarget(
-            cx,
-            cy,
-            {
-                left: scrollerRect.left,
-                top: scrollerRect.top,
-                clientWidth: this.scroller.clientWidth,
-                clientHeight: this.scroller.clientHeight,
-            },
-            this.currentScrollLeft,
-            this.currentScrollTop,
-            boxes,
-        );
-        if (target.kind === 'reset') {
-            this.animateZoomTo(1, cx, cy);
-        } else if (target.kind === 'zoom-point') {
-            this.animateZoomTo(target.targetZoom, target.cx, target.cy);
-        } else {
-            this.camera.animateFitBox(
-                target.targetZoom,
-                target.worldX,
-                target.worldY,
-                target.focalX,
-                target.focalY,
-                {
-                    getScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-                    setScroll: (left, top) => {
-                        this.scroller.scrollLeft = left;
-                        this.scroller.scrollTop = top;
-                    },
-                    onZoomStep: (z, live) => this.setZoomLevel(z, live),
-                    onZoomCommit: () => this.commitZoom(),
-                    scrollLimits: () => this.scrollLimits(),
-                },
-                240,
-            );
-        }
-    }
-
-    private setZoomLevel(newZoom: number, live = false): void {
-        const clampedZoom = clampZoom(newZoom);
-        if (Math.abs(clampedZoom - this.zoom) < 0.001) return;
-        if (live) {
-            if (!this.camera.isLiveTransforming) {
-                if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
-                if (this.renderDirty) this.paint();
-                this.camera.beginLiveTransform(this.layer, this.getSizerElement(), this.scroller, this.lastPaintState ?? { zoom: this.zoom, sx: this.currentScrollLeft, sy: this.currentScrollTop });
-            }
-        }
-        this.metrics?.mark('zoom');
-        this.zoom = clampedZoom;
-        this.applyContentZoom(live);
-        if (live) {
-            this.camera.updateLiveTransform(this.layer);
-        } else {
-            this.camera.endLiveTransform(this.layer);
-        }
-        if (!live) {
-            this.blockPositionCache.clear();
-            this.rebuildIndex();
-        }
-        this.zoomPill?.setZoom(this.zoom);
-        this.options.eventBus?.emit('zoom:changed', this.zoom);
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
-    }
-
-    private readonly onWheel = (event: WheelEvent): void => {
-        if (this.focusView) {
-            event.preventDefault();
-            this.cancelMotion();
-            if (this.activeStart) return;
-            const rect = this.viewport.getBoundingClientRect();
-            this.focusCamera = this.camera.computeFocusWheel(
-                this.focusCamera,
-                event.deltaX,
-                event.deltaY,
-                event.ctrlKey || event.metaKey,
-                {
-                    x: event.clientX - rect.left - rect.width / 2,
-                    y: event.clientY - rect.top - rect.height / 2,
-                },
-            );
-            this.applyFocusedBoxCamera();
-            return;
-        }
-        if (event.ctrlKey || event.metaKey) {
-            event.preventDefault();
-            this.cancelMotion();
-            const rect = this.scroller.getBoundingClientRect();
-            const mouseX = event.clientX - rect.left;
-            const mouseY = event.clientY - rect.top;
-            const res = this.camera.computeEditorWheelZoom(
-                event.deltaY,
-                mouseX,
-                mouseY,
-                this.currentScrollLeft,
-                this.currentScrollTop,
-            );
-            if (!res) return;
-
-            this.gestureDirty = true;
-            this.setZoomLevel(res.newZoom, true);
-            this.setScrollForFocal(res.worldX, res.worldY, mouseX, mouseY);
-            this.camera.scheduleWheelCommit(120, () => this.commitZoom());
-        }
-    };
-
     private getFocusHost(): FocusSessionHost {
-        return this.focusHost ??= {
+        const metrics = this.metrics;
+        return this.hosts.focus ??= {
             isReadonly: () => Boolean(this.options.readonly),
             isDestroyed: () => this.destroyed,
-            hasActiveStroke: () => Boolean(this.activeStart),
-            getNoteZoom: () => this.noteZoom,
+            hasActiveStroke: () => Boolean(this.drawing.activeStart),
+            getNoteZoom: () => this.camera.zoom,
             getCurrentZoom: () => this.zoom,
             getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-            getScroller: () => this.scroller,
-            getUiRoot: () => this.uiRoot,
-            getLayer: () => this.layer,
-            getCanvas: () => this.canvas,
-            getFreezeSources: () => [this.highlighterDryCanvas, this.dryCanvas],
+            surface: {
+                scroller: this.scroller,
+                uiRoot: this.ui.uiRoot,
+                layer: this.layer,
+                canvas: this.canvas,
+                freezeSources: [this.highlighterDryCanvas, this.dryCanvas],
+            },
             getLayerCopyBytes: () => 4 * (
                 this.dryCanvas.width * this.dryCanvas.height
                 + this.highlighterDryCanvas.width * this.highlighterDryCanvas.height
             ),
-            getDocumentUpdatedAt: () => this.document.updatedAt ?? 0,
+            getDocumentUpdatedAt: () => this.docSession.document.updatedAt ?? 0,
             isDarkTheme: () => typeof globalThis.document !== 'undefined' ? isDarkTheme() : false,
-            findSpaceElementById: (boxId) => this.findSpaceElementById(boxId),
+            findSpaceElementById: (boxId) => this.boxes.findSpaceElementById(boxId),
             getInitialBoxHeight: (boxId, source) => BoxRegistry.getHeight(boxId) ?? source.offsetHeight,
-            getStoredBoxHeight: (boxId) => BoxRegistry.getHeight(boxId) ?? this.document.boxes?.[boxId]?.height ?? 120,
-            getBoxInkBottom: (boxId) => this.getBoxInkBottom(boxId),
-            getToolbarSlot: () => this.toolbar?.getSlot() ?? this.toolbarSlot,
-            getPenEnabled: () => this.penEnabled,
+            getStoredBoxHeight: (boxId) => BoxRegistry.getHeight(boxId) ?? this.docSession.document.boxes?.[boxId]?.height ?? 120,
+            getBoxInkBottom: (boxId) => this.boxes.getBoxInkBottom(boxId),
+            getToolbarSlot: () => this.ui.toolbar?.getSlot() ?? this.ui.toolbarSlot,
+            getPenEnabled: () => this.tools.penEnabled,
             setSurfacePen: (value) => this.setSurfacePen(value),
-            isBoxMenuOpen: () => Boolean(this.boxMenu?.isOpen()),
-            hideBoxMenu: () => this.boxMenu?.hide(),
-            openBoxMenuFor: (boxId, anchor) => this.openBoxMenuFor(boxId, anchor),
-            isEstucheOpen: () => Boolean(this.estuche?.isOpen()),
-            closeEstuche: () => this.estuche?.close(),
-            shouldCommitActiveStrokeOnExit: () => this.tool !== 'shape' || this.barrelActive || this.movingSelection,
-            commitActiveStroke: () => this.commitActiveStroke(),
-            onCanvasContextMenu: this.onCanvasContextMenu,
-            cancelMotion: () => this.cancelMotion(),
+            isBoxMenuOpen: () => Boolean(this.ui.boxMenu?.isOpen()),
+            hideBoxMenu: () => this.ui.boxMenu?.hide(),
+            openBoxMenuFor: (boxId, anchor) => this.boxes.openBoxMenuFor(boxId, anchor),
+            isEstucheOpen: () => Boolean(this.ui.estuche?.isOpen()),
+            closeEstuche: () => this.ui.estuche?.close(),
+            shouldCommitActiveStrokeOnExit: () => this.tools.tool !== 'shape' || this.drawing.barrelActive || this.drawing.movingSelection,
+            commitActiveStroke: () => this.drawing.commitActiveStroke(),
+            onCanvasContextMenu: this.boxes.onCanvasContextMenu,
+            cancelMotion: () => this.navigation.cancelMotion(),
             clearWheelCommitTimer: () => this.camera.clearWheelCommitTimer(),
             clearSurfaceInteraction: () => this.clearSurfaceInteraction(),
-            markFocusBoundary: () => this.historyManager.markFocusBoundary(),
-            clearFocusBoundary: () => this.historyManager.clearFocusBoundary(),
-            canUndo: () => this.canUndo(),
-            canRedo: () => this.canRedo(),
-            setToolbarFocusBounds: (bounds) => this.toolbar?.setFocusBounds(bounds),
-            setToolbarHistory: (canUndo, canRedo) => this.toolbar?.setHistory(canUndo, canRedo),
-            recalculateToolbarLayout: () => this.toolbar?.recalculateLayout(),
-            setZoomPill: (zoom) => this.zoomPill?.setZoom(zoom),
-            updateLassoMenuViewport: (zoom, scrollLeft, scrollTop) => this.lassoMenu?.updateViewport(zoom, scrollLeft, scrollTop),
-            setZoomAnimRaf: (raf) => { this.zoomAnimRaf = raf; },
-            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
+            markFocusBoundary: () => this.docSession.history.markFocusBoundary(),
+            clearFocusBoundary: () => this.docSession.history.clearFocusBoundary(),
+            canUndo: () => this.docSession.canUndo(),
+            canRedo: () => this.docSession.canRedo(),
+            setToolbarFocusBounds: (bounds) => this.ui.toolbar?.setFocusBounds(bounds),
+            setToolbarHistory: (canUndo, canRedo) => this.ui.toolbar?.setHistory(canUndo, canRedo),
+            recalculateToolbarLayout: () => this.ui.toolbar?.recalculateLayout(),
+            setZoomPill: (zoom) => this.ui.zoomPill?.setZoom(zoom),
+            updateLassoMenuViewport: (zoom, scrollLeft, scrollTop) => this.ui.lassoMenu?.updateViewport(zoom, scrollLeft, scrollTop),
+            setZoomAnimRaf: (raf) => { this.camera.activeZoomAnimRaf = raf; },
+            markRenderDirty: (dirty) => { this.renderer.renderDirty = dirty; },
             schedulePaint: () => this.schedulePaint(),
-            paint: () => this.paint(),
+            paint: () => this.renderer.paint(this.getRendererHost()),
             resize: () => this.resize(),
-            rebuildIndex: () => this.rebuildIndex(),
-            clearBlockPositionCache: () => this.blockPositionCache.clear(),
+            rebuildIndex: () => this.docSession.rebuildIndex(this.getDocHost()),
+            clearBlockPositionCache: () => this.editorAdapter.blockPositionCache.clear(),
             onBoxHeightGrown: (boxId, neededHeight) => {
-                this.applyBoxHeight(boxId, neededHeight);
-                this.queueSpaceMutation({ type: 'update', id: boxId, height: neededHeight });
-                this.persistSoon();
+                this.boxes.applyBoxHeight(boxId, neededHeight);
+                this.boxes.queueSpaceMutation({ type: 'update', id: boxId, height: neededHeight });
+                this.docSession.persistSoon(this.getDocHost());
             },
             flushPersistence: () => {
-                void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
+                void this.persistence.flush(this.file.path).catch(() => this.ui.toast?.show('No se pudo guardar la tinta'));
             },
-            metrics: this.metrics ? {
-                time: (name, fn) => this.metrics!.profile.time(name, fn),
-                finish: (name, start) => this.metrics!.profile.finish(name, start),
-                mark: (event) => this.metrics!.mark(event),
-                onFocusEntry: () => { this.metrics!.focusEntries++; },
+            metrics: metrics ? {
+                time: (name, fn) => metrics.profile.time(name, fn),
+                finish: (name, start) => metrics.profile.finish(name, start),
+                mark: (event) => metrics.mark(event),
+                onFocusEntry: () => { metrics.focusEntries++; },
             } : undefined,
         };
     }
 
-    private applyFocusedBoxCamera(): void {
-        this.focus.applyCamera(this.getFocusHost());
-    }
-
-    private animateFocusZoom(target: number): void {
-        this.focus.animateZoomForHost(target, this.getFocusHost());
-    }
-
-    private stepZoom(dir: number): void {
-        if (this.focusView) {
-            this.animateFocusZoom((this.focusZoomTarget ?? this.focusCamera.zoom) * 1.25 ** dir);
-            return;
-        }
-        const nextLevel = this.camera.computeStepZoom(dir);
-        if (nextLevel === null) return;
-        this.cancelMotion();
-        this.animateZoomTo(nextLevel, this.scroller.clientWidth / 2, this.scroller.clientHeight / 2);
-    }
-
-    private selectColorSlot(index: number): void {
-        const paletteKey = this.tool === 'highlighter' ? 'highlighter' : (this.tool === 'shape' ? 'shape' : 'pen');
-        this.activeColorSlots[paletteKey] = index;
-        this.activeFavoriteIndex = index;
-        this.toolState[paletteKey].activeSlotIndex = index;
-        const color = this.toolPalettes[paletteKey]?.colors[index] ?? this.favorites[index]?.color ?? '#1F4FD8';
-        if (paletteKey === 'highlighter') {
-            const op = (this.toolPalettes.highlighter.opacities[index] ?? 75) / 100;
-            this.style.opacity = op;
-            this.toolState.highlighter.opacity = op;
-        } else if (paletteKey === 'pen') {
-            const op = (this.toolPalettes.pen.opacities[index] ?? 100) / 100;
-            this.style.opacity = op;
-            this.toolState.pen.opacity = op;
-        } else if (paletteKey === 'shape') {
-            const op = (this.toolPalettes.shape.opacities[index] ?? 100) / 100;
-            this.style.opacity = op;
-            this.toolState.shape.opacity = op;
-            this.applyStyleToSelectedShapes({ opacity: op, color });
-        }
-        this.setInkColor(color);
-        // Note: strictly only changes ink color; does NOT alter current tool, profile, or width
-    }
-
-    private updateToolPaletteColor(
-        toolKey: 'pen' | 'highlighter' | 'shape',
-        slotIdx: number,
-        newColor: string,
-        opacity: number
-    ): void {
-        if (!this.toolPalettes[toolKey]) return;
-        this.toolPalettes[toolKey].colors[slotIdx] = newColor;
-        this.toolPalettes[toolKey].opacities[slotIdx] = opacity;
-        this.activeColorSlots[toolKey] = slotIdx;
-        this.activeFavoriteIndex = slotIdx;
-
-        this.toolState[toolKey].palette.colors[slotIdx] = newColor;
-        this.toolState[toolKey].palette.opacities[slotIdx] = opacity;
-        this.toolState[toolKey].activeSlotIndex = slotIdx;
-        this.toolState[toolKey].color = newColor;
-        const normOp = opacity > 1 ? opacity / 100 : Math.max(0, Math.min(1, opacity));
-        this.toolState[toolKey].opacity = normOp;
-        this.style.opacity = normOp;
-        if (toolKey === 'shape') {
-            this.applyStyleToSelectedShapes({ opacity: normOp, color: newColor });
-        }
-
-        // Keep favorites in sync if pen palette changed
-        if (toolKey === 'pen' && this.favorites[slotIdx]) {
-            this.favorites[slotIdx].color = newColor;
-            this.options.onFavoritesChange?.(this.favorites);
-        }
-
-        this.options.onToolPalettesChange?.(this.toolPalettes);
-        this.setInkColor(newColor);
-    }
-
-    private applyFavorite(index: number): void {
-        const fav = this.favorites[index];
-        if (!fav) return;
-        this.activeFavoriteIndex = index;
-        this.setTool(fav.profile === 'hlr' || fav.profile === 'hlf' ? 'highlighter' : 'pen');
-        this.applyPenProfile(fav.profile);
-        this.setInkColor(fav.color);
-        this.setWidth(fav.width);
-        this.toolbar?.setFavorites(this.favorites, this.activeFavoriteIndex);
-        this.toast?.show(`Favorito ${index + 1} seleccionado`);
-    }
-
-    private saveFavoriteAt(index: number): void {
-        this.favorites[index] = {
-            profile: this.penProfileId,
-            color: this.style.color,
-            width: this.style.width,
-        };
-        this.activeFavoriteIndex = index;
-        this.toolbar?.setFavorites(this.favorites, this.activeFavoriteIndex);
-        this.options.onFavoritesChange?.(this.favorites);
-        this.toast?.show(`Favorito ${index + 1} guardado`);
-    }
-
-    public getActiveToolFavorites(): ToolFavoritePreset[] {
-        if (!this.toolState) return [];
-        return getCanonicalFavorites(this.toolState, this.tool as FavoritableTool);
-    }
-
-    public getCurrentToolSlice(): any {
-        if (this.tool === 'pen') {
-            return {
-                tool: 'pen',
-                profileId: this.penProfileId,
-                color: this.style.color,
-                width: this.style.width,
-                opacity: this.style.opacity ?? 1,
-                pattern: this.style.pattern ?? 'solid',
-                straightenLines: Boolean(this.straightenLines),
-                smoothing: this.smoothing,
-            };
-        }
-        if (this.tool === 'highlighter') {
-            return {
-                tool: 'highlighter',
-                profileId: this.penProfileId === 'hlf' ? 'hlf' : 'hlr',
-                color: this.style.color,
-                width: this.style.width,
-                opacity: this.style.opacity ?? 0.75,
-                pattern: this.style.pattern ?? 'solid',
-                straightenLines: Boolean(this.straightenLines),
-            };
-        }
-        if (this.tool === 'shape') {
-            return {
-                tool: 'shape',
-                shapeType: this.shapeType,
-                color: this.style.color,
-                width: this.style.width,
-                opacity: this.style.opacity ?? 1,
-                pattern: this.style.pattern ?? 'solid',
-                fillEnabled: Boolean(this.toolState.shape.fillEnabled),
-                fillColor: this.toolState.shape.fillColor,
-                fillOpacity: this.toolState.shape.fillOpacity,
-            };
-        }
-        return null;
-    }
-
-    public isCurrentToolFavorited(): boolean {
-        const slice = this.getCurrentToolSlice();
-        if (!slice) return false;
-        const list = this.getActiveToolFavorites();
-        return Boolean(findMatchingFavorite(list, slice));
-    }
-
-    public syncEstucheFavoriteState(): void {
-        if (!this.estuche) return;
-        const tool = this.tool;
-        if (tool === 'pen' || tool === 'highlighter' || tool === 'shape') {
-            const favorites = this.getActiveToolFavorites();
-            const isCurrentFavorite = this.isCurrentToolFavorited();
-            this.estuche.updateState({
-                favorites,
-                isCurrentFavorite,
-                strokeFavoriteProfiles: this.toolState.strokeFavoriteProfiles,
-                activeStrokeProfileId: this.toolState.activeStrokeProfileId,
-                shapeFavoriteProfiles: this.toolState.shapeFavoriteProfiles,
-                activeShapeProfileId: this.toolState.activeShapeProfileId,
-                syncFavoriteProfiles: this.toolState.syncFavoriteProfiles,
-            });
-        }
-    }
-
-    public toggleFavorite(): void {
-        const tool = this.tool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        const slice = this.getCurrentToolSlice();
-        if (!slice) return;
-
-        const currentList = this.getActiveToolFavorites();
-        const result = toggleFavoritePreset(currentList, slice);
-        setCanonicalFavorites(this.toolState, tool, result.updatedList);
-
-        this.syncEstucheFavoriteState();
-        this.notifyToolStateChange();
-        this.options.onToggleFavorite?.();
-        if (result.added) {
-            this.toast?.show('Guardado en favoritos');
-        } else if (result.removedId) {
-            this.toast?.show('Eliminado de favoritos');
-        }
-    }
-
-    public applyToolFavoritePreset(preset: ToolFavoritePreset): void {
-        // Arming a favorite configures the tool; it must not restyle a selected shape.
-        this.suppressSelectionStyleSync = true;
-        try {
-            this.applyToolFavoritePresetInner(preset);
-        } finally {
-            this.suppressSelectionStyleSync = false;
-        }
-    }
-
-    private applyToolFavoritePresetInner(preset: ToolFavoritePreset): void {
-        if (this.tool !== preset.tool) this.setTool(preset.tool, false);
-
-        if (preset.tool === 'pen' || preset.tool === 'highlighter') {
-            const targetState = preset.tool === 'pen' ? this.toolState.pen : this.toolState.highlighter;
-            this.applyPenProfile(preset.profileId);
-            this.setInkColor(preset.color);
-            this.setWidth(preset.width);
-            if (preset.opacity !== undefined) {
-                this.style.opacity = preset.opacity;
-                targetState.opacity = preset.opacity;
-            }
-            if (preset.pattern) {
-                this.style.pattern = preset.pattern;
-                targetState.pattern = preset.pattern;
-            }
-            if (preset.straightenLines !== undefined) this.setStraightenLines(preset.straightenLines);
-            if (preset.tool === 'pen' && preset.smoothing !== undefined) {
-                this.smoothing = preset.smoothing;
-                this.toolState.pen.smoothing = preset.smoothing;
-            }
-        } else if (preset.tool === 'shape') {
-            this.shapeType = preset.shapeType;
-            this.toolState.shape.shapeType = preset.shapeType;
-            this.toolbar?.setShape(preset.shapeType);
-            this.toolbar?.setTool('shape', preset.shapeType);
-            this.setInkColor(preset.color);
-            this.setWidth(preset.width);
-            if (preset.opacity !== undefined) {
-                this.style.opacity = preset.opacity;
-                this.toolState.shape.opacity = preset.opacity;
-            }
-            if (preset.pattern) {
-                this.style.pattern = preset.pattern;
-                this.toolState.shape.pattern = preset.pattern;
-            }
-            if (preset.fillEnabled !== undefined) this.toolState.shape.fillEnabled = preset.fillEnabled;
-            if (preset.fillColor !== undefined) this.toolState.shape.fillColor = preset.fillColor;
-            if (preset.fillOpacity !== undefined) this.toolState.shape.fillOpacity = preset.fillOpacity;
-            if (preset.fillPattern !== undefined) this.toolState.shape.fillPattern = preset.fillPattern;
-            if (preset.fillDensity !== undefined) this.toolState.shape.fillDensity = preset.fillDensity;
-            if (preset.regularize !== undefined) this.toolState.shape.regularize = preset.regularize;
-        }
-
-        this.toolbar?.setStyle(this.style.color, this.style.width, this.penProfileId);
-        this.estuche?.updateState({
-            tool: this.tool,
-            color: this.style.color,
-            width: this.style.width,
-            profileId: this.penProfileId,
-            pattern: this.style.pattern,
-            lineStyle: this.style.pattern,
-            straightenLines: this.straightenLines,
-            shapeType: this.shapeType,
-            ...(preset.tool === 'shape' ? {
-                regularize: this.toolState.shape.regularize,
-                fillEnabled: this.toolState.shape.fillEnabled,
-                fillColor: this.toolState.shape.fillColor,
-                fillPattern: this.toolState.shape.fillPattern,
-                fillDensity: this.toolState.shape.fillDensity,
-                fillOpacity: this.toolState.shape.fillOpacity,
-            } : {}),
-        });
-        this.syncEstucheFavoriteState();
-        this.schedulePaint();
-        this.notifyToolStateChange();
-        this.options.onApplyFavorite?.(preset);
-    }
-
-    private syncAndNotifyFavorites(): void {
-        this.syncEstucheFavoriteState();
-        this.notifyToolStateChange();
-    }
-
-    public deleteToolFavoritePreset(presetId: string): void {
-        const tool = this.tool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        setCanonicalFavorites(this.toolState, tool, removeFavoriteById(this.getToolFavorites(tool), presetId));
-        this.syncAndNotifyFavorites();
-        this.options.onDeleteFavorite?.(presetId);
-        this.toast?.show('Favorito eliminado');
-    }
-
-    public reorderToolFavorites(fromIndex: number, toIndex: number): void {
-        const tool = this.tool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        setCanonicalFavorites(this.toolState, tool, reorderFavorites(this.getToolFavorites(tool), fromIndex, toIndex));
-        this.syncAndNotifyFavorites();
-        this.options.onReorderFavorites?.(fromIndex, toIndex);
-    }
-
-    public switchFavoriteProfile(profileId: string): void {
-        if (this.tool === 'shape') switchShapeProfile(this.toolState, profileId);
-        else switchStrokeProfile(this.toolState, profileId);
-        this.syncAndNotifyFavorites();
-    }
-
-    public createFavoriteProfile(name: string): void {
-        if (this.tool === 'shape') this.createShapeProfile(name);
-        else this.createStrokeProfile(name);
-    }
-
-    public createStrokeProfile(name: string): void {
-        createStrokeProfile(this.toolState, name);
-        this.syncAndNotifyFavorites();
-        this.toast?.show(`Perfil "${name}" creado`);
-    }
-
-    public createShapeProfile(name: string): void {
-        createShapeProfile(this.toolState, name);
-        this.syncAndNotifyFavorites();
-        this.toast?.show(`Perfil "${name}" creado`);
-    }
-
-    public renameStrokeProfile(profileId: string, name: string): boolean {
-        const ok = renameStrokeProfile(this.toolState, profileId, name);
-        if (ok) this.syncAndNotifyFavorites();
-        return ok;
-    }
-
-    public deleteStrokeProfile(profileId: string): boolean {
-        const ok = deleteStrokeProfile(this.toolState, profileId);
-        if (ok) this.syncAndNotifyFavorites();
-        return ok;
-    }
-
-    public renameShapeProfile(profileId: string, name: string): boolean {
-        const ok = renameShapeProfile(this.toolState, profileId, name);
-        if (ok) this.syncAndNotifyFavorites();
-        return ok;
-    }
-
-    public deleteShapeProfile(profileId: string): boolean {
-        const ok = deleteShapeProfile(this.toolState, profileId);
-        if (ok) this.syncAndNotifyFavorites();
-        return ok;
-    }
-
-    public renameFavoritePreset(presetId: string, newName: string): boolean {
-        const ok = renameFavoritePreset(this.toolState, this.tool as FavoritableTool, presetId, newName);
-        if (ok) this.syncAndNotifyFavorites();
-        return ok;
-    }
-
-    public toggleSyncFavoriteProfiles(sync: boolean): void {
-        this.toolState.syncFavoriteProfiles = sync;
-        if (sync) {
-            const activeStroke = getActiveStrokeProfile(this.toolState);
-            const currIdx = this.toolState.strokeFavoriteProfiles.findIndex(p => p.id === activeStroke.id);
-            const matchingShape = findMatchingProfile(
-                this.toolState.shapeFavoriteProfiles,
-                activeStroke.id,
-                activeStroke.name,
-                currIdx,
-            );
-            if (matchingShape) this.toolState.activeShapeProfileId = matchingShape.id;
-            syncLegacyFavoritesSlice(this.toolState);
-        }
-        this.syncAndNotifyFavorites();
-        this.toast?.show(sync ? 'Perfiles sincronizados' : 'Perfiles independientes');
-    }
-
-    public getTool(): ToolType {
-        return this.tool;
-    }
-
-    public getToolFavorites(tool: 'pen' | 'highlighter' | 'shape'): ToolFavoritePreset[] {
-        return this.toolState ? getCanonicalFavorites(this.toolState, tool) : [];
-    }
-
-    public getActiveToolFavoritesCount(): number {
-        const tool = this.tool;
-        return (tool === 'pen' || tool === 'highlighter' || tool === 'shape') ? this.getToolFavorites(tool).length : 0;
-    }
-
-    public toggleEstucheFavorites(targetTool?: ToolType): void {
-        const tool = targetTool || this.tool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        if (tool !== this.tool) this.setTool(tool);
-        if (this.estuche?.isOpen()) {
-            this.estuche.close();
-        } else {
-            this.estuche?.open(this.buildEstucheState(tool, true), this.toolbar?.getToolButton(tool));
-        }
-    }
-
-    public cycleActiveToolFavorite(): boolean {
-        const tool = this.tool;
-        if (tool === 'eraser' || tool === 'lasso') {
-            this.setTool('pen');
-            this.toast?.show('Herramienta: Pluma');
-            return true;
-        }
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return false;
-
-        const profile = tool === 'shape' ? getActiveShapeProfile(this.toolState) : getActiveStrokeProfile(this.toolState);
-        const list: ToolFavoritePreset[] = tool === 'shape'
-            ? (profile as any).shape
-            : (profile as any)[tool];
-
-        if (!list || list.length === 0) {
-            this.toggleEstucheFavorites();
-            this.toast?.show(`${profile.name} · Sin favoritos guardados`);
-            return false;
-        }
-
-        const next = getNextFavoritePreset(list, this.getCurrentToolSlice());
-        if (!next) return false;
-
-        this.applyToolFavoritePreset(next.preset);
-        this.toast?.show(`${profile.name} · Favorito ${next.index + 1}/${list.length}`);
-        return true;
-    }
-
-    public cycleActiveToolProfile(): boolean {
-        const isShape = this.tool === 'shape';
-        const profiles = isShape ? this.toolState.shapeFavoriteProfiles : this.toolState.strokeFavoriteProfiles;
-        const activeId = isShape ? this.toolState.activeShapeProfileId : this.toolState.activeStrokeProfileId;
-        if (!profiles || profiles.length === 0) return false;
-        const currIdx = profiles.findIndex(p => p.id === activeId);
-        const nextProfile = profiles[currIdx !== -1 ? (currIdx + 1) % profiles.length : 0];
-        this.switchFavoriteProfile(nextProfile.id);
-        this.toast?.show(`Perfil: ${nextProfile.name}`);
-        return true;
-    }
-
-    public getEstuche(): ToolEstuche | null {
-        return this.estuche;
-    }
-
-    private applyThicknessPreset(preset: ThicknessPreset): void {
-        if (this.tool === 'eraser') {
-            const radii = { fine: 10, medium: 20, thick: 40 };
-            this.eraserRadius = radii[preset];
-            this.toolState.eraser.radius = this.eraserRadius;
-            this.toolbar?.setThicknessValues(this.style.width, this.eraserRadius);
-            this.estuche?.updateState({ eraserRadius: this.eraserRadius });
-            const labels = {
-                fine: 'Borrador fino (10 px)',
-                medium: 'Borrador normal (20 px)',
-                thick: 'Borrador grande (40 px)',
-            };
-            this.toast?.show(labels[preset]);
-            this.notifyToolStateChange();
-        } else if (this.tool === 'highlighter') {
-            const widths = { fine: 12, medium: 20, thick: 32 };
-            this.setWidth(widths[preset]);
-            const labels = {
-                fine: 'Resaltador fino (12 px)',
-                medium: 'Resaltador normal (20 px)',
-                thick: 'Resaltador grueso (32 px)',
-            };
-            this.toast?.show(labels[preset]);
-        } else {
-            // Pen / Bolígrafo: 3 grosores rápidos predefinidos (fino para letra pequeña, normal para texto, grueso para títulos)
-            const widths = { fine: 1.8, medium: 3.2, thick: 6.0 };
-            this.setWidth(widths[preset]);
-            const labels = {
-                fine: 'Grosor fino (letra pequeña - 1.8 px)',
-                medium: 'Grosor normal (texto - 3.2 px)',
-                thick: 'Grosor grueso (títulos - 6 px)',
-            };
-            this.toast?.show(labels[preset]);
-        }
-    }
-
-    private applyPenProfile(profileId: PenProfileId): void {
-        const profile = PEN_PROFILES[profileId] || PEN_PROFILES.fountain;
-        this.penProfileId = profileId;
-        this.style.opacity = profile.op;
-        this.style.lineCap = profile.cap;
-        this.style.pattern = profile.dash ? 'dashed' : 'solid';
-
-        if (profileId === 'hlr' || profileId === 'hlf') {
-            this.tool = 'highlighter';
-            this.toolState.activeTool = 'highlighter';
-            this.toolState.highlighter.profileId = profileId;
-            this.toolState.highlighter.opacity = profile.op;
-            this.toolState.highlighter.pattern = this.style.pattern;
-            this.style.isHighlighter = true;
-            this.canvas.classList.add('is-highlighter-mode');
-        } else {
-            this.tool = 'pen';
-            this.toolState.activeTool = 'pen';
-            this.toolState.pen.profileId = profileId;
-            this.toolState.pen.opacity = profile.op;
-            this.toolState.pen.pattern = this.style.pattern;
-            this.style.isHighlighter = false;
-            this.canvas.classList.remove('is-highlighter-mode');
-        }
-
-        this.toolbar?.setTool(this.tool, this.shapeType);
-        this.toolbar?.setStyle(this.style.color, this.style.width, this.penProfileId);
-        this.estuche?.updateState({
-            tool: this.tool,
-            profileId: this.penProfileId,
-            width: this.style.width,
-            lineStyle: this.style.pattern,
-            pattern: this.style.pattern,
-            straightenLines: this.straightenLines,
-        });
-        this.syncEstucheFavoriteState();
-        this.options.eventBus?.emit('tool:changed', this.tool, this.shapeType);
-        this.options.eventBus?.emit('style:changed', this.style, this.penProfileId);
-        this.schedulePaint();
-        this.notifyToolStateChange();
-    }
-
-    setInkColor(color: string): void {
-        this.style.color = color;
-        if (this.tool === 'pen') {
-            this.toolState.pen.color = color;
-        } else if (this.tool === 'highlighter') {
-            this.toolState.highlighter.color = color;
-        } else if (this.tool === 'shape') {
-            this.toolState.shape.color = color;
-        }
-        this.applyStyleToSelectedShapes({ color });
-        this.toolbar?.setStyle(color, this.style.width, this.penProfileId);
-        this.estuche?.updateState({ color });
-        this.syncEstucheFavoriteState();
-        this.options.eventBus?.emit('style:changed', { color });
-        this.schedulePaint();
-        this.notifyToolStateChange();
-    }
-
-    setWidth(width: number): void {
-        this.style.width = width;
-        if (this.tool === 'pen') {
-            this.toolState.pen.width = width;
-        } else if (this.tool === 'highlighter') {
-            this.toolState.highlighter.width = width;
-        } else if (this.tool === 'shape') {
-            this.toolState.shape.width = width;
-        }
-        this.applyStyleToSelectedShapes({ width });
-        this.toolbar?.setStyle(this.style.color, width, this.penProfileId);
-        this.estuche?.updateState({ width });
-        this.syncEstucheFavoriteState();
-        this.options.eventBus?.emit('style:changed', { width });
-        this.schedulePaint();
-        this.notifyToolStateChange();
-    }
-
-    setStraightenLines(enabled: boolean): void {
-        this.straightenLines = enabled;
-        if (this.tool === 'pen') {
-            this.toolState.pen.straightenLines = enabled;
-        } else if (this.tool === 'highlighter') {
-            this.toolState.highlighter.straightenLines = enabled;
-        }
-        this.estuche?.updateState({ straightenLines: enabled });
-        this.syncEstucheFavoriteState();
-        this.options.eventBus?.emit('straighten:changed', enabled);
-        this.notifyToolStateChange();
-    }
-
-    getStraightenLines(): boolean {
-        return this.straightenLines;
-    }
-
-    getToolState(): WorkspaceToolState {
-        return cloneWorkspaceToolState(this.toolState);
-    }
-
-    applyWorkspaceToolState(state: WorkspaceToolState, updateUi = true): void {
-        this.toolState = cloneWorkspaceToolState(state);
-        this.penEnabled = !!this.focusView || state.penEnabled;
-        this.snapGrid = state.snapGrid;
-        this.toolPalettes = {
-            pen: { colors: [...state.pen.palette.colors], opacities: [...state.pen.palette.opacities] },
-            highlighter: { colors: [...state.highlighter.palette.colors], opacities: [...state.highlighter.palette.opacities] },
-            shape: { colors: [...state.shape.palette.colors], opacities: [...state.shape.palette.opacities] },
-        };
-        this.activeColorSlots = {
-            pen: state.pen.activeSlotIndex,
-            highlighter: state.highlighter.activeSlotIndex,
-            shape: state.shape.activeSlotIndex,
-        };
-
-        this.eraserMode = state.eraser.mode;
-        this.eraserRadius = state.eraser.radius;
-        this.scribbleToErase = state.eraser.scribbleToErase;
-        this.lassoMode = state.lasso.mode;
-        this.shapeType = state.shape.shapeType;
-
-        this.setTool(state.activeTool, false);
-
-        if (updateUi) {
-            this.toolbar?.setToolPalettes(this.toolPalettes);
-            this.toolbar?.setPenEnabled(this.penEnabled);
-            this.toolbar?.setSnapGrid(this.snapGrid);
-            this.toolbar?.setEraserMode(this.eraserMode);
-            this.toolbar?.setShape(this.shapeType);
-            this.toolbar?.setTool(this.tool, this.shapeType);
-            this.toolbar?.setStyle(this.style.color, this.style.width, this.penProfileId);
-            this.toolbar?.setThicknessValues(this.style.width, this.eraserRadius);
-            this.estuche?.updateState(this.buildEstucheState(this.tool));
-            this.syncEstucheFavoriteState();
-            this.updateLayerPointerEvents();
-        }
-        this.renderDirty = true;
-        this.schedulePaint();
-    }
-
-    private notifyToolStateChange(): void {
-        this.options.onToolStateChange?.(this.getToolState());
-    }
-
     private readonly onCanvasDblClick = (event: MouseEvent): void => {
-        if (this.penEnabled) {
+        if (this.tools.penEnabled) {
             event.preventDefault();
             event.stopPropagation();
             return;
         }
-        this.focusEditorAt(event.clientX, event.clientY);
+        this.editorAdapter.focusEditorAt(event.clientX, event.clientY, this.getEditorHost());
     };
 
     private getEditorHost(): EditorAdapterHost {
-        return this.editorHost ??= {
+        return this.hosts.editor ??= {
             isDestroyed: () => this.destroyed,
             isReadonly: () => Boolean(this.options.readonly),
-            isFocusMode: () => Boolean(this.focusView),
-            getFocusWidth: () => this.focusView?.width ?? 1,
-            isPenEnabled: () => this.penEnabled,
-            hasActiveHandleDrag: () => Boolean(this.activeHandleDrag),
+            isFocusMode: () => Boolean(this.focus.view),
+            getFocusWidth: () => this.focus.view?.width ?? 1,
+            isPenEnabled: () => this.tools.penEnabled,
+            hasActiveHandleDrag: () => Boolean(this.boxes.activeHandleDrag),
             shouldRejectTouch: () => Boolean(this.input?.shouldRejectTouch()),
             isPalmRejected: () => Boolean(this.input?.isPalmRejected()),
-            isAnyMenuOpen: () => this.isAnyMenuOpen(),
+            isAnyMenuOpen: () => this.ui.isAnyMenuOpen(),
             getScroller: () => this.scroller,
             getEditor: () => this.editor ?? null,
             getApp: () => this.options.app,
             getFile: () => this.file,
             getZoom: () => this.zoom,
             getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-            getElements: () => this.document.elements,
+            getElements: () => this.docSession.document.elements,
+            reanchorElement: this.docSession.reanchorElement.bind(this.docSession),
             getElementDocBounds: (element) => this.getElementDocBounds(element),
             getDocumentContentBounds: () => this.getDocumentContentBounds(),
-            findSpaceElementById: (spaceId) => this.findSpaceElementById(spaceId),
+            findSpaceElementById: (spaceId) => this.boxes.findSpaceElementById(spaceId),
             getPendingText: () => this.pendingText,
             clearPendingText: () => { this.pendingText = undefined; },
             queueSave: (file) => this.queueSave(file),
-            rebuildIndex: () => this.rebuildIndex(),
-            persistSoon: () => this.persistSoon(),
-            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
+            rebuildIndex: () => this.docSession.rebuildIndex(this.getDocHost()),
+            persistSoon: () => this.docSession.persistSoon(this.getDocHost()),
+            markRenderDirty: (dirty) => { this.renderer.renderDirty = dirty; },
             schedulePaint: () => this.schedulePaint(),
         };
     }
 
-    private focusEditorAt(clientX: number, clientY: number): void {
-        this.editorAdapter.focusEditorAt(clientX, clientY, this.getEditorHost());
-    }
-
     getDocument(): PageDocument {
-        return this.document;
+        return this.docSession.document;
     }
 
     /** Replaces the in-memory document in-place (e.g. after Syncthing updates) without tearing down the UI. */
     reloadDocument(nextDoc: PageDocument): void {
         if (this.destroyed) return;
-        if (this.focusView) this.closeBoxFullscreen();
+        if (this.focus.view) this.focus.close(false, this.getFocusHost());
         this.pendingText = undefined;
         this.focus.clearBookmarks();
         this.clearSurfaceInteraction();
         // Undo snapshots belong to the version that was just replaced.
         this.docSession.replaceDocument(nextDoc);
-        this.toolbar?.setHistory(false, false);
-        this.blockPositionCache.clear();
-        this.document = nextDoc;
-        this.strokeCache.clear();
-        this.syncBoxElements();
+        this.boxes.restoreRegistry();
+        this.ui.toolbar?.setHistory(false, false);
+        this.editorAdapter.blockPositionCache.clear();
+
+        this.renderer.strokeCache.clear();
+        this.boxes.syncBoxElements();
         if (this.options.readonly) {
             this.syncPreviewSpacing();
         }
-        this.rebuildIndex();
-        this.positionLayer();
+        this.docSession.rebuildIndex(this.getDocHost());
+        this.renderer.positionLayer(this.layer, Boolean(this.focus.view), this.currentScrollLeft, this.currentScrollTop);
         this.resize();
-        this.renderDirty = true;
-        this.paint();
+        this.renderer.renderDirty = true;
+        this.renderer.paint(this.getRendererHost());
     }
 
     requestPaint(): void {
-        this.positionLayer();
-        this.renderDirty = true;
-        this.paint();
+        this.renderer.positionLayer(this.layer, Boolean(this.focus.view), this.currentScrollLeft, this.currentScrollTop);
+        this.renderer.renderDirty = true;
+        this.renderer.paint(this.getRendererHost());
     }
 
-    setPenEnabled(enabled: boolean): void {
-        if (this.focusView && !enabled) return;
-        if (this.options.readonly) return;
-        this.penEnabled = enabled;
-        this.toolState.penEnabled = enabled;
-        if (!enabled) {
-            this.resetCursor();
-        } else {
-            this.canvas.style.cursor = 'crosshair';
-        }
-        this.updateLayerPointerEvents();
-        this.toolbar?.setPenEnabled(enabled);
-        this.options.onPenEnabledChange?.(enabled);
-        this.options.eventBus?.emit('pen:changed', enabled);
-        this.notifyToolStateChange();
+    undo(): void { if (!this.options.readonly) this.docSession.performUndo(this.getDocHost()); }
 
-        if (!enabled && this.editor) {
-            this.toast?.show('Modo teclado activo: toca el texto para editar');
-            this.editor.focus();
-        } else if (enabled) {
-            this.toast?.show('Modo lápiz activo');
-        }
-    }
-
-    setShapeRecognition(enabled: boolean): void {
-        this.shapeRecognition = enabled;
-    }
-
-    selectTool(tool: ToolType): void {
-        if (!this.options.readonly) this.setTool(tool);
-    }
-
-    setTool(tool: ToolType, notify = true): void {
-        this.tool = tool;
-        this.toolState.activeTool = tool;
-        this.hoverSnapPort = null;
-
-        if (tool === 'pen') {
-            const slice = this.toolState.pen;
-            this.penProfileId = slice.profileId;
-            const profile = PEN_PROFILES[slice.profileId] || PEN_PROFILES.fountain;
-            this.style.color = slice.color;
-            this.style.width = slice.width;
-            this.style.opacity = slice.opacity;
-            this.style.pattern = slice.pattern;
-            this.style.lineCap = profile.cap;
-            this.style.isHighlighter = false;
-            this.smoothing = slice.smoothing;
-            this.straightenLines = slice.straightenLines;
-            this.canvas.classList.remove('is-highlighter-mode');
-        } else if (tool === 'highlighter') {
-            const slice = this.toolState.highlighter;
-            this.penProfileId = slice.profileId;
-            const profile = PEN_PROFILES[slice.profileId] || PEN_PROFILES.hlr;
-            this.style.color = slice.color;
-            this.style.width = slice.width;
-            this.style.opacity = slice.opacity;
-            this.style.pattern = slice.pattern;
-            this.style.lineCap = profile.cap;
-            this.style.isHighlighter = true;
-            this.straightenLines = slice.straightenLines;
-            this.canvas.classList.add('is-highlighter-mode');
-        } else if (tool === 'shape') {
-            const slice = this.toolState.shape;
-            this.shapeType = slice.shapeType;
-            this.style.color = slice.color;
-            this.style.width = slice.width;
-            this.style.opacity = slice.opacity;
-            this.style.pattern = slice.pattern;
-            this.style.lineCap = 'round';
-            this.style.isHighlighter = false;
-            this.canvas.classList.remove('is-highlighter-mode');
-        } else if (tool === 'eraser') {
-            const slice = this.toolState.eraser;
-            this.eraserMode = slice.mode;
-            this.eraserRadius = slice.radius;
-            this.scribbleToErase = slice.scribbleToErase;
-            this.selection = [];
-            this.lassoMenu?.hide();
-            this.canvas.classList.remove('is-highlighter-mode');
-        } else if (tool === 'lasso') {
-            const slice = this.toolState.lasso;
-            this.lassoMode = slice.mode;
-            this.canvas.classList.remove('is-highlighter-mode');
-        } else {
-            this.canvas.classList.remove('is-highlighter-mode');
-        }
-
-        this.toolbar?.setTool(tool, this.shapeType);
-        this.toolbar?.setStyle(this.style.color, this.style.width, this.penProfileId);
-        this.toolbar?.setThicknessValues(this.style.width, this.eraserRadius);
-        if (tool === 'eraser') {
-            this.toolbar?.setEraserMode(this.eraserMode);
-        }
-
-        this.estuche?.updateState({
-            tool,
-            color: this.style.color,
-            width: this.style.width,
-            profileId: this.penProfileId,
-            lineStyle: this.style.pattern,
-            pattern: this.style.pattern,
-            straightenLines: this.straightenLines,
-            smoothing: this.smoothing,
-            eraserMode: this.eraserMode,
-            eraserRadius: this.eraserRadius,
-            scribbleToErase: this.scribbleToErase,
-            shapeType: this.shapeType,
-            snapGrid: this.snapGrid,
-        });
-        this.syncEstucheFavoriteState();
-
-        this.options.eventBus?.emit('tool:changed', tool, this.shapeType);
-        this.options.eventBus?.emit('style:changed', this.style, this.penProfileId);
-        this.schedulePaint();
-
-        if (notify) {
-            this.notifyToolStateChange();
-        }
-    }
-
-    toggleEraserMode(): EraserMode {
-        this.eraserMode = this.eraserMode === 'whole' ? 'reticle' : 'whole';
-        this.toolState.eraser.mode = this.eraserMode;
-        this.toolbar?.setEraserMode(this.eraserMode);
-        this.estuche?.updateState({ eraserMode: this.eraserMode });
-        const label = this.eraserMode === 'whole'
-            ? 'Borrador: Trazo completo (borra líneas enteras)'
-            : 'Borrador: Retícula (corte de trazo)';
-        this.toast?.show(label);
-        this.notifyToolStateChange();
-        return this.eraserMode;
-    }
-
-    setEraserMode(mode: EraserMode): void {
-        this.eraserMode = mode;
-        this.toolState.eraser.mode = mode;
-        this.toolbar?.setEraserMode(mode);
-        this.estuche?.updateState({ eraserMode: mode });
-        this.notifyToolStateChange();
-    }
-
-    undo(): void { if (!this.options.readonly) this.performUndo(); }
-    redo(): void { if (!this.options.readonly) this.performRedo(); }
+    redo(): void { if (!this.options.readonly) this.docSession.performRedo(this.getDocHost()); }
 
     onEditorChange(): void {
         // CodeMirror may reuse this editor for another note before the debounce fires.
         this.pendingText = ((this.editor as any)?.cm as EditorView | undefined)?.state?.doc;
-        this.blockPositionCache.clear();
+        this.editorAdapter.blockPositionCache.clear();
         if (!this.options.readonly) this.scheduleReanchor();
     }
 
     cancelSingleFingerTouch(): void {
         this.gestureInput.cancelSingleFingerTouch({
-            isFocusMode: () => Boolean(this.focusView),
+            isFocusMode: () => Boolean(this.focus.view),
             resetCameraGesture: () => this.camera.resetGesture(),
         });
     }
 
-    commitActiveStroke(): void {
-        if (!this.activeStart || this.points.size === 0) return;
-        if (this.focusView && (this.barrelActive || this.barrelEraseSession || this.tool === 'eraser'
-            || this.movingSelection || this.tool === 'lasso' || this.handleDrag)) {
-            if (this.movingSelection || this.tool === 'eraser' || this.barrelActive || this.barrelEraseSession) this.persistSoon();
-            this.cancel();
-            return;
-        }
-        const raw = this.readActivePoints();
-        if (raw.length > 0) {
-            this.createStrokeFromPoints(raw);
-            this.persistSoon();
-        }
-        this.cancel();
-    }
-
     onFileRenamed(newFile: TFile, oldPath: string): void {
-        if (this.file.path === oldPath || this.document.notePath === oldPath) {
+        if (this.file.path === oldPath || this.docSession.document.notePath === oldPath) {
             this.file = newFile;
             if (this.metrics) this.persistence.setProfile?.(newFile.path, this.metrics.profile);
             this.pageId = newFile.path;
-            this.document.id = newFile.path;
-            this.document.notePath = newFile.path;
-            this.persistSoon();
+            this.docSession.rename(newFile.path);
+            this.docSession.persistSoon(this.getDocHost());
         }
     }
 
     prepareForSave(): void {
-        this.commitActiveStroke();
-        if (this.pendingText && !this.focusView) {
-            if (this.reanchorTimer !== null) window.clearTimeout(this.reanchorTimer);
-            this.reanchorTimer = null;
-            this.reanchor();
+        this.drawing.commitActiveStroke();
+        if (this.pendingText && !this.focus.view) {
+            this.editorAdapter.reanchor(this.getEditorHost());
         }
     }
 
     async flush(): Promise<void> {
         this.prepareForSave();
-        this.updateDocumentLayoutHint();
-        this.updateBoxesMetadata();
-        if (this.spacerDebounceTimer !== null) {
-            window.clearTimeout(this.spacerDebounceTimer);
-            this.spacerDebounceTimer = null;
-        }
-        await this.flushSpaceMutations();
+        this.docSession.updateDocumentLayoutHint(this.getDocHost());
+        this.docSession.updateBoxesMetadata(this.getDocHost());
+        await this.boxes.flushSpaceMutations();
         await this.persistence.flush(this.file.path);
     }
 
     private getDocHost(): DocumentSessionHost {
-        return this.docHost ??= {
+        return this.hosts.doc ??= {
             isDestroyed: () => this.destroyed,
-            isFocusMode: () => Boolean(this.focusView),
-            getFocusedBoxId: () => this.focusedBoxId,
+            isFocusMode: () => Boolean(this.focus.view),
+            getFocusedBoxId: () => this.focus.boxId,
             getZoom: () => this.zoom,
-            getTool: () => this.tool,
-            getEraserRadius: () => this.eraserRadius,
-            getEraserMode: () => this.eraserMode,
-            isOnlyHighlighterEraser: () => Boolean(this.toolState.eraser.onlyHighlighter),
-            isSuppressSelectionStyleSync: () => this.suppressSelectionStyleSync,
-            isHighlighter: (el) => this.isHighlighter(el),
-            getContentGeometry: () => this.getContentGeometry(),
-            getBlockTop: (blockId, anchorText) => this.getBlockTop(blockId, anchorText),
+            getTool: () => this.tools.tool,
+            getEraserRadius: () => this.tools.eraserRadius,
+            getEraserMode: () => this.tools.eraserMode,
+            isOnlyHighlighterEraser: () => Boolean(this.tools.toolState.eraser.onlyHighlighter),
+            isSuppressSelectionStyleSync: () => this.tools.suppressSelectionStyleSync,
+            isHighlighter: (el) => this.renderer.isHighlighter(el),
+            getContentGeometry: () => this.editorAdapter.getContentGeometry(this.getEditorHost()),
+            getBlockTop: (blockId, anchorText) => this.editorAdapter.getBlockTop(blockId, anchorText, this.getEditorHost()),
             getElementAnchorGeometry: (blockId, anchorText) => this.getElementAnchorGeometry(blockId, anchorText),
             getElementDocBounds: (element) => this.getElementDocBounds(element),
             anchorAt: (docX, docY) => this.anchorAt(docX, docY),
             getConnectorAdapter: () => this.connectorAdapter,
-            deleteStrokeCache: (id) => this.strokeCache.delete(id),
-            clearStrokeCache: () => this.strokeCache.clear(),
-            hideLassoMenu: () => this.lassoMenu?.hide(),
-            emitSelection: () => this.emitSelection(),
-            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
-            isRenderDirty: () => this.renderDirty,
+            deleteStrokeCache: (id) => this.renderer.strokeCache.delete(id),
+            clearStrokeCache: () => this.renderer.strokeCache.clear(),
+            hideLassoMenu: () => this.ui.lassoMenu?.hide(),
+            emitSelection: () => this.ui.emitSelection(),
+            markRenderDirty: (dirty) => { this.renderer.renderDirty = dirty; },
+            isRenderDirty: () => this.renderer.renderDirty,
             schedulePaint: () => this.schedulePaint(),
-            paint: () => this.paint(),
-            paintRemoteElementIncremental: (el) => this.paintRemoteElementIncremental(el),
-            applyBoxHeight: (boxId, height, emitLive = true) => this.applyBoxHeight(boxId, height, emitLive),
+            paint: () => this.renderer.paint(this.getRendererHost()),
+            paintRemoteElementIncremental: (el) => this.renderer.paintRemoteElementIncremental(el, this.getRendererHost()),
+            applyBoxHeight: (boxId, height, emitLive = true) => this.boxes.applyBoxHeight(boxId, height, emitLive),
             getCurrentBoxHeight: (boxId) => BoxRegistry.getHeight(boxId),
-            queueSpaceHeightUpdate: (boxId, height) => this.queueSpaceMutation({ type: 'update', id: boxId, height }),
-            getBlockPositionCacheEntries: () => this.blockPositionCache.entries(),
-            getBlockPositionTop: (key) => this.blockPositionCache.get(key),
+            queueSpaceHeightUpdate: (boxId, height) => this.boxes.queueSpaceMutation({ type: 'update', id: boxId, height }),
+            getBlockPositionCacheEntries: () => this.editorAdapter.blockPositionCache.entries(),
+            getBlockPositionTop: (key) => this.editorAdapter.blockPositionCache.get(key),
             querySpaceBlocks: () => Array.from(
                 this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'),
             ),
-            enqueuePersistence: () => this.persistence.enqueue(this.document, this.file, this.pageId),
-            setToolbarHistory: (canUndo, canRedo) => this.toolbar?.setHistory(canUndo, canRedo),
+            enqueuePersistence: () => this.persistence.enqueue(this.docSession.document, this.file, this.pageId),
+            setToolbarHistory: (canUndo, canRedo) => this.ui.toolbar?.setHistory(canUndo, canRedo),
             emitHistoryChanged: (canUndo, canRedo) => this.options.eventBus?.emit('history:changed', canUndo, canRedo),
             emitCanvasDirty: () => this.options.eventBus?.emit('canvas:dirty', this.pageId),
-            showToast: (msg) => this.toast?.show(msg),
+            showToast: (msg) => this.ui.toast?.show(msg),
             timeMetric: (name, fn) => this.metrics ? this.metrics.profile.time(name, fn) : fn(),
         };
     }
@@ -3268,24 +825,17 @@ export class CanvasController {
         return this.docSession.createLiveSyncBridge(this.getDocHost(), onRoleChanged);
     }
 
-    private paintRemoteElementIncremental(element: CanvasElement): boolean {
-        return this.renderer.paintRemoteElementIncremental(element, this.getRendererHost());
-    }
-
-    private applyRemoteSyncMutations(results: ApplyOpResult[], shouldPersist: boolean): void {
-        this.docSession.applyRemoteSyncMutations(results, shouldPersist, this.getDocHost());
-    }
-
     destroy(): void {
-        this.liveSync = null;
+        this.docSession.liveSync = null;
         if (this.destroyed) return;
-        if (this.focusedBoxId) this.closeBoxFullscreen();
+        if (this.focus.boxId) this.focus.close(false, this.getFocusHost());
         this.focus.destroy();
         if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
         this.metrics?.stop();
         this.metrics = undefined;
         this.destroyed = true;
 
+        this.drawing.clearPenDwell();
         this.gestureInput.destroy();
         this.docSession.destroy();
         this.input?.destroy();
@@ -3293,78 +843,56 @@ export class CanvasController {
             this.scroller.removeEventListener('scroll', this.scrollHandler);
             window.removeEventListener('scroll', this.scrollHandler, { capture: true });
         }
-        if (this.reanchorTimer !== null) window.clearTimeout(this.reanchorTimer);
-        if (this.previewReanchorTimer !== null) {
-            window.clearTimeout(this.previewReanchorTimer);
-            this.previewReanchorTimer = null;
+        if (this.editorAdapter.pendingSpaceMutations.length > 0) {
+            void this.boxes.flushSpaceMutations();
         }
-        if (this.spacerDebounceTimer !== null) {
-            window.clearTimeout(this.spacerDebounceTimer);
-            this.spacerDebounceTimer = null;
-        }
-        if (this.pendingSpaceMutations.length > 0) {
-            void this.flushSpaceMutations();
-        }
+        this.editorAdapter.destroy();
         this.resizeObserver?.disconnect();
         this.sizerObserver?.disconnect();
 
-        this.scroller.removeEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true });
-        this.scroller.removeEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true });
-        this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDownHandleCheck, { capture: true });
-        this.canvas.removeEventListener('touchstart', this.onCanvasTouchStartHandleCheck, { capture: true });
-        this.scroller.removeEventListener('pointermove', this.onPointerMove, { capture: true });
-        this.canvas.removeEventListener('pointermove', this.onPointerMove, { capture: true });
-        this.scroller.removeEventListener('pointerup', this.onPointerUp, { capture: true });
-        this.canvas.removeEventListener('pointerup', this.onPointerUp, { capture: true });
-        this.scroller.removeEventListener('pointercancel', this.onPointerCancel, { capture: true });
-        this.canvas.removeEventListener('pointercancel', this.onPointerCancel, { capture: true });
-        this.scroller.removeEventListener('pointerleave', this.onPointerLeave, { capture: true });
-        this.canvas.removeEventListener('pointerleave', this.onPointerLeave, { capture: true });
-        this.canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture);
-        this.scroller.removeEventListener('contextmenu', this.onCanvasContextMenu, { capture: true });
-        this.canvas.removeEventListener('contextmenu', this.onCanvasContextMenu, { capture: true });
+        this.scroller.removeEventListener('pointerdown', this.boxes.onCanvasPointerDownHandleCheck, { capture: true });
+        this.scroller.removeEventListener('touchstart', this.boxes.onCanvasTouchStartHandleCheck, { capture: true });
+        this.canvas.removeEventListener('pointerdown', this.boxes.onCanvasPointerDownHandleCheck, { capture: true });
+        this.canvas.removeEventListener('touchstart', this.boxes.onCanvasTouchStartHandleCheck, { capture: true });
+        this.scroller.removeEventListener('pointermove', this.drawing.onPointerMove, { capture: true });
+        this.canvas.removeEventListener('pointermove', this.drawing.onPointerMove, { capture: true });
+        this.scroller.removeEventListener('pointerup', this.drawing.onPointerUp, { capture: true });
+        this.canvas.removeEventListener('pointerup', this.drawing.onPointerUp, { capture: true });
+        this.scroller.removeEventListener('pointercancel', this.drawing.onPointerCancel, { capture: true });
+        this.canvas.removeEventListener('pointercancel', this.drawing.onPointerCancel, { capture: true });
+        this.scroller.removeEventListener('pointerleave', this.drawing.onPointerLeave, { capture: true });
+        this.canvas.removeEventListener('pointerleave', this.drawing.onPointerLeave, { capture: true });
+        this.canvas.removeEventListener('lostpointercapture', this.drawing.onLostPointerCapture);
+        this.scroller.removeEventListener('contextmenu', this.boxes.onCanvasContextMenu, { capture: true });
+        this.canvas.removeEventListener('contextmenu', this.boxes.onCanvasContextMenu, { capture: true });
         this.scroller.removeEventListener('selectstart', this.onScrollerSuppressTextSelection, { capture: true });
         this.scroller.removeEventListener('dragstart', this.onScrollerSuppressTextSelection, { capture: true });
         this.scroller.removeEventListener('auxclick', this.onScrollerSuppressTextSelection, { capture: true });
-        window.removeEventListener('pointermove', this.onWindowPointerMoveHandleDrag);
-        window.removeEventListener('pointerup', this.onWindowPointerUpHandleDrag);
-        window.removeEventListener('pointercancel', this.onWindowPointerUpHandleDrag);
-        window.removeEventListener('pointerup', this.onPointerUp);
-        window.removeEventListener('pointercancel', this.onPointerCancel);
+        window.removeEventListener('pointermove', this.boxes.onWindowPointerMoveHandleDrag);
+        window.removeEventListener('pointerup', this.boxes.onWindowPointerUpHandleDrag);
+        window.removeEventListener('pointercancel', this.boxes.onWindowPointerUpHandleDrag);
+        window.removeEventListener('pointerup', this.drawing.onPointerUp);
+        window.removeEventListener('pointercancel', this.drawing.onPointerCancel);
         this.canvas.removeEventListener('pointerdown', this.onTouchDown);
         this.canvas.removeEventListener('pointermove', this.onTouchMove);
         this.canvas.removeEventListener('pointerup', this.onTouchEnd);
         this.canvas.removeEventListener('pointercancel', this.onTouchEnd);
         this.canvas.removeEventListener('dblclick', this.onCanvasDblClick);
-        this.canvas.removeEventListener('wheel', this.onWheel);
-        this.scroller.removeEventListener('wheel', this.onWheel, { capture: true });
-        window.removeEventListener('pointerdown', this.onDocumentPointerDown, { capture: true });
-        window.removeEventListener('touchstart', this.onDocumentTouchStart, { capture: true });
+        this.canvas.removeEventListener('wheel', this.navigation.onWheel);
+        this.scroller.removeEventListener('wheel', this.navigation.onWheel, { capture: true });
+        window.removeEventListener('pointerdown', this.ui.onDocumentPointerDown, { capture: true });
+        window.removeEventListener('touchstart', this.ui.onDocumentTouchStart, { capture: true });
         window.removeEventListener('keydown', this.onDocumentKeyDown);
         window.removeEventListener('keyup', this.onDocumentKeyUp);
 
         if (this.frame) cancelAnimationFrame(this.frame);
         this.camera.destroy(this.layer);
 
-        this.toolbar?.destroy();
-        this.estuche?.destroy();
-        this.lassoMenu?.destroy();
-        this.zoomPill?.destroy();
-        this.toast?.destroy();
-        this.boxMenu?.destroy();
-        this.popoverController.destroy();
-        this.toolbar = null;
-        this.estuche = null;
-        this.lassoMenu = null;
-        this.zoomPill = null;
-        this.toast = null;
-        this.boxMenu = null;
-        if (this.debugInputHudEl) {
-            this.debugInputHudEl.remove();
-            this.debugInputHudEl = null;
+        this.ui.destroy();
+        if (this.hud.element) {
+            this.hud.element.remove();
+            this.hud.element = null;
         }
-        this.uiRoot.replaceChildren();
-        this.uiRoot.remove();
 
         this.layer.remove();
         const sizer = this.getSizerElement();
@@ -3374,124 +902,46 @@ export class CanvasController {
             sizer.style.marginBottom = '';
             sizer.style.marginRight = '';
         }
-        this.scroller.style.position = this.originalScrollerPosition;
-        this.scroller.style.overflow = this.originalScrollerOverflow;
+        Object.assign(this.scroller.style, this.originalStyle);
         this.scroller.classList.remove('apolo-scroller-pen-active');
-        this.scroller.style.userSelect = this.originalScrollerUserSelect;
-        (this.scroller.style as unknown as Record<string, string>).webkitUserSelect = this.originalScrollerUserSelect;
     }
-
-    private isEventInOverlayOrMenuButton(event: PointerEvent | TouchEvent): boolean {
-        if (this.focusView?.settings.contains(event.target as Node)) return true;
-        const target = event.target;
-        if (target instanceof Node) {
-            if (
-                this.toolbar?.container.contains(target) ||
-                this.estuche?.container.contains(target) ||
-                this.lassoMenu?.container.contains(target) ||
-                this.zoomPill?.container.contains(target) ||
-                this.boxMenu?.container.contains(target)
-            ) {
-                return true;
-            }
-            const targetEl = typeof (target as any).closest === 'function' ? (target as Element) : null;
-            if (targetEl?.closest?.('.apolo-box-options-btn, .apolo-tool-btn')) {
-                return true;
-            }
-        }
-        const pe = event as PointerEvent;
-        const te = event as TouchEvent;
-        const touch = te.touches?.[0] ?? te.changedTouches?.[0];
-        const clientX = typeof pe.clientX === 'number' ? pe.clientX : touch?.clientX;
-        const clientY = typeof pe.clientY === 'number' ? pe.clientY : touch?.clientY;
-
-        if (typeof clientX === 'number' && typeof clientY === 'number') {
-            if (this.findBoxOptionsButtonAt(clientX, clientY)) {
-                return true;
-            }
-            if (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function') {
-                const hits = document.elementsFromPoint(clientX, clientY);
-                for (const el of hits) {
-                    if (
-                        this.toolbar?.container.contains(el) ||
-                        this.estuche?.container.contains(el) ||
-                        this.estuche?.containsTarget(el) ||
-                        this.lassoMenu?.container.contains(el) ||
-                        this.zoomPill?.container.contains(el) ||
-                        this.boxMenu?.container.contains(el) ||
-                        Boolean((el as Element).closest?.('.color-picker-popover, .apolo-thickness-popover, .apolo-popover-shell, .apolo-estuche-popover'))
-                    ) {
-                        return true;
-                    }
-                    if (
-                        el.classList?.contains('apolo-box-options-btn') ||
-                        el.classList?.contains('apolo-tool-btn') ||
-                        Boolean((el as Element).closest?.('.apolo-box-options-btn, .apolo-tool-btn'))
-                    ) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
-    private readonly onDocumentPointerDown = (event: PointerEvent): void => {
-        if (!(event.target instanceof Node)) return;
-        if (this.isEventInOverlayOrMenuButton(event)) {
-            return;
-        }
-        this.estuche?.close();
-        this.boxMenu?.hide();
-    };
-
-    private readonly onDocumentTouchStart = (event: TouchEvent): void => {
-        if (!(event.target instanceof Node)) return;
-        if (this.isEventInOverlayOrMenuButton(event)) {
-            return;
-        }
-        this.estuche?.close();
-        if (Date.now() - this.lastBoxOptionsTapAt >= 300) {
-            this.boxMenu?.hide();
-        }
-    };
 
     private readonly onDocumentKeyDown = (event: KeyboardEvent): void => {
         if (event.key === 'Shift') {
-            this.isShiftDown = true;
-            if (this.tool === 'shape' && this.activeStart) {
+            this.drawing.isShiftDown = true;
+            if (this.tools.tool === 'shape' && this.drawing.activeStart) {
                 this.schedulePaint();
             }
         }
         if (event.key === 'Control' || event.key === 'Meta') {
-            this.isCtrlDown = true;
+            this.drawing.isCtrlDown = true;
         }
         if (event.key === 'Escape') {
-            this.estuche?.close();
-            this.boxMenu?.hide();
-            this.lassoMenu?.hide();
+            this.ui.estuche?.close();
+            this.ui.boxMenu?.hide();
+            this.ui.lassoMenu?.hide();
         }
     };
 
     private readonly onDocumentKeyUp = (event: KeyboardEvent): void => {
         if (event.key === 'Shift') {
-            this.isShiftDown = false;
-            if (this.tool === 'shape' && this.activeStart) {
+            this.drawing.isShiftDown = false;
+            if (this.tools.tool === 'shape' && this.drawing.activeStart) {
                 this.schedulePaint();
             }
         }
         if (event.key === 'Control' || event.key === 'Meta') {
-            this.isCtrlDown = false;
+            this.drawing.isCtrlDown = false;
         }
     };
 
     private getDocumentContentBounds(): DocumentContentBounds {
-        if (this.focusView) {
-            const { width, height } = this.focusView;
+        if (this.focus.view) {
+            const { width, height } = this.focus.view;
             return { contentLeft: 0, contentWidth: width, contentTop: 0, contentBottom: height,
                 spaceBlocks: [{ top: 0, bottom: height }] };
         }
-        const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
+        const { left: contentLeft, width: contentWidth } = this.editorAdapter.getContentGeometry(this.getEditorHost());
         const scrollerRect = this.scroller.getBoundingClientRect();
 
         let contentTop = 0;
@@ -3512,10 +962,10 @@ export class CanvasController {
         if (!this.options.readonly && this.editor) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             if (cm && cm.state && cm.state.doc) {
-                const { top: baseTop, scale } = this.editorMetrics(cm, scrollerRect.top);
+                const { top: baseTop, scale } = this.editorAdapter.editorMetrics(cm, scrollerRect.top, this.getEditorHost());
 
                 // Determine first content line (skipping frontmatter properties)
-                const firstContentLine = this.getFirstContentLine();
+                const firstContentLine = this.editorAdapter.getFirstContentLine(this.getEditorHost());
 
                 const firstLineNum = Math.min(cm.state.doc.lines, Math.max(1, firstContentLine + 1));
                 const firstBlock = cm.lineBlockAt(cm.state.doc.line(firstLineNum).from);
@@ -3526,12 +976,12 @@ export class CanvasController {
             }
         } else {
             // Reading Mode: use rendered content blocks + preview header floor
-            const previewFloor = this.getPreviewContentTop();
+            const previewFloor = this.editorAdapter.getPreviewContentTop(this.getEditorHost());
             const rendered = Array.from(
                 this.scroller.querySelectorAll<HTMLElement>('[data-apolo-line-start]')
             );
             if (rendered.length > 0) {
-                const firstContentLine = this.getFirstContentLine();
+                const firstContentLine = this.editorAdapter.getFirstContentLine(this.getEditorHost());
 
                 let minTop = Number.POSITIVE_INFINITY;
                 let maxBottom = Number.NEGATIVE_INFINITY;
@@ -3561,17 +1011,17 @@ export class CanvasController {
     }
 
     private shouldAcceptDrawingPointer(event: PointerEvent): boolean {
-        if (this.focusView) {
+        if (this.focus.view) {
             const rect = this.canvas.getBoundingClientRect();
             const x = event.clientX - rect.left, y = event.clientY - rect.top;
             const paperX = x + this.currentScrollLeft;
-            return this.penEnabled && x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
-                && paperX >= 0 && paperX <= this.focusView.width * this.zoom
-                && y + this.currentScrollTop <= this.focusView.height * this.zoom;
+            return this.tools.penEnabled && x >= 0 && y >= 0 && x <= rect.width && y <= rect.height
+                && paperX >= 0 && paperX <= this.focus.view.width * this.zoom
+                && y + this.currentScrollTop <= this.focus.view.height * this.zoom;
         }
-        if (!this.penEnabled) return false;
+        if (!this.tools.penEnabled) return false;
 
-        if (this.findBoxOptionsButtonAt(event.clientX, event.clientY) || this.findBoxHandleAt(event.clientX, event.clientY)) {
+        if (this.boxes.findBoxOptionsButtonAt(event.clientX, event.clientY) || this.boxes.findBoxHandleAt(event.clientX, event.clientY)) {
             return false;
         }
 
@@ -3591,934 +1041,6 @@ export class CanvasController {
         return true;
     }
 
-    private updateCursor(event: PointerEvent): void {
-        if (!this.penEnabled) {
-            this.canvas.style.cursor = '';
-            if (this.hoverSnapPort) {
-                this.hoverSnapPort = null;
-                this.schedulePaint();
-            }
-            return;
-        }
-
-        const isForbidden = !this.shouldAcceptDrawingPointer(event);
-        if (isForbidden) {
-            this.canvas.style.cursor = 'not-allowed';
-            if (this.hoverSnapPort) {
-                this.hoverSnapPort = null;
-                this.schedulePaint();
-            }
-            return;
-        }
-
-        const rect = this.canvas.getBoundingClientRect();
-        const docX = (event.clientX - rect.left + this.currentScrollLeft) / this.zoom;
-        const docY = (event.clientY - rect.top + this.currentScrollTop) / this.zoom;
-
-        const nextHoverSnap = !this.activeStart && !this.handleDrag && this.tool === 'shape' && !getShapePlugin(this.shapeType).isClosed
-            ? this.findSnapPort({ x: docX, y: docY })
-            : null;
-        if (
-            nextHoverSnap?.elementId !== this.hoverSnapPort?.elementId ||
-            nextHoverSnap?.portId !== this.hoverSnapPort?.portId
-        ) {
-            this.hoverSnapPort = nextHoverSnap;
-            this.schedulePaint();
-        }
-
-        const barrelModifierActive = event.pointerType === 'pen' && (this.penBarrelPressed || this.isPenBarrelEvent(event));
-        if (event.ctrlKey || event.metaKey || this.isCtrlDown || barrelModifierActive) {
-            let shape = this.getSelectedShape();
-            if (!shape || (shape.shapeType !== 'line' && shape.shapeType !== 'arrow')) {
-                const hit = this.findShapeAtDocPoint({ x: docX, y: docY }, 18);
-                if (hit && (hit.shapeType === 'line' || hit.shapeType === 'arrow')) {
-                    shape = hit;
-                }
-            }
-            if (shape && (shape.shapeType === 'line' || shape.shapeType === 'arrow')) {
-                const geom = this.getShapeDocGeometry(shape);
-                const hitRadius = (SHAPE_HANDLE_HIT_RADIUS_PX + 4) / this.zoom;
-                if (linearPathHit(geom, { x: docX, y: docY }, hitRadius)) {
-                    const nodes = getLinearPathNodes(geom);
-                    if (nodes.length >= 2) {
-                        const segIdx = findClosestLinearSegment(geom, { x: docX, y: docY });
-                        const pA = nodes[segIdx];
-                        const pB = nodes[Math.min(segIdx + 1, nodes.length - 1)];
-                        const isHorizontal = Math.abs(pA.y - pB.y) <= Math.abs(pA.x - pB.x);
-                        this.canvas.style.cursor = isHorizontal ? 'row-resize' : 'col-resize';
-                        return;
-                    }
-                }
-            }
-        }
-
-        this.canvas.style.cursor = 'crosshair';
-    }
-
-    private resetCursor(): void {
-        this.canvas.style.cursor = this.penEnabled ? 'crosshair' : '';
-        if (this.hoverSnapPort) {
-            this.hoverSnapPort = null;
-            this.schedulePaint();
-        }
-    }
-
-    // Drawing input lifecycle (normalized to content column width & anchor block)
-    private begin(rawPoint: Point, barrel: boolean, rawEvent?: PointerEvent): void {
-        if (this.focusView) this.cancelMotion();
-        if (!this.penEnabled) return;
-        if (rawEvent) {
-            this.isShiftDown = Boolean(rawEvent.shiftKey);
-            this.isCtrlDown = Boolean(rawEvent.ctrlKey || rawEvent.metaKey);
-        }
-        const screenX = rawEvent ? rawEvent.clientX : rawPoint.x;
-        const screenY = rawEvent ? rawEvent.clientY : rawPoint.y;
-        if (this.findBoxOptionsButtonAt(screenX, screenY) || this.findBoxHandleAt(screenX, screenY)) {
-            return;
-        }
-        if (this.boxMenu?.isOpen()) {
-            this.boxMenu.hide();
-        }
-
-        // 1. Check if screen pointer hit a forbidden DOM element
-        if (!this.focusView && isScreenPointForbidden(screenX, screenY)) {
-            return;
-        }
-
-        const docX = (rawPoint.x + this.currentScrollLeft) / this.zoom;
-        const docY = (rawPoint.y + this.currentScrollTop) / this.zoom;
-
-        // With a line / arrow armed, pressing on a port of a closed shape starts a magnetic connector,
-        // even over a selected closed shape (whose edge handles / body would otherwise win)
-        const selectedForConnector = this.getSelectedShape();
-        const startsConnector = this.tool === 'shape' && !barrel &&
-            !getShapePlugin(this.shapeType).isClosed &&
-            (!selectedForConnector || getShapePlugin(selectedForConnector.shapeType).isClosed) &&
-            this.findSnapPort({ x: docX, y: docY }) !== null;
-
-        // S-Pen Barrel button on a linear shape segment OR Ctrl key: activates segment sliding!
-        let activateSegmentSlide = this.isCtrlDown;
-        if (barrel && !activateSegmentSlide) {
-            let target = this.getSelectedShape();
-            if (!target || (target.shapeType !== 'line' && target.shapeType !== 'arrow')) {
-                const hit = this.findShapeAtDocPoint({ x: docX, y: docY }, 20 / this.zoom);
-                if (hit && (hit.shapeType === 'line' || hit.shapeType === 'arrow')) {
-                    target = hit;
-                }
-            }
-            if (target && (target.shapeType === 'line' || target.shapeType === 'arrow')) {
-                const geom = this.getShapeDocGeometry(target);
-                if (linearPathHit(geom, { x: docX, y: docY }, Math.max(16, 24 / this.zoom))) {
-                    activateSegmentSlide = true;
-                    barrel = false;
-                    this.barrelActive = false;
-                    this.barrelEraseSession = false;
-                    this.barrelSegmentSlideLatched = true;
-                    this.isCtrlDown = true;
-                }
-            }
-        }
-
-        // Ctrl key active / S-Pen barrel on segment: blocks drawing new shapes, directly selects and slides linear/circuit segments
-        if (activateSegmentSlide && !barrel) {
-            let targetShape = this.getSelectedShape();
-            if (!targetShape || (targetShape.shapeType !== 'line' && targetShape.shapeType !== 'arrow')) {
-                const hit = this.findShapeAtDocPoint({ x: docX, y: docY }, 18);
-                if (hit && (hit.shapeType === 'line' || hit.shapeType === 'arrow')) {
-                    this.selection = [hit];
-                    this.emitSelection();
-                    targetShape = hit;
-                }
-            }
-            if (targetShape && (targetShape.shapeType === 'line' || targetShape.shapeType === 'arrow')) {
-                if (this.tryBeginHandleDrag(docX, docY, rawPoint)) {
-                    this.schedulePaint();
-                    return;
-                }
-            }
-            // Ctrl strictly blocks drawing new shapes
-            return;
-        }
-
-        // Parametric control handles of the selected shape take priority over drawing / moving
-        if (!startsConnector && (this.tool === 'lasso' || this.tool === 'shape') && !barrel && this.tryBeginHandleDrag(docX, docY, rawPoint)) {
-            // S-Pen Long-press (Dwell ~200ms): holding on a linear segment converts drag to orthogonal slide
-            if (rawEvent?.pointerType === 'pen' && !this.isCtrlDown && !barrel) {
-                const targetShape = this.getSelectedShape();
-                if (targetShape && (targetShape.shapeType === 'line' || targetShape.shapeType === 'arrow')) {
-                    const geom = this.getShapeDocGeometry(targetShape);
-                    if (linearPathHit(geom, { x: docX, y: docY }, Math.max(16, 24 / this.zoom))) {
-                        const startX = docX;
-                        const startY = docY;
-                        this.penDwellTimer = window.setTimeout(() => {
-                            this.penDwellTimer = null;
-                            if (this.handleDrag && this.handleDrag.elementId === targetShape.id) {
-                                const segIdx = findClosestLinearSegment(geom, { x: startX, y: startY });
-                                this.handleDrag.handleId = `seg-slide-${segIdx}`;
-                                try { navigator.vibrate?.(25); } catch {}
-                                this.renderDirty = true;
-                                this.schedulePaint();
-                            }
-                        }, 220);
-                    }
-                }
-            }
-            this.schedulePaint();
-            return;
-        }
-
-        // 2. For ink drawing tools (not barrel-erasing), forbid drawing above content top (properties / title)
-        const isDrawingTool = !barrel && (this.tool === 'pen' || this.tool === 'highlighter' || this.tool === 'shape');
-        if (isDrawingTool) {
-            const bounds = this.getDocumentContentBounds();
-            const check = isInkAllowedAt(docX, docY, bounds);
-            if (!check.allowed) {
-                return;
-            }
-        }
-
-        this.points.clear();
-        this.predictor.reset();
-        this.resetLiveBake();
-        this.strokeStartTime = performance.now();
-        if (this.lastPointerDownTime === 0) {
-            this.lastPointerDownTime = this.strokeStartTime;
-        }
-
-        this.activeAnchor = this.anchorAt(docX, docY);
-        this.activeBlockTop = this.activeAnchor.y;
-
-        if (rawEvent?.pointerType === 'pen') this.metrics?.pen(rawEvent.timeStamp);
-        this.activeStart = { x: docX, y: docY, pressure: rawPoint.pressure, time: rawPoint.time };
-
-        // Moving existing selection if tapped inside bounds (lasso, or a shape selected with the shape tool)
-        const selectionBounds = this.getSelectionDocBounds();
-        const canMoveSelection = this.tool === 'lasso' || (this.tool === 'shape' && this.getSelectedShape() !== null);
-        this.movingSelection = canMoveSelection && !barrel && !startsConnector && Boolean(
-            selectionBounds && contains(selectionBounds, docX, docY, 12)
-        );
-        this.moveSelectionSnapshot = this.movingSelection ? this.createHistorySnapshot() : null;
-        if (this.movingSelection) {
-            this.moveSelectionStartPt = { x: docX, y: docY };
-            this.moveSelectionInitialBounds = selectionBounds ? { ...selectionBounds } : null;
-            this.moveSelectionCurrentDx = 0;
-            this.moveSelectionCurrentDy = 0;
-        } else {
-            this.moveSelectionStartPt = null;
-            this.moveSelectionInitialBounds = null;
-            this.moveSelectionCurrentDx = 0;
-            this.moveSelectionCurrentDy = 0;
-        }
-        if (this.tool === 'shape' && !this.movingSelection && this.selection.length > 0) {
-            // Starting a new shape (or tapping elsewhere) drops the current shape selection
-            this.selection = [];
-            this.emitSelection();
-        }
-        this.barrelActive = barrel;
-        this.barrelEraseSession = barrel;
-        this.activeLiveStrokeId = (this.liveSync && !barrel && !this.movingSelection && (this.tool === 'pen' || this.tool === 'highlighter'))
-            ? uuid()
-            : '';
-
-        this.pushWorldPoint(rawPoint);
-        this.gestureInput.destroy();
-        if (this.isHoldToSnapActive()) {
-            this.trackHoldToSnap();
-        }
-
-        if (this.tool === 'eraser' || barrel) {
-            this.recordHistory();
-            const erased = this.eraseAtPoints([this.activeStart]);
-            if (erased) {
-                this.renderDirty = true;
-            }
-        }
-
-        this.schedulePaint();
-    }
-
-    private move(rawPoints: Point[], barrel: boolean, rawEvent?: PointerEvent): void {
-        if (!this.activeStart) return;
-        if (rawEvent?.pointerType === 'pen') this.metrics?.pen(rawEvent.timeStamp);
-        if (rawEvent) {
-            this.isShiftDown = Boolean(rawEvent.shiftKey);
-            this.isCtrlDown = Boolean(rawEvent.ctrlKey || rawEvent.metaKey) || this.barrelSegmentSlideLatched;
-        }
-        if (this.penDwellTimer && this.activeStart) {
-            const lastRaw = rawPoints[rawPoints.length - 1];
-            if (lastRaw && Math.hypot(lastRaw.x - this.activeStart.x, lastRaw.y - this.activeStart.y) > 6) {
-                window.clearTimeout(this.penDwellTimer);
-                this.penDwellTimer = null;
-            }
-        }
-
-        if (this.handleDrag) {
-            const last = rawPoints[rawPoints.length - 1];
-            if (last) {
-                this.updateHandleDrag({
-                    x: (last.x + this.currentScrollLeft) / this.zoom,
-                    y: (last.y + this.currentScrollTop) / this.zoom,
-                });
-            }
-            return;
-        }
-        if (barrel && !this.barrelEraseSession && this.tool !== 'eraser') {
-            this.recordHistory();
-            this.barrelEraseSession = true;
-            this.points.clear();
-            this.gestureInput.destroy();
-            this.resetLiveBake();
-            this.movingSelection = false;
-            this.moveSelectionSnapshot = null;
-        }
-        this.barrelActive = barrel || this.barrelEraseSession;
-        if (this.straightenLines && !this.barrelActive && (this.tool === 'pen' || this.tool === 'highlighter') && !this.movingSelection) {
-            const lastRaw = rawPoints[rawPoints.length - 1];
-            const currentDocPt: Point = {
-                x: (lastRaw.x + this.currentScrollLeft) / this.zoom,
-                y: (lastRaw.y + this.currentScrollTop) / this.zoom,
-                pressure: lastRaw.pressure,
-                time: lastRaw.time,
-            };
-            const { points } = computeStraightLinePoints(this.activeStart, currentDocPt, this.zoom);
-            this.points.clear();
-            for (let i = 0; i < points.length; i++) {
-                const pt = points[i];
-                this.points.push(pt.x, pt.y, pt.pressure ?? 0.5, pt.time ?? 0);
-            }
-            this.hasPrediction = false;
-        } else {
-            for (let i = 0; i < rawPoints.length; i++) this.pushWorldPoint(rawPoints[i]);
-        }
-
-        if (this.isHoldToSnapActive()) {
-            this.trackHoldToSnap();
-        }
-
-        if (this.tool === 'eraser' || this.barrelActive) {
-            const worldPoints = rawPoints.map(p => ({
-                x: (p.x + this.currentScrollLeft) / this.zoom,
-                y: (p.y + this.currentScrollTop) / this.zoom,
-            }));
-            const erased = this.eraseAtPoints(worldPoints);
-            if (erased) {
-                this.renderDirty = true;
-            }
-        }
-
-        if (rawEvent) {
-            this.updateCursor(rawEvent);
-            this.checkAutoScroll(rawEvent);
-        }
-
-        if (!this.barrelActive && this.tool !== 'eraser' && this.activeAnchor?.blockId.startsWith('space:')) {
-            this.checkAutoGrowth(rawPoints);
-        }
-
-        if (this.movingSelection && this.moveSelectionStartPt && this.moveSelectionInitialBounds) {
-            const rawDocX = (rawPoints[rawPoints.length - 1].x + this.currentScrollLeft) / this.zoom;
-            const rawDocY = (rawPoints[rawPoints.length - 1].y + this.currentScrollTop) / this.zoom;
-            const totalDx = rawDocX - this.moveSelectionStartPt.x;
-            const totalDy = rawDocY - this.moveSelectionStartPt.y;
-
-            let effectiveTotalDx = totalDx;
-            let effectiveTotalDy = totalDy;
-
-            const isSnapBypassed = Boolean(rawEvent?.altKey || rawEvent?.ctrlKey);
-            if (!isSnapBypassed) {
-                const tol = 6 / this.zoom;
-                const otherBounds: SnapTargetBounds[] = [];
-                const selSet = new Set(this.selection.map(el => el.id));
-                for (const el of this.surfaceElements) {
-                    if (selSet.has(el.id)) continue;
-                    if (el.type === 'shape') {
-                        otherBounds.push(this.getElementDocBounds(el));
-                    }
-                }
-                const activePredicted = {
-                    minX: this.moveSelectionInitialBounds.minX + totalDx,
-                    maxX: this.moveSelectionInitialBounds.maxX + totalDx,
-                    minY: this.moveSelectionInitialBounds.minY + totalDy,
-                    maxY: this.moveSelectionInitialBounds.maxY + totalDy,
-                };
-                const smart = computeSmartAlignmentGuides(activePredicted, otherBounds, tol);
-                effectiveTotalDx += smart.deltaX;
-                effectiveTotalDy += smart.deltaY;
-                this.activeAlignmentGuides = smart.guides;
-            } else {
-                this.activeAlignmentGuides = [];
-            }
-
-            const stepDx = effectiveTotalDx - this.moveSelectionCurrentDx;
-            const stepDy = effectiveTotalDy - this.moveSelectionCurrentDy;
-            if (stepDx !== 0 || stepDy !== 0) {
-                this.translateSelection(stepDx, stepDy, false);
-                this.moveSelectionCurrentDx = effectiveTotalDx;
-                this.moveSelectionCurrentDy = effectiveTotalDy;
-            }
-        }
-
-        this.schedulePaint();
-    }
-
-    private end(rawPoint: Point, barrel: boolean, releasedAt: number, rawEvent?: PointerEvent): void {
-        if (this.penDwellTimer) {
-            window.clearTimeout(this.penDwellTimer);
-            this.penDwellTimer = null;
-        }
-        if (!this.activeStart) return;
-        if (rawEvent) {
-            this.isShiftDown = Boolean(rawEvent.shiftKey);
-            this.isCtrlDown = Boolean(rawEvent.ctrlKey || rawEvent.metaKey) || this.barrelSegmentSlideLatched;
-        }
-        if (this.handleDrag) {
-            this.updateHandleDrag({
-                x: (rawPoint.x + this.currentScrollLeft) / this.zoom,
-                y: (rawPoint.y + this.currentScrollTop) / this.zoom,
-            });
-            this.finishHandleDrag();
-            this.cancel();
-            return;
-        }
-        const isBarrelErasing = barrel || this.barrelActive || this.barrelEraseSession;
-        const lastMotionAt = this.points.size > 0 ? this.points.getTime(this.points.size - 1) : releasedAt;
-        if (this.straightenLines && !isBarrelErasing && (this.tool === 'pen' || this.tool === 'highlighter') && !this.movingSelection) {
-            const currentDocPt: Point = {
-                x: (rawPoint.x + this.currentScrollLeft) / this.zoom,
-                y: (rawPoint.y + this.currentScrollTop) / this.zoom,
-                pressure: rawPoint.pressure,
-                time: rawPoint.time,
-            };
-            const { points } = computeStraightLinePoints(this.activeStart, currentDocPt, this.zoom);
-            this.points.clear();
-            for (let i = 0; i < points.length; i++) {
-                const pt = points[i];
-                this.points.push(pt.x, pt.y, pt.pressure ?? 0.5, pt.time ?? 0);
-            }
-            this.hasPrediction = false;
-        } else {
-            this.pushWorldPoint(rawPoint);
-        }
-        const raw = this.readActivePoints();
-
-        let usedIncrementalIndex = false;
-        if (this.movingSelection) {
-            this.movingSelection = false;
-            this.activeAlignmentGuides = [];
-            this.moveSelectionStartPt = null;
-            this.moveSelectionInitialBounds = null;
-            this.moveSelectionCurrentDx = 0;
-            this.moveSelectionCurrentDy = 0;
-            const snapshot = this.moveSelectionSnapshot;
-            this.moveSelectionSnapshot = null;
-            if (this.isTapGesture(this.activeStart, raw[raw.length - 1])) {
-                // No real displacement: keep the selection and leave the undo stack untouched
-                if (this.tool === 'shape') this.selectShapeAt(this.activeStart);
-            } else {
-                // The snapshot was taken at pointerdown, so undo restores the pre-move position
-                this.commitHistorySnapshot(snapshot ?? this.createHistorySnapshot());
-                this.reanchorSelection();
-                this.followConnectors(new Set(this.selection.map(el => el.id)));
-                this.rebuildIndex();
-                this.emitSelection();
-                this.renderDirty = true;
-                this.persistSoon();
-                this.toast?.show('Selección reubicada');
-            }
-        } else if (this.tool === 'lasso') {
-            this.selectLasso(raw);
-        } else if (this.tool === 'eraser' || isBarrelErasing) {
-            const endDocPt = {
-                x: (rawPoint.x + this.currentScrollLeft) / this.zoom,
-                y: (rawPoint.y + this.currentScrollTop) / this.zoom,
-            };
-            this.eraseAtPoints([endDocPt]);
-            this.rebuildIndex();
-            this.renderDirty = true;
-            this.persistSoon();
-        } else if (this.tool === 'shape') {
-            const isBlob = getShapePlugin(this.shapeType).id === 'blob';
-            const isTap = isBlob
-                ? raw.every(pt => Math.hypot(pt.x - this.activeStart!.x, pt.y - this.activeStart!.y) < SHAPE_TAP_SLOP_PX)
-                : this.isTapGesture(this.activeStart, raw[raw.length - 1]);
-            if (isTap) {
-                // Tapping with the shape tool selects an existing shape (exposing its handles) instead of
-                // creating a zero-size shape
-                this.selectShapeAt(this.activeStart);
-            } else {
-                this.recordHistory();
-                const rawEndPoint = raw[raw.length - 1];
-                let endPt = { x: rawEndPoint.x, y: rawEndPoint.y };
-                const snaps: { start: SnapPortHit | null; end: SnapPortHit | null } = isBlob
-                    ? { start: null, end: null }
-                    : this.resolveConnectorSnaps(this.shapeType, this.activeStart, endPt);
-                if (!isBlob && !snaps.end && !this.isShiftDown) {
-                    const tol = 6 / this.zoom;
-                    const refPoints = this.getAllReferencePoints();
-                    refPoints.push({ x: this.activeStart.x, y: this.activeStart.y });
-                    const ptGuide = computePointAlignmentGuides(endPt, refPoints, tol);
-                    if (ptGuide.deltaY !== 0) endPt.y = ptGuide.snappedPoint.y;
-                    if (ptGuide.deltaX !== 0) endPt.x = ptGuide.snappedPoint.x;
-                }
-                this.addShape(this.activeStart, endPt, this.shapeType, {
-                    startSnap: snaps.start,
-                    endSnap: snaps.end,
-                    ...(isBlob ? { points: raw } : {}),
-                });
-            }
-        } else {
-            // Hold-to-snap: the live dwell preview wins; otherwise a stationary hold right
-            // before release still converts the stroke
-            const recognized = this.snapPreview ?? (this.isHoldToSnapActive()
-                ? this.recognizer.recognize(raw, releasedAt, lastMotionAt)
-                : null);
-            if (recognized) {
-                this.recordHistory();
-                this.addRecognizedShape(recognized);
-                this.toast?.show(`Forma reconocida: ${getShapePlugin(recognized.type).name}`);
-            } else {
-                this.addStroke(raw);
-                usedIncrementalIndex = true;
-            }
-        }
-
-        let boxHeightChanged = false;
-        if (!isBarrelErasing && this.tool !== 'eraser' && this.activeAnchor?.blockId.startsWith('space:')) {
-            const spaceId = this.activeAnchor.blockId.slice(6);
-            const prevHeight = BoxRegistry.getHeight(spaceId);
-            this.checkAutoGrowth([rawPoint]);
-            const finalHeight = BoxRegistry.getHeight(spaceId);
-            boxHeightChanged = finalHeight !== undefined && finalHeight !== prevHeight;
-            if (finalHeight && !this.focusView) {
-                this.queueSpaceMutation({ type: 'update', id: spaceId, height: finalHeight });
-            }
-        }
-
-        this.cancelActiveLiveStroke();
-        this.gestureInput.destroy();
-        this.points.clear();
-        this.predictor.reset();
-        this.resetLiveBake();
-        this.hasPrediction = false;
-        this.activeStart = null;
-        this.activeAnchor = null;
-        this.hoverSnapPort = null;
-        this.barrelActive = false;
-        this.barrelEraseSession = false;
-        if (this.barrelSegmentSlideLatched) {
-            this.isCtrlDown = false;
-            this.barrelSegmentSlideLatched = false;
-        }
-        this.activeAlignmentGuides = [];
-        this.isShiftDown = false;
-        this.lastPointerDownTime = 0;
-        this.pointerDownStartPos = null;
-        this.renderDirty = true;
-        if (!usedIncrementalIndex || boxHeightChanged) {
-            this.rebuildIndex();
-        }
-        this.schedulePaint();
-        this.persistSoon();
-        this.options.eventBus?.emit('canvas:dirty', this.pageId);
-    }
-
-    private cancelActiveLiveStroke(): void {
-        if (this.liveSync && this.activeLiveStrokeId && this.activeAnchor) {
-            const isHl = this.tool === 'highlighter';
-            this.liveSync.emitLocalStrokeLive(
-                'cancel',
-                this.activeLiveStrokeId,
-                this.activeAnchor.blockId,
-                this.activeAnchor.text,
-                { ...this.style, profile: this.penProfileId, isHighlighter: isHl },
-                [],
-            );
-        }
-        this.activeLiveStrokeId = '';
-    }
-
-    private cancel(): void {
-        this.cancelActiveLiveStroke();
-        this.metrics?.cancelPen();
-        this.activeAlignmentGuides = [];
-        if (this.handleDrag) {
-            this.revertHandleDrag();
-        }
-        this.gestureInput.destroy();
-        this.points.clear();
-        this.predictor.reset();
-        this.resetLiveBake();
-        this.hasPrediction = false;
-        this.activeStart = null;
-        this.activeAnchor = null;
-        this.hoverSnapPort = null;
-        this.movingSelection = false;
-        this.moveSelectionSnapshot = null;
-        this.moveSelectionStartPt = null;
-        this.moveSelectionInitialBounds = null;
-        this.moveSelectionCurrentDx = 0;
-        this.moveSelectionCurrentDy = 0;
-        this.barrelActive = false;
-        this.barrelEraseSession = false;
-        if (this.barrelSegmentSlideLatched) {
-            this.isCtrlDown = false;
-            this.barrelSegmentSlideLatched = false;
-        }
-        this.isShiftDown = false;
-        this.lastPointerDownTime = 0;
-        this.pointerDownStartPos = null;
-        this.schedulePaint();
-    }
-
-    private resetLiveBake(): void {
-        this.liveBakeState.liveBakedIndex = 0;
-        this.liveBakeState.liveBakeSegState = {};
-        if (this.liveBakeState.liveBakeCtx && this.liveBakeState.liveBakeCanvas) {
-            this.liveBakeState.liveBakeCtx.clearRect(0, 0, this.liveBakeState.liveBakeCanvas.width, this.liveBakeState.liveBakeCanvas.height);
-        }
-    }
-
-    private pushWorldPoint(point: Point): void {
-        const docX = (point.x + this.currentScrollLeft) / this.zoom;
-        const docY = (point.y + this.currentScrollTop) / this.zoom;
-
-        const previousPressure = this.points.size > 0 ? this.points.getPressure(this.points.size - 1) : 0.5;
-        const rawPressure = point.pressure === undefined || (point.pressure === 0 && this.points.size > 0)
-            ? previousPressure
-            : point.pressure;
-        const pressure = this.points.size > 0
-            ? smoothPressure(previousPressure, rawPressure, 0.70)
-            : rawPressure;
-        const time = point.time ?? 0;
-        this.points.push(docX, docY, pressure, time);
-        if (this.liveSync && this.activeLiveStrokeId && this.activeAnchor) {
-            const geom = this.getElementAnchorGeometry(this.activeAnchor.blockId, this.activeAnchor.text);
-            if (geom.scaleWidth > 0) {
-                const u = (docX - geom.originX) / geom.scaleWidth;
-                const v = (docY - geom.originY) / geom.scaleWidth;
-                const isHl = this.tool === 'highlighter';
-                this.liveSync.emitLocalStrokeLive(
-                    this.points.size === 1 ? 'start' : 'move',
-                    this.activeLiveStrokeId,
-                    this.activeAnchor.blockId,
-                    this.activeAnchor.text,
-                    { ...this.style, profile: this.penProfileId, isHighlighter: isHl },
-                    [u, v, pressure, time],
-                );
-            }
-        }
-        this.predictor.updateValues(docX, docY, pressure, time);
-        this.predictor.predictInto(this.predictedPoint);
-        this.hasPrediction = true;
-    }
-
-    private readActivePoints(): Point[] {
-        const points = new Array<Point>(this.points.size);
-        for (let i = 0; i < points.length; i++) points[i] = this.points.get(i);
-        return points;
-    }
-
-    private addStroke(points: Point[]): void {
-        if (points.length === 0) return;
-        if (this.scribbleToErase && this.isScribble(points)) {
-            this.recordHistory();
-            this.erase(points);
-            this.rebuildIndex();
-            this.schedulePaint();
-            this.persistSoon();
-            this.toast?.show('Garabato detectado: trazos eliminados');
-            return;
-        }
-
-        const bounds = this.getDocumentContentBounds();
-        const runs = splitStrokeIntoValidRuns(points, bounds.contentTop, DEFAULT_INK_LIMITS.topMarginPx);
-
-        for (const run of runs) {
-            if (run.length === 0) continue;
-            this.createStrokeFromPoints(run);
-        }
-    }
-
-    private createStrokeFromPoints(validPoints: Point[]): void {
-        const anchor = this.activeAnchor ?? this.anchorAt(validPoints[0].x, validPoints[0].y);
-        const geom = this.getElementAnchorGeometry(anchor.blockId, anchor.text);
-        const isBoxStroke = geom.isBox;
-        const spaceId = anchor.blockId.startsWith('space:') ? anchor.blockId.slice(6) : '';
-        const isBoxSnap = spaceId ? (BoxRegistry.isSnapActive(spaceId) || !!this.document.boxes?.[spaceId]?.snapToGrid) : false;
-        const boxGridDensity = (spaceId && this.document.boxes?.[spaceId]?.gridDensity) || this.gridDensity || 32;
-
-        const flat = new Array<number>(validPoints.length * 4);
-        let minU = Number.POSITIVE_INFINITY;
-        let maxU = Number.NEGATIVE_INFINITY;
-        let minV = Number.POSITIVE_INFINITY;
-        let maxV = Number.NEGATIVE_INFINITY;
-
-        for (let i = 0; i < validPoints.length; i++) {
-            const offset = i * 4;
-            const pt = validPoints[i];
-            const rawU = (pt.x - geom.originX) / geom.scaleWidth;
-            const rawV = (pt.y - geom.originY) / geom.scaleWidth;
-            let { u, v } = sanitizeNormalizedPoint(rawU, rawV, { isBoxStroke });
-            if (isBoxStroke && (this.snapGrid || isBoxSnap)) {
-                const snapped = snapNormalizedPoint(u, v, boxGridDensity);
-                u = snapped.u;
-                v = snapped.v;
-            }
-            flat[offset] = u;
-            flat[offset + 1] = v;
-            flat[offset + 2] = pt.pressure ?? 0.5;
-            flat[offset + 3] = pt.time ?? 0;
-            if (u < minU) minU = u;
-            if (u > maxU) maxU = u;
-            if (v < minV) minV = v;
-            if (v > maxV) maxV = v;
-        }
-
-        const isHl = this.tool === 'highlighter';
-        const strokeId = this.activeLiveStrokeId || uuid();
-        const hadLiveStroke = Boolean(this.activeLiveStrokeId);
-        this.activeLiveStrokeId = '';
-        const element: StrokeElement = {
-            id: strokeId,
-            type: 'stroke',
-            timestamp: Date.now(),
-            zIndex: isHl ? 0 : this.document.elements.length + 1,
-            blockId: anchor.blockId,
-            anchorText: anchor.text,
-            points: flat,
-            style: {
-                ...this.style,
-                profile: this.penProfileId,
-                isHighlighter: isHl,
-            },
-            bounds: { minX: minU, maxX: maxU, minY: minV, maxY: maxV },
-        };
-        this.document.elements.push(element);
-        if (this.liveSync) {
-            if (hadLiveStroke) {
-                this.liveSync.emitLocalStrokeLive('end', strokeId, anchor.blockId, anchor.text, element.style, []);
-            }
-            this.liveSync.emitLocalElementUpsert(element, null);
-        }
-        if (this.metrics) {
-            this.metrics.profile.time('history', () => this.historyManager.pushAdd(element));
-        } else {
-            this.historyManager.pushAdd(element);
-        }
-        this.toolbar?.setHistory(this.canUndo(), false);
-        this.options.eventBus?.emit('history:changed', this.canUndo(), false);
-        if (!this.focusView || element.blockId === 'space:' + this.focusedBoxId) {
-            this.indexElement(element);
-        }
-        if (element.style.pattern === 'solid' && !isHl) {
-            this.getOrCreateStrokeCache(element);
-        }
-        this.renderDirty = true;
-    }
-
-    private isScribble(points: Point[]): boolean {
-        return this.gestureInput.isScribble(points);
-    }
-
-    /** Commits a hold-to-snap recognition as a parametric ShapeElement styled like the active pen. */
-    private addRecognizedShape(recognized: RecognizedShape): void {
-        this.addShape(recognized.start, recognized.end, recognized.type, {
-            style: { ...this.style, profile: undefined, isHighlighter: undefined },
-            regularize: recognized.regularize,
-            vertices: recognized.vertices,
-            fill: false,
-        });
-    }
-
-    private isHoldToSnapActive(): boolean {
-        return this.shapeRecognition &&
-            !this.straightenLines &&
-            !this.barrelActive &&
-            !this.movingSelection &&
-            (this.tool === 'pen' || this.tool === 'highlighter');
-    }
-
-    /**
-     * Restarts the dwell timer whenever the stylus travels more than HOLD_TO_SNAP_MOVE_TOLERANCE_PX
-     * (screen px). If it then stays put for HOLD_TO_SNAP_DWELL_MS the stroke is classified and, when
-     * confident, previewed as a perfect shape until pointerup commits it.
-     */
-    private trackHoldToSnap(): void {
-        if (this.points.size === 0) return;
-        const last = { x: this.points.getX(this.points.size - 1), y: this.points.getY(this.points.size - 1) };
-        this.gestureInput.trackHoldToSnap(
-            last,
-            this.zoom,
-            () => this.onHoldToSnapDwell(),
-            () => this.schedulePaint(),
-        );
-    }
-
-    private onHoldToSnapDwell(): void {
-        this.gestureInput.onHoldToSnapDwell({
-            isDestroyed: () => this.destroyed,
-            hasActiveStroke: () => Boolean(this.activeStart),
-            isHoldToSnapActive: () => this.isHoldToSnapActive(),
-            classifyActivePoints: () => this.recognizer.classify(this.readActivePoints()),
-            schedulePaint: () => this.schedulePaint(),
-        });
-    }
-
-    private clearHoldToSnap(): void {
-        this.gestureInput.clearHoldToSnap();
-    }
-
-    /** Wet-canvas preview of the recognized shape (with a faint accent halo) while the stylus is held. */
-    private paintSnapPreview(preview: RecognizedShape): void {
-        this.renderer.paintSnapPreview(this.context, preview, this.style, this.zoom);
-    }
-
-    private addShape(
-        start: Point,
-        end: Point,
-        shapeType: ShapeElement['shapeType'],
-        options: {
-            style?: StrokeStyle;
-            regularize?: boolean;
-            vertices?: Point[];
-            points?: Point[];
-            fill?: boolean;
-            /** Magnetic ports the connector endpoints were snapped to (line / arrow only). */
-            startSnap?: SnapPortHit | null;
-            endSnap?: SnapPortHit | null;
-        } = {},
-    ): void {
-        const isMagnetized = Boolean(options.startSnap || options.endSnap);
-        if (options.startSnap) start = { ...start, x: options.startSnap.x, y: options.startSnap.y };
-        if (options.endSnap) end = { ...end, x: options.endSnap.x, y: options.endSnap.y };
-        const plugin = getShapePlugin(shapeType);
-        const blobGeom = plugin.id === 'blob' && options.points && options.points.length >= 2
-            ? buildBlobGeometryFromPoints(options.points)
-            : null;
-        const anchorStart = start;
-        if (blobGeom) {
-            start = { x: blobGeom.x0, y: blobGeom.y0 };
-            end = { x: blobGeom.x1, y: blobGeom.y1 };
-        }
-        const bounds = this.getDocumentContentBounds();
-        const forbiddenY = bounds.contentTop > 0 ? bounds.contentTop - DEFAULT_INK_LIMITS.topMarginPx : -Infinity;
-        if (bounds.contentTop > 0 && start.y < forbiddenY && end.y < forbiddenY) {
-            // Entire shape was in forbidden zone: discard
-            return;
-        }
-
-        const anchor = this.activeAnchor ?? this.anchorAt(anchorStart.x, anchorStart.y);
-        const geom = this.getElementAnchorGeometry(anchor.blockId, anchor.text);
-        const isBoxStroke = geom.isBox;
-        const spaceId = anchor.blockId.startsWith('space:') ? anchor.blockId.slice(6) : '';
-        const isBoxSnap = spaceId ? (BoxRegistry.isSnapActive(spaceId) || !!this.document.boxes?.[spaceId]?.snapToGrid) : false;
-        const boxGridDensity = (spaceId && this.document.boxes?.[spaceId]?.gridDensity) || this.gridDensity || 32;
-
-        // Port positions win over 45° snapping and grid snapping
-        const regularize = (isMagnetized || blobGeom) ? false : (options.regularize ?? Boolean(this.toolState.shape.regularize || this.isShiftDown));
-        const normalizedGeom = blobGeom ?? plugin.normalizeGeometry({
-            x0: start.x,
-            y0: start.y,
-            x1: end.x,
-            y1: end.y,
-            regularize,
-            ...(options.vertices ? { vertices: options.vertices.map(v => ({ x: v.x, y: v.y })) } : {}),
-        });
-
-        const rawStartU = (normalizedGeom.x0 - geom.originX) / geom.scaleWidth;
-        const rawStartV = (normalizedGeom.y0 - geom.originY) / geom.scaleWidth;
-        const rawEndU = (normalizedGeom.x1 - geom.originX) / geom.scaleWidth;
-        const rawEndV = (normalizedGeom.y1 - geom.originY) / geom.scaleWidth;
-
-        let { u: startU, v: startV } = sanitizeNormalizedPoint(rawStartU, rawStartV, { isBoxStroke });
-        let { u: endU, v: endV } = sanitizeNormalizedPoint(rawEndU, rawEndV, { isBoxStroke });
-
-        if (isBoxStroke && (this.snapGrid || isBoxSnap) && !isMagnetized && !blobGeom) {
-            const snStart = snapNormalizedPoint(startU, startV, boxGridDensity);
-            const snEnd = snapNormalizedPoint(endU, endV, boxGridDensity);
-            startU = snStart.u; startV = snStart.v;
-            endU = snEnd.u; endV = snEnd.v;
-        }
-
-        const minU = Math.min(startU, endU);
-        const maxU = Math.max(startU, endU);
-        const minV = Math.min(startV, endV);
-        const maxV = Math.max(startV, endV);
-
-        const element: ShapeElement = {
-            id: uuid(),
-            type: 'shape',
-            shapeType,
-            timestamp: Date.now(),
-            zIndex: this.document.elements.length,
-            blockId: anchor.blockId,
-            anchorText: anchor.text,
-            startX: startU,
-            startY: startV,
-            endX: endU,
-            endY: endV,
-            style: options.style ? { ...options.style } : {
-                ...this.style,
-                color: this.toolState.shape.color || this.style.color,
-                width: this.toolState.shape.width || this.style.width,
-                pattern: this.toolState.shape.pattern || this.style.pattern,
-                opacity: this.toolState.shape.opacity !== undefined ? this.toolState.shape.opacity : this.style.opacity,
-            },
-            regularize,
-            fillEnabled: options.fill === false ? false : this.toolState.shape.fillEnabled,
-            fillColor: this.toolState.shape.fillColor || this.toolState.shape.color || this.style.color,
-            fillOpacity: this.toolState.shape.fillOpacity,
-            fillPattern: this.toolState.shape.fillPattern,
-            fillDensity: this.toolState.shape.fillDensity,
-            bounds: { minX: minU, maxX: maxU, minY: minV, maxY: maxV },
-        };
-        if (normalizedGeom.vertices) {
-            element.vertices = normalizedGeom.vertices.map(v => {
-                const { u, v: vv } = sanitizeNormalizedPoint((v.x - geom.originX) / geom.scaleWidth, (v.y - geom.originY) / geom.scaleWidth, { isBoxStroke });
-                return { x: u, y: vv };
-            });
-            element.regularize = false;
-            refreshShapeElementBounds(element);
-        }
-        if (normalizedGeom.pathNodes && normalizedGeom.pathNodes.length >= 2) {
-            const normPt = (pt: { x: number; y: number }) => {
-                const { u, v } = sanitizeNormalizedPoint((pt.x - geom.originX) / geom.scaleWidth, (pt.y - geom.originY) / geom.scaleWidth, { isBoxStroke });
-                return { x: u, y: v };
-            };
-            element.pathNodes = normalizedGeom.pathNodes.map(n => ({
-                ...normPt(n),
-                ...(n.handleIn ? { handleIn: normPt(n.handleIn) } : {}),
-                ...(n.handleOut ? { handleOut: normPt(n.handleOut) } : {}),
-                ...(n.nodeKind ? { nodeKind: n.nodeKind } : {}),
-            }));
-            element.regularize = false;
-            refreshShapeElementBounds(element);
-        }
-        if (!plugin.isClosed) {
-            if (options.startSnap) element.startBinding = { elementId: options.startSnap.elementId, portId: options.startSnap.portId };
-            if (options.endSnap) element.endBinding = { elementId: options.endSnap.elementId, portId: options.endSnap.portId };
-        }
-        this.document.elements.push(element);
-        this.options.eventBus?.emit('snap:detected', shapeType, end.x, end.y);
-    }
-
-    private getContentGeometry(): { left: number; width: number } {
-        return this.editorAdapter.getContentGeometry(this.getEditorHost());
-    }
-
-    /** CM measures line blocks in scaled pixels. Its last measured scale can lag a live gesture. */
-    private editorMetrics(cm: EditorView, scrollerTop: number): { top: number; scale: number } {
-        return this.editorAdapter.editorMetrics(cm, scrollerTop, this.getEditorHost());
-    }
-
-    private editorLineTop(cm: EditorView, from: number, scrollerTop: number): number {
-        return this.editorAdapter.editorLineTop(cm, from, scrollerTop, this.getEditorHost());
-    }
-
-    private getBlockTop(blockId: string, anchorText?: string): number {
-        return this.editorAdapter.getBlockTop(blockId, anchorText, this.getEditorHost());
-    }
-
     private getElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
         const cache = this.paintGeomCache;
         if (!cache) return this.computeElementAnchorGeometry(blockId, anchorText);
@@ -4531,15 +1053,11 @@ export class CanvasController {
         return hit;
     }
 
-    private openBoxFullscreen(boxId: string): void {
-        this.focus.open(boxId, this.getFocusHost());
-    }
-
     private clearSurfaceInteraction(): void {
         this.input?.cancelActiveDrawing();
-        this.cancel();
-        this.selection = [];
-        this.lassoMenu?.hide();
+        this.drawing.cancel();
+        this.docSession.selectOnly();
+        this.ui.lassoMenu?.hide();
         this.gestureInput.releaseAllTouches(this.canvas);
         this.camera.resetGesture();
         // Stroke sprites validate their own scale and style across surfaces.
@@ -4547,36 +1065,20 @@ export class CanvasController {
 
     /** Temporarily enable pen input without persisting a preference or opening the keyboard on exit. */
     private setSurfacePen(value: boolean): void {
-        this.penEnabled = value;
+        this.tools.penEnabled = value;
         this.updateLayerPointerEvents();
-        this.toolbar?.setPenEnabled(value);
-    }
-
-    private reserveFocusSpace(bottom: number): void {
-        this.focus.reserveSpace(bottom, this.getFocusHost());
-    }
-
-    private layoutFocus(): void {
-        this.focus.layout(this.getFocusHost());
-    }
-
-    private leaveFocus(): void {
-        this.focus.leave(this.getFocusHost());
-    }
-
-    private closeBoxFullscreen(animate = false): void {
-        this.focus.close(animate, this.getFocusHost());
+        this.ui.toolbar?.setPenEnabled(value);
     }
 
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
-        if (this.focusView) {
-            return { originX: 0, originY: 0, scaleWidth: this.focusView.width, boxHeight: this.focusView.height, isBox: true };
+        if (this.focus.view) {
+            return { originX: 0, originY: 0, scaleWidth: this.focus.view.width, boxHeight: this.focus.view.height, isBox: true };
         }
         const scrollerRect = this.scroller.getBoundingClientRect();
         if (blockId.startsWith('space:')) {
             const spaceId = blockId.slice(6);
             const boxH = BoxRegistry.getHeight(spaceId) ?? 280;
-            const spaceEl = this.findSpaceElementById(spaceId);
+            const spaceEl = this.boxes.findSpaceElementById(spaceId);
             if (spaceEl) {
                 const rect = spaceEl.getBoundingClientRect();
                 const originX = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom;
@@ -4585,12 +1087,12 @@ export class CanvasController {
                 const elH = Math.max(120, rect.height / this.zoom);
                 return { originX, scaleWidth, originY, boxHeight: elH || boxH, isBox: true };
             }
-            const cachedTop = this.getBlockTop(blockId);
-            const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
+            const cachedTop = this.editorAdapter.getBlockTop(blockId, undefined, this.getEditorHost());
+            const { left: contentLeft, width: contentWidth } = this.editorAdapter.getContentGeometry(this.getEditorHost());
             return { originX: contentLeft, scaleWidth: contentWidth, originY: cachedTop ?? 0, boxHeight: boxH, isBox: true };
         }
-        const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
-        const blockTop = this.getBlockTop(blockId, anchorText);
+        const { left: contentLeft, width: contentWidth } = this.editorAdapter.getContentGeometry(this.getEditorHost());
+        const blockTop = this.editorAdapter.getBlockTop(blockId, anchorText, this.getEditorHost());
         return { originX: contentLeft, scaleWidth: contentWidth, originY: blockTop, boxHeight: 0, isBox: false };
     }
 
@@ -4613,7 +1115,7 @@ export class CanvasController {
     }
 
     private anchorAt(docX: number, docY: number): Anchor {
-        if (this.focusView) return { blockId: 'space:' + this.focusedBoxId, text: '', y: 0, isBox: true };
+        if (this.focus.view) return { blockId: 'space:' + this.focus.boxId, text: '', y: 0, isBox: true };
         const scrollerRect = this.scroller.getBoundingClientRect();
 
         // 1. Check if (docX, docY) falls inside any apolo-space box (both Live Preview & Reading mode).
@@ -4632,7 +1134,7 @@ export class CanvasController {
             const blockBottom = (rect.bottom - scrollerRect.top + this.currentScrollTop) / this.zoom;
             if (docX >= boxLeft && docX <= boxRight && docY >= blockTop && docY <= blockBottom) {
                 const spaceBlockId = `space:${spaceId}`;
-                this.blockPositionCache.set(spaceBlockId, blockTop);
+                this.editorAdapter.blockPositionCache.set(spaceBlockId, blockTop);
                 return {
                     blockId: spaceBlockId,
                     text: '',
@@ -4646,7 +1148,7 @@ export class CanvasController {
         if (!this.options.readonly && this.editor) {
             const cm = (this.editor as any)?.cm as EditorView | undefined;
             if (cm && cm.state && cm.state.doc) {
-                const { top, scale } = this.editorMetrics(cm, scrollerRect.top);
+                const { top, scale } = this.editorAdapter.editorMetrics(cm, scrollerRect.top, this.getEditorHost());
                 const lineBlock = cm.lineBlockAtHeight(Math.max(0, docY - top) * scale);
                 const line = cm.state.doc.lineAt(lineBlock.from);
                 const lineIndex = line.number - 1; // 0-based
@@ -4669,11 +1171,11 @@ export class CanvasController {
                     }
                 }
 
-                const blockTop = this.editorLineTop(cm, from, scrollerRect.top);
+                const blockTop = this.editorAdapter.editorLineTop(cm, from, scrollerRect.top, this.getEditorHost());
                 const resBlockId = `line:${anchorLine}`;
-                this.blockPositionCache.set(resBlockId, blockTop);
+                this.editorAdapter.blockPositionCache.set(resBlockId, blockTop);
                 if (text) {
-                    this.blockPositionCache.set(`${resBlockId}#${text}`, blockTop);
+                    this.editorAdapter.blockPositionCache.set(`${resBlockId}#${text}`, blockTop);
                 }
                 return {
                     blockId: resBlockId,
@@ -4685,678 +1187,18 @@ export class CanvasController {
         return { blockId: 'line:0', text: '', y: 0 };
     }
 
-    private erase(points: Point[]): void {
-        this.eraseAtPoints(points);
-    }
-
-    private eraseAtPoints(points: Point[]): boolean {
-        return this.docSession.eraseAtPoints(points, this.getDocHost());
-    }
-
-    // Lasso selection: supports freeform polygon and rectangular selection
-    private selectLasso(points: Point[]): void {
-        this.docSession.selectLasso(points, this.lassoMode, this.activeStart, this.getDocHost());
-    }
-
-    private selectAt(point: Point): void {
-        this.docSession.selectAt(point, this.getDocHost());
-    }
-
-    private getSelectionDocBounds(): BoundingBox | null {
-        return this.docSession.getSelectionDocBounds(this.getDocHost());
-    }
-
-    // ---------------------------------------------------------------------
-    // Parametric shape editing (control handles + reactive style edits)
-    // ---------------------------------------------------------------------
-
-    /** The selected ShapeElement (live document reference) when the selection is exactly one shape. */
-    private getSelectedShape(): ShapeElement | null {
-        return this.docSession.getSelectedShape();
-    }
-
-    private getAllReferencePoints(excludeElementId?: string): ReferencePoint[] {
-        return this.docSession.getAllReferencePoints(this.getDocHost(), excludeElementId);
-    }
-
-    private getShapeDocGeometry(shape: ShapeElement): ShapeRenderGeometry {
-        return this.docSession.getShapeDocGeometry(shape, this.getDocHost());
-    }
-
-    private hitTestShapeElement(shape: ShapeElement, point: Point, tolerance: number): boolean {
-        return this.docSession.hitTestShapeElement(shape, point, tolerance, this.getDocHost());
-    }
-
-    private isTapGesture(start: Point, end: Point | undefined): boolean {
-        return this.docSession.isTapGesture(start, end);
-    }
-
-    /** Finds the topmost ShapeElement under `point` (or null). */
-    private findShapeAtDocPoint(point: Point, tolerance = 14): ShapeElement | null {
-        return this.docSession.findShapeAtDocPoint(point, tolerance, this.getDocHost());
-    }
-
-    /** Selects the topmost ShapeElement under `point` (or clears the selection). */
-    private selectShapeAt(point: Point): void {
-        this.docSession.selectShapeAt(point, this.getDocHost());
-    }
-
-    /** Nearest magnetic port of a closed shape within MAGNETIC_SNAP_RADIUS_PX (screen) of `point`. */
-    private findSnapPort(point: { x: number; y: number }, excludeId?: string): SnapPortHit | null {
-        return this.docSession.findSnapPort(point, this.getDocHost(), excludeId);
-    }
-
-    /** Ports that a line / arrow being drawn from `start` to `end` snaps to (none for closed shapes). */
-    private resolveConnectorSnaps(
-        shapeType: ShapeType,
-        start: { x: number; y: number },
-        end: { x: number; y: number },
-    ): { start: SnapPortHit | null; end: SnapPortHit | null } {
-        return this.docSession.resolveConnectorSnaps(shapeType, start, end, this.getDocHost());
-    }
-
-    /**
-     * Re-glues connectors bound to any of `changedIds` and releases bindings whose target vanished.
-     * Returns true when at least one connector moved.
-     */
-    private followConnectors(changedIds: ReadonlySet<string>): boolean {
-        return this.docSession.followConnectors(changedIds, this.getDocHost());
-    }
-
-    /** Magnetic feedback: the target shape's ports as dots plus a halo ring on the matched port. */
-    private paintSnapTargets(hits: Array<SnapPortHit | null | undefined>): void {
-        this.renderer.paintSnapTargets(
-            this.context,
-            hits,
-            this.zoom,
-            (id) => {
-                const target = this.document.elements.find(el => el.id === id);
-                return target && target.type === 'shape' ? target : null;
-            },
-            (shape) => this.getShapeDocGeometry(shape),
-        );
-    }
-
-    /** Starts dragging a control handle of the selected shape when (docX, docY) is within the pick radius. */
-    private tryBeginHandleDrag(docX: number, docY: number, rawPoint: Point): boolean {
-        const shape = this.getSelectedShape();
-        if (!shape) return false;
-        const geom = this.getShapeDocGeometry(shape);
-        const hitRadius = SHAPE_HANDLE_HIT_RADIUS_PX / this.zoom;
-
-        // When Ctrl is held on a linear shape: ALWAYS prioritize segment sliding over handles!
-        if (this.isCtrlDown && (shape.shapeType === 'line' || shape.shapeType === 'arrow')) {
-            if (linearPathHit(geom, { x: docX, y: docY }, Math.max(hitRadius * 2.5, 24 / this.zoom, 16))) {
-                const segIdx = findClosestLinearSegment(geom, { x: docX, y: docY });
-                this.startHandleDragSession(shape.id, `seg-slide-${segIdx}`, 'segment-mid', geom, 0, 0, docX, docY, rawPoint);
-                return true;
-            }
-        }
-
-        let best: { id: string; kind: ShapeHandleKind; x: number; y: number } | null = null;
-        let bestDistance = Number.POSITIVE_INFINITY;
-        for (const handle of getShapePlugin(shape.shapeType).getControlHandles(geom)) {
-            const distance = Math.hypot(handle.x - docX, handle.y - docY);
-            if (distance <= hitRadius && distance < bestDistance) {
-                best = handle;
-                bestDistance = distance;
-            }
-        }
-        if (!best) {
-            if ((shape.shapeType === 'line' || shape.shapeType === 'arrow') && linearPathHit(geom, { x: docX, y: docY }, hitRadius)) {
-                const inserted = insertLinearNodeAtPoint(geom, { x: docX, y: docY });
-                if (inserted) {
-                    this.applyHandleGeometryMutation(shape, inserted.geom);
-                    this.startHandleDragSession(shape.id, inserted.handleId, 'vertex', inserted.geom, 0, 0, docX, docY, rawPoint);
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        const now = performance.now();
-        const hitRadiusPx = SHAPE_HANDLE_HIT_RADIUS_PX / this.zoom;
-        const isDoubleTap = Boolean(
-            this.lastHandleTap &&
-            this.lastHandleTap.shapeId === shape.id &&
-            this.lastHandleTap.handleId === best.id &&
-            (now - this.lastHandleTap.time < 350) &&
-            Math.hypot(best.x - this.lastHandleTap.x, best.y - this.lastHandleTap.y) < hitRadiusPx * 2
-        );
-        this.lastHandleTap = { shapeId: shape.id, handleId: best.id, time: now, x: best.x, y: best.y };
-
-        if (isDoubleTap) {
-            let nextGeom: ShapeRenderGeometry | null = null;
-            if (best.id.startsWith('seg-mid-') || best.id === 'curve') {
-                const segIdx = best.id.startsWith('seg-mid-') ? parseInt(best.id.slice('seg-mid-'.length), 10) : 0;
-                const nodes = getLinearPathNodes(geom);
-                const n0 = nodes[segIdx];
-                const n1 = nodes[segIdx + 1];
-                const isCurved = Boolean(n0?.handleOut || n1?.handleIn);
-                nextGeom = isCurved
-                    ? straightenLinearSegment(geom, segIdx)
-                    : splitLinearSegment(geom, segIdx);
-            } else if (best.id === 'start' || best.id === 'end' || best.id.startsWith('node-')) {
-                const nodes = getLinearPathNodes(geom);
-                const nodeIdx = best.id === 'start' ? 0 : best.id === 'end' ? nodes.length - 1 : parseInt(best.id.slice('node-'.length), 10);
-                nextGeom = toggleLinearNodeKind(geom, nodeIdx);
-            }
-            if (nextGeom) {
-                this.applyHandleGeometryMutation(shape, nextGeom, true);
-                return true;
-            }
-        }
-
-        this.startHandleDragSession(shape.id, best.id, best.kind, geom, best.x - docX, best.y - docY, docX, docY, rawPoint);
-        return true;
-    }
-
-    private startHandleDragSession(
-        elementId: string,
-        handleId: string,
-        kind: ShapeHandleKind,
-        startGeom: ShapeRenderGeometry,
-        grabOffsetX: number,
-        grabOffsetY: number,
-        docX: number,
-        docY: number,
-        rawPoint: Point,
-    ): void {
-        this.points.clear();
-        this.predictor.reset();
-        this.resetLiveBake();
-        this.movingSelection = false;
-        this.activeStart = { x: docX, y: docY, pressure: rawPoint.pressure, time: rawPoint.time };
-        this.handleDrag = {
-            elementId,
-            handleId,
-            kind,
-            startGeom,
-            grabOffsetX,
-            grabOffsetY,
-            snapshot: this.createHistorySnapshot(),
-            changed: false,
-            snap: null,
-        };
-    }
-
-    private applyHandleGeometryMutation(shape: ShapeElement, nextGeom: ShapeRenderGeometry, emitDirty = false): void {
-        const anchor = this.getElementAnchorGeometry(shape.blockId, shape.anchorText);
-        this.recordHistory();
-        applyGeometryToShapeElement(shape, nextGeom, anchor.originX, anchor.originY, anchor.scaleWidth);
-        this.strokeCache.delete(shape.id);
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.persistSoon();
-        if (emitDirty) {
-            this.options.eventBus?.emit('canvas:dirty', this.pageId);
-        }
-    }
-
-    private updateHandleDrag(docPoint: { x: number; y: number }): void {
-        const drag = this.handleDrag;
-        if (!drag) return;
-        const shape = this.document.elements.find(el => el.id === drag.elementId);
-        if (!shape || shape.type !== 'shape') return;
-
-        const plugin = getShapePlugin(shape.shapeType);
-        const anchor = this.getElementAnchorGeometry(shape.blockId, shape.anchorText);
-        let target = { x: docPoint.x + drag.grabOffsetX, y: docPoint.y + drag.grabOffsetY };
-        let regularize = Boolean(this.toolState.shape.regularize || this.isShiftDown);
-
-        // Inverse rotate target point for local slider handles (radius / parametric 3D)
-        if (drag.handleId === 'radius' || drag.handleId.startsWith('param-')) {
-            if (drag.startGeom.rotation) {
-                const norm = plugin.normalizeGeometry(drag.startGeom);
-                const cx = (norm.x0 + norm.x1) / 2;
-                const cy = (norm.y0 + norm.y1) / 2;
-                target = rotatePoint(target.x, target.y, cx, cy, -drag.startGeom.rotation);
-            }
-        }
-
-        // Connector endpoints magnetize to nearby ports; leaving the 14px radius releases them
-        if (isConnectorShape(shape) && (drag.handleId === 'start' || drag.handleId === 'end')) {
-            drag.snap = this.findSnapPort(target, shape.id);
-            if (drag.snap) {
-                target = { x: drag.snap.x, y: drag.snap.y };
-                regularize = false;
-            }
-        }
-
-        // Fusion 360 style CAD point alignment guides ("a la altura" & vertical columns)
-        const isGuideBypassed = Boolean(this.isShiftDown);
-        if (!isGuideBypassed && !drag.snap && drag.handleId !== 'rotate') {
-            const tol = 6 / this.zoom;
-            const refPoints = this.getAllReferencePoints(shape.id);
-            if (!plugin.isClosed && shape.pathNodes && shape.pathNodes.length > 1) {
-                const geom = this.getShapeDocGeometry(shape);
-                const nodes = getLinearPathNodes(geom);
-                for (let i = 0; i < nodes.length; i++) {
-                    const nodeHandleId = i === 0 ? 'start' : i === nodes.length - 1 ? 'end' : `node-${i}`;
-                    if (drag.handleId !== nodeHandleId) {
-                        refPoints.push({ x: nodes[i].x, y: nodes[i].y });
-                    }
-                }
-            }
-            const pointGuide = computePointAlignmentGuides(target, refPoints, tol);
-            if (pointGuide.deltaY !== 0) {
-                target.y = pointGuide.snappedPoint.y;
-            }
-            if (pointGuide.deltaX !== 0) {
-                target.x = pointGuide.snappedPoint.x;
-            }
-            this.activeAlignmentGuides = pointGuide.guides;
-        } else if (drag.handleId === 'rotate') {
-            this.activeAlignmentGuides = [];
-        }
-
-        const next = plugin.applyHandleDrag(drag.startGeom, drag.handleId, target, regularize);
-        applyGeometryToShapeElement(shape, next, anchor.originX, anchor.originY, anchor.scaleWidth);
-        shape.regularize = regularize && !drag.snap;
-
-        drag.changed = true;
-        this.strokeCache.delete(shape.id);
-        // Connectors glued to this shape follow the resize / reshape live
-        this.followConnectors(new Set([shape.id]));
-        this.renderDirty = true;
-        this.schedulePaint();
-    }
-
-    private finishHandleDrag(): void {
-        this.activeAlignmentGuides = [];
-        const drag = this.handleDrag;
-        this.handleDrag = null;
-        if (!drag || !drag.changed) return;
-        const shape = this.document.elements.find(el => el.id === drag.elementId);
-        if (shape && isConnectorShape(shape) && (drag.handleId === 'start' || drag.handleId === 'end')) {
-            setBinding(shape, drag.handleId, drag.snap ? { elementId: drag.snap.elementId, portId: drag.snap.portId } : null);
-        }
-        this.commitHistorySnapshot(drag.snapshot);
-        this.rebuildIndex();
-        this.emitSelection();
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.persistSoon();
-        this.options.eventBus?.emit('canvas:dirty', this.pageId);
-    }
-
-    /** Pointer cancelled mid-drag: restore the pre-drag document and keep the shape selected. */
-    private revertHandleDrag(): void {
-        this.activeAlignmentGuides = [];
-        const drag = this.handleDrag;
-        this.handleDrag = null;
-        if (!drag || !drag.changed) return;
-        this.document.elements = cloneElements(drag.snapshot.elements);
-        const restored = this.document.elements.find(el => el.id === drag.elementId);
-        this.selection = restored ? [restored] : [];
-        this.strokeCache.delete(drag.elementId);
-        this.rebuildIndex();
-        this.emitSelection();
-    }
-
-    /**
-     * Reactive editing: style changes made in ToolEstuche / Toolbar while shapes are selected
-     * (shape or lasso tool) are applied to those shapes in place, with one undo step per burst.
-     */
-    private applyStyleToSelectedShapes(patch: ShapeStylePatch): boolean {
-        return this.docSession.applyStyleToSelectedShapes(patch, this.getDocHost());
-    }
-
-    private emitSelection(): void {
-        const bounds = this.getSelectionDocBounds();
-        this.options.eventBus?.emit('selection:changed', this.selection, bounds);
-        if (this.selection.length > 0 && bounds) {
-            const anchorName = this.selection[0].blockId ?? 'bloque 1';
-            this.lassoMenu?.setSelection(
-                this.selection,
-                bounds,
-                anchorName,
-                this.zoom,
-                this.currentScrollLeft,
-                this.currentScrollTop,
-            );
-        } else {
-            this.lassoMenu?.hide();
-        }
-    }
-
-    private linkSelection(target: string): void {
-        this.docSession.linkSelection(target, this.getDocHost());
-    }
-
-    private unlinkSelection(): void {
-        this.docSession.unlinkSelection(this.getDocHost());
-    }
-
-    private shiftElementNormalized(element: CanvasElement, du: number, dv: number): void {
-        this.docSession.shiftElementNormalized(element, du, dv);
-    }
-
-    private duplicateSelection(): void {
-        this.docSession.duplicateSelection(this.getDocHost());
-    }
-
-    private deleteSelection(): void {
-        this.docSession.deleteSelection(this.getDocHost());
-    }
-
-    private applyStyleToSelection(patch: { color?: string; width?: number; pattern?: StrokePattern }): void {
-        this.docSession.applyStyleToSelection(patch, this.getDocHost());
-    }
-
-    private changeSelectionOrder(front: boolean): void {
-        this.docSession.changeSelectionOrder(front, this.getDocHost());
-    }
-
-    private translateSelection(dx: number, dy: number, persist = true): void {
-        this.docSession.translateSelection(dx, dy, persist, this.getDocHost());
-    }
-
-    private reanchorSelection(): void {
-        this.docSession.reanchorSelection(this.getDocHost());
-    }
-
-    async insertCanvas(heightOverride?: number): Promise<string> {
-        if (this.focusView) return '';
-        let boxId = '';
-        const existingEditorContent = this.editor ? this.editor.getValue() : '';
-        do {
-            boxId = 'c_' + Math.random().toString(36).slice(2, 8);
-        } while (
-            this.document.boxes?.[boxId]
-            || (existingEditorContent && existingEditorContent.includes(boxId))
-        );
-        const defHeight = heightOverride ?? this.options.defaultBoxHeight ?? 120;
-        const defGridStyle = this.options.defaultBoxGridStyle ?? 'dots';
-        const defGridDensity = this.options.defaultBoxGridDensity ?? 32;
-        const defBorder = this.options.defaultBoxBorderOutline ?? false;
-        const defBgTheme = this.options.defaultBoxBgTheme ?? 'default';
-        const defAccent = this.options.defaultBoxAccentColor ?? 'purple';
-        const defCustomBg = this.options.defaultBoxCustomBgColor ?? '';
-
-        // 1. Register box metadata in sidecar and memory BEFORE editor mutations
-        if (!this.document.boxes) this.document.boxes = {};
-        this.document.boxes[boxId] = {
-            height: defHeight,
-            gridVisible: defGridStyle !== 'none',
-            gridStyle: defGridStyle,
-            bgTheme: defBgTheme,
-            customBgColor: defCustomBg || undefined,
-            accentColor: defAccent,
-            gridDensity: defGridDensity,
-            borderOutline: defBorder,
-        };
-        BoxRegistry.setHeight(boxId, defHeight);
-        BoxRegistry.setGridVisible(boxId, defGridStyle !== 'none');
-        BoxRegistry.setGridStyle(boxId, defGridStyle);
-        BoxRegistry.setBgTheme(boxId, defBgTheme);
-        if (defCustomBg) BoxRegistry.setCustomBgColor(boxId, defCustomBg);
-        BoxRegistry.setAccentColor(boxId, defAccent);
-        BoxRegistry.setGridDensity(boxId, defGridDensity);
-        BoxRegistry.setBorderOutline(boxId, defBorder);
-
-        // 2. Insert into Markdown (clearing any existing freehand ink above/at end of note)
-        if (this.editor) {
-            const cursor = this.editor.getCursor?.();
-            const content = this.editor.getValue();
-            const cursorLine = cursor ? cursor.line : undefined;
-            const minLine = this.computeMinLineBelowFreehandInk(content, cursorLine);
-            const { updatedContent, insertedLine } = insertCanvasIntoMarkdown(
-                content,
-                boxId,
-                defHeight,
-                cursorLine,
-                minLine > 0 ? { minLine } : undefined,
-            );
-
-            if (updatedContent !== content) {
-                this.editor.setValue(updatedContent);
-                // Move cursor to line after the new canvas box so Live Preview replaces the block immediately
-                try {
-                    this.editor.setCursor({ line: Math.min(insertedLine + 1, updatedContent.split('\n').length - 1), ch: 0 });
-                } catch { /* best effort */ }
-                this.requestCmMeasure();
-            }
-        } else {
-            const currentContent = await this.options.app.vault.cachedRead(this.file);
-            const minLine = this.computeMinLineBelowFreehandInk(currentContent, undefined);
-            await this.options.app.vault.process(this.file, (content) => {
-                const res = insertCanvasIntoMarkdown(
-                    content,
-                    boxId,
-                    defHeight,
-                    undefined,
-                    minLine > 0 ? { minLine } : undefined,
-                );
-                return res.updatedContent;
-            });
-        }
-
-        // 3. Clear cache and rebuild index
-        this.blockPositionCache.clear();
-        this.rebuildIndex();
-        this.persistSoon();
-
-        // 4. Activate pen tool
-        this.setPenEnabled(true);
-        this.setTool('pen');
-
-        // Scroll to the new box and apply fluid entrance animation
-        window.setTimeout(() => {
-            const boxEl = this.findSpaceElementById(boxId);
-            if (boxEl) {
-                boxEl.classList.add('apolo-box-enter');
-                boxEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        }, 80);
-
-        this.toast?.show('Canvas insertado');
-        return boxId;
-    }
-
-    private queueSpaceMutation(mutation: SpaceMutation): void {
-        this.editorAdapter.queueSpaceMutation(mutation, 300, () => {
-            void this.flushSpaceMutations();
-        });
-    }
-
-    private async flushSpaceMutations(): Promise<void> {
-        const mutations = [...this.pendingSpaceMutations];
-        this.pendingSpaceMutations = [];
-        if (mutations.length === 0) return;
-
-        // If in Edit mode, update the active editor via CodeMirror transaction without
-        // polluting the editor's undo history (Transaction.addToHistory.of(false))!
-        if (this.editor) {
-            try {
-                const cm = (this.editor as any)?.cm as EditorView | undefined;
-                if (cm && cm.state && cm.state.doc) {
-                    const doc = cm.state.doc;
-                    const changes: { from: number; to: number; insert: string }[] = [];
-                    for (const mut of mutations) {
-                        const isDelete = !!mut.remove || mut.type === 'delete';
-                        const isInsert = !!mut.isNew || mut.type === 'insert';
-                        if (isInsert) continue;
-
-                        const height = mut.height ?? 240;
-                        const normalizedMutId = normalizeBoxId(mut.id);
-                        const safeMutId = escapeRegExp(normalizedMutId);
-                        const safeEscapedMutId = escapeRegExp(htmlEscapeAttribute(normalizedMutId));
-                        const mutPattern = safeEscapedMutId === safeMutId ? safeMutId : `(?:${safeEscapedMutId}|${safeMutId})`;
-                        const idRegex = new RegExp(`<div\\s+[^>]*data-apolo-space(?:-id)?=["']${mutPattern}["'][^>]*>`, 'i');
-
-                        for (let l = 1; l <= doc.lines; l++) {
-                            const line = doc.line(l);
-                            if (line.text.includes('data-apolo-space') && idRegex.test(line.text)) {
-                                if (isDelete) {
-                                    let endLineNum = l;
-                                    let probeLineNum = l + 1;
-                                    while (probeLineNum <= doc.lines && doc.line(probeLineNum).text.trim() === '') {
-                                        probeLineNum++;
-                                    }
-                                    if (probeLineNum <= doc.lines) {
-                                        const candidateLine = doc.line(probeLineNum);
-                                        const safeSvgId = escapeRegExp(sanitizeBoxId(normalizedMutId));
-                                        const rawSvgId = escapeRegExp(normalizedMutId);
-                                        const fallbackPattern = safeSvgId === rawSvgId ? safeSvgId : `(?:${safeSvgId}|${rawSvgId})`;
-                                        const fallbackRegex = new RegExp(`^\\s*!\\[\\[\\.?[^\\]\\r\\n]+\\.${fallbackPattern}\\.svg(?:\\|[^\\]]*)?\\]\\]\\s*$`, 'i');
-                                        if (fallbackRegex.test(candidateLine.text)) {
-                                            endLineNum = probeLineNum;
-                                        }
-                                    }
-                                    const from = line.from;
-                                    const to = endLineNum < doc.lines ? doc.line(endLineNum + 1).from : doc.line(endLineNum).to;
-                                    changes.push({ from, to, insert: '' });
-                                } else {
-                                    const match = line.text.match(idRegex);
-                                    if (match) {
-                                        const oldTag = match[0];
-                                        let newTag = oldTag;
-                                        if (/data-h=["']\d+["']/i.test(newTag)) {
-                                            newTag = newTag.replace(/data-h=["']\d+["']/i, `data-h="${height}"`);
-                                        } else {
-                                            newTag = newTag.replace(/>$/, ` data-h="${height}">`);
-                                        }
-                                        if (/height:\s*\d+px/i.test(newTag)) {
-                                            newTag = newTag.replace(/(height:\s*)\d+px/i, `$1${height}px`);
-                                        }
-                                        if (newTag !== oldTag) {
-                                            const newText = line.text.replace(oldTag, () => newTag);
-                                            changes.push({ from: line.from, to: line.to, insert: newText });
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (changes.length > 0) {
-                        changes.sort((a, b) => a.from - b.from);
-                        cm.dispatch({
-                            changes,
-                            annotations: Transaction.addToHistory.of(false),
-                        });
-                        cm.requestMeasure();
-                    }
-
-                    // Fallback path ONLY for insert type mutations
-                    const insertMutations = mutations.filter(m => !!m.isNew || m.type === 'insert');
-                    if (insertMutations.length > 0) {
-                        const currentDoc = cm.state.doc;
-                        const docStr = currentDoc.toString();
-                        let updated = docStr;
-                        for (const mut of insertMutations) {
-                            updated = applySpaceMutationToMarkdown(updated, mut);
-                        }
-                        if (updated !== docStr) {
-                            cm.dispatch({
-                                changes: { from: 0, to: currentDoc.length, insert: updated },
-                                annotations: Transaction.addToHistory.of(false),
-                            });
-                            cm.requestMeasure();
-                        }
-                    }
-                    return;
-                }
-            } catch (err) {
-                console.error('[ApoloCanvas] Error updating space block via editor transaction:', err);
-            }
-        }
-
-        try {
-            await this.options.app.vault.process(this.file, (content) => {
-                let updated = content;
-                for (const mut of mutations) {
-                    updated = applySpaceMutationToMarkdown(updated, mut);
-                }
-                return updated;
-            });
-        } catch (err) {
-            console.error('[ApoloCanvas] Error updating space block via vault.process:', err);
-        }
-    }
-
-    private getBoxHeightsSnapshot(): Record<string, number> {
-        return this.docSession.getBoxHeightsSnapshot();
-    }
-
-    private restoreBoxHeights(targetHeights: Record<string, number>): void {
-        this.docSession.restoreBoxHeights(targetHeights, this.getDocHost());
-    }
-
-    private canUndo(): boolean {
-        return this.docSession.canUndo();
-    }
-
-    private canRedo(): boolean {
-        return this.docSession.canRedo();
-    }
-
-    private performUndo(): void {
-        this.docSession.performUndo(this.getDocHost());
-    }
-
-    private performRedo(): void {
-        this.docSession.performRedo(this.getDocHost());
-    }
-
-    private recordHistory(): void {
-        this.docSession.recordHistory(this.getDocHost());
-    }
-
-    private createHistorySnapshot(): HistorySnapshot {
-        return this.docSession.createHistorySnapshot(this.getDocHost());
-    }
-
-    /** Pushes a snapshot captured earlier (e.g. at pointerdown) onto the undo stack. */
-    private commitHistorySnapshot(snapshot: HistorySnapshot): void {
-        this.docSession.commitHistorySnapshot(snapshot, this.getDocHost());
-    }
-
-    private resetView(): void {
-        if (this.focusView) {
-            this.animateFocusZoom(1);
-            return;
-        }
-        this.setZoomLevel(1.0);
-    }
-
     /** Queries and hit tests are scoped. Persistence and history retain the complete document. */
     private get surfaceElements(): CanvasElement[] {
-        return this.docSession.getSurfaceElements(this.focusView ? this.focusedBoxId : null);
-    }
-
-    private rebuildIndex(): void {
-        this.docSession.rebuildIndex(this.getDocHost());
-    }
-
-    private indexElement(element: CanvasElement): void {
-        this.docSession.indexElement(element, this.getDocHost());
-    }
-
-    private updateDocumentLayoutHint(): void {
-        this.docSession.updateDocumentLayoutHint(this.getDocHost());
-    }
-
-    private updateBoxesMetadata(): void {
-        this.docSession.updateBoxesMetadata(this.getDocHost());
-    }
-
-    private persistSoon(): void {
-        this.docSession.persistSoon(this.getDocHost());
+        return this.docSession.getSurfaceElements(this.focus.view ? this.focus.boxId : null);
     }
 
     private queueSave(file: TFile): void {
-        this.persistence.enqueue(this.document, file, this.pageId);
+        this.persistence.enqueue(this.docSession.document, file, this.pageId);
     }
 
     private scheduleReanchor(): void {
         if (this.options.readonly || !this.editor) return;
-        this.editorAdapter.scheduleReanchor(180, () => this.reanchor());
-    }
-
-    private reanchor(): void {
-        this.editorAdapter.reanchor(this.getEditorHost());
+        this.editorAdapter.scheduleReanchor(180, () => this.editorAdapter.reanchor(this.getEditorHost()));
     }
 
     onPreviewSectionRendered(): void {
@@ -5373,107 +1215,74 @@ export class CanvasController {
         this.editorAdapter.reanchorPreview(this.getEditorHost());
     }
 
-    private getFirstContentLine(lines?: string[]): number {
-        return this.editorAdapter.getFirstContentLine(this.getEditorHost(), lines);
-    }
-
-    private getElementComputedStyle(el: HTMLElement): CSSStyleDeclaration | null {
-        return this.editorAdapter.getElementComputedStyle(el);
-    }
-
-    private getPreviewContentTop(): number {
-        return this.editorAdapter.getPreviewContentTop(this.getEditorHost());
-    }
-
-    private computeMinLineBelowFreehandInk(content: string, cursorLine?: number): number {
-        return this.editorAdapter.computeMinLineBelowFreehandInk(content, this.getEditorHost(), cursorLine);
-    }
-
-    private getPreviewLineHeight(): number {
-        return this.editorAdapter.getPreviewLineHeight(this.scroller);
-    }
-
     syncPreviewSpacing(): void {
         this.editorAdapter.syncPreviewSpacing(this.getEditorHost());
     }
 
     private get currentScrollTop(): number {
-        return this.focusView?.projection.top ?? this.scroller.scrollTop;
+        return this.focus.view?.projection.top ?? this.scroller.scrollTop;
     }
 
     private get currentScrollLeft(): number {
-        return this.focusView?.projection.left ?? this.scroller.scrollLeft;
+        return this.focus.view?.projection.left ?? this.scroller.scrollLeft;
     }
 
     private updateGridStepProperty(): void {
-        const { width: contentWidth } = this.getContentGeometry();
-        if (contentWidth > 0 && this.gridDensity > 0) {
-            const stepPx = Math.round((contentWidth / this.gridDensity) * 100) / 100;
+        const { width: contentWidth } = this.editorAdapter.getContentGeometry(this.getEditorHost());
+        if (contentWidth > 0 && this.tools.gridDensity > 0) {
+            const stepPx = Math.round((contentWidth / this.tools.gridDensity) * 100) / 100;
             this.scroller.style.setProperty('--apolo-grid-step', `${stepPx}px`);
         }
     }
 
     private getRendererHost(): InkRendererHost {
-        return this.rendererHost ??= {
+        return this.hosts.renderer ??= {
             isDestroyed: () => this.destroyed,
             isLiveTransforming: () => this.camera.isLiveTransforming,
             isReadonly: () => Boolean(this.options.readonly),
-            isFocusMode: () => Boolean(this.focusView),
+            isFocusMode: () => Boolean(this.focus.view),
             getViewport: () => this.viewport,
             getScroller: () => this.scroller,
             getLayer: () => this.layer,
             getCanvases: () => ({ wet: this.canvas, dry: this.dryCanvas, highlighterDry: this.highlighterDryCanvas }),
             getContexts: () => ({ wet: this.context, dry: this.dryContext, highlighterDry: this.highlighterDryContext }),
             getZoom: () => this.zoom,
-            getLastAppliedZoom: () => this.lastAppliedZoom,
-            applyContentZoom: () => this.applyContentZoom(),
+            getLastAppliedZoom: () => this.camera.lastAppliedZoom,
+            applyContentZoom: () => this.navigation.applyContentZoom(),
             getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
             getDpr: () => Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1),
             beginPaintGeomCache: () => { this.paintGeomCache = new Map(); },
             endPaintGeomCache: () => { this.paintGeomCache = null; },
             getElementAnchorGeometry: (blockId, anchorText) => this.getElementAnchorGeometry(blockId, anchorText),
             queryVisible: (viewport) => {
-                this.index.query(viewport, this.visible);
+                this.docSession.index.query(viewport, this.visible);
                 return this.visible;
             },
-            findSpaceElementById: (spaceId) => this.findSpaceElementById(spaceId),
+            findSpaceElementById: (spaceId) => this.boxes.findSpaceElementById(spaceId),
             findShapeById: (elementId) => {
-                const target = this.document.elements.find(el => el.id === elementId);
+                const target = this.docSession.document.elements.find(el => el.id === elementId);
                 return target && target.type === 'shape' ? target : null;
             },
-            getShapeDocGeometry: (shape) => this.getShapeDocGeometry(shape),
+            getShapeDocGeometry: (shape) => this.docSession.getShapeDocGeometry(shape, this.getDocHost()),
             paintRemoteOverlay: (ctx) => {
-                if (this.liveSync) {
-                    this.liveSync.paintRemoteOverlay(ctx, (b, t) => this.getElementAnchorGeometry(b, t));
+                if (this.docSession.liveSync) {
+                    this.docSession.liveSync.paintRemoteOverlay(ctx, (b, t) => this.getElementAnchorGeometry(b, t));
                 }
             },
-            getHoverSnapPort: () => this.hoverSnapPort,
-            getTool: () => this.tool,
-            getShapeType: () => this.shapeType,
-            isBarrelActive: () => this.barrelActive,
-            isMovingSelection: () => this.movingSelection,
-            hasHandleDrag: () => Boolean(this.handleDrag),
-            isStraightenLines: () => this.straightenLines,
-            isShiftDown: () => this.isShiftDown,
-            getSnapPreview: () => this.snapPreview,
-            getActiveStart: () => this.activeStart,
-            getActiveAnchor: () => this.activeAnchor,
-            getPoints: () => this.points,
-            readActivePoints: () => this.readActivePoints(),
-            getLassoMode: () => this.lassoMode,
-            getEraserRadius: () => this.eraserRadius,
-            getEraserMode: () => this.eraserMode,
-            getStyle: () => this.style,
-            getPenProfileId: () => this.penProfileId,
-            getShapeToolState: () => this.toolState.shape,
+            tools: this.tools,
+            drawing: this.drawing,
+            hasHandleDrag: () => Boolean(this.shapes.handleDrag),
+            getSnapPreview: () => this.gestureInput.snapPreview,
+            readActivePoints: () => this.drawing.readActivePoints(),
+            getShapeToolState: () => this.tools.toolState.shape,
             getDocumentContentBounds: () => this.getDocumentContentBounds(),
-            getLiveBakeState: () => this.liveBakeState,
-            getPrediction: () => ({ active: this.hasPrediction, point: this.predictedPoint }),
-            resolveConnectorSnaps: (shapeType, start, end) => this.resolveConnectorSnaps(shapeType, start, end),
-            getAllReferencePoints: () => this.getAllReferencePoints(),
-            setActiveAlignmentGuides: (guides) => { this.activeAlignmentGuides = guides; },
-            getActiveAlignmentGuides: () => this.activeAlignmentGuides,
-            hasSelection: () => this.selection.length > 0,
+            getLiveBakeState: () => this.drawing.liveBakeState,
+            getPrediction: () => ({ active: this.drawing.hasPrediction, point: this.drawing.predictedPoint }),
+            resolveConnectorSnaps: (shapeType, start, end) => this.docSession.resolveConnectorSnaps(shapeType, start, end, this.getDocHost()),
+            getAllReferencePoints: () => this.docSession.getAllReferencePoints(this.getDocHost()),
+            setActiveAlignmentGuides: (guides) => { this.shapes.activeAlignmentGuides = guides; },
+            getActiveAlignmentGuides: () => this.shapes.activeAlignmentGuides,
+            hasSelection: () => this.docSession.selection.length > 0,
             paintSelection: () => this.paintSelection(),
             metrics: {
                 time: (name, fn) => this.metrics ? this.metrics.profile.time(name, fn) : fn(),
@@ -5483,15 +1292,11 @@ export class CanvasController {
         };
     }
 
-    private positionLayer(): void {
-        this.renderer.positionLayer(this.layer, Boolean(this.focusView), this.currentScrollLeft, this.currentScrollTop);
-    }
-
     private resize(): void {
         if (this.destroyed) return;
-        if (!this.focusView) {
+        if (!this.focus.view) {
             this.updateGridStepProperty();
-            this.syncBoxElements();
+            this.boxes.syncBoxElements();
         }
         const ratio = Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
         this.renderer.resizeCanvases(
@@ -5509,22 +1314,6 @@ export class CanvasController {
     }
 
     private paintGeomCache: Map<string, { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean }> | null = null;
-    private get lastPaintState() { return this.renderer.lastPaintState; }
-    private set lastPaintState(v: { zoom: number; sx: number; sy: number } | null) { this.renderer.lastPaintState = v; }
-
-    private paint(): void {
-        this.renderer.paint(this.getRendererHost());
-    }
-
-    private paintInner(): void {
-        this.renderer.paintInner(this.getRendererHost());
-    }
-
-    private paintElement(element: CanvasElement, context: CanvasRenderingContext2D): void {
-        const geom = this.getElementAnchorGeometry(element.blockId, element.anchorText);
-        const ratio = Math.max(1, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
-        this.renderer.paintElement(element, context, geom, this.zoom, ratio, (start, result, prior) => this.metrics?.profile.sprite(start, result, prior));
-    }
 
     private getOrCreateStrokeCache(el: StrokeElement): HTMLCanvasElement | null {
         const geom = this.getElementAnchorGeometry(el.blockId, el.anchorText);
@@ -5532,85 +1321,41 @@ export class CanvasController {
         return this.renderer.getOrCreateStrokeCache(el, geom, this.zoom, ratio, (start, result, prior) => this.metrics?.profile.sprite(start, result, prior));
     }
 
-    private isHighlighter(element: CanvasElement): boolean {
-        return this.renderer.isHighlighter(element);
-    }
-
-    private paintHighlighterStroke(
-        element: StrokeElement,
-        context: CanvasRenderingContext2D,
-        isDark: boolean,
-    ): void {
-        const geom = this.getElementAnchorGeometry(element.blockId, element.anchorText);
-        this.renderer.paintHighlighterStroke(element, context, geom, isDark);
-    }
-
-    private paintEraserReticle(): void {
-        this.renderer.paintEraserReticle(this.context, this.points, this.eraserRadius, this.eraserMode, this.zoom);
-    }
-
-    private paintShape(
-        shape: ShapeElement,
-        context: CanvasRenderingContext2D,
-        contentLeft: number,
-        contentWidth: number,
-        blockTop: number,
-        styleOverride?: Partial<ShapeStyleConfig>,
-    ): void {
-        this.renderer.paintShape(shape, context, contentLeft, contentWidth, blockTop, styleOverride);
-    }
-
-    private paintActive(): void {
-        this.renderer.paintActive(this.getRendererHost());
-    }
-
-    private paintActivePatternedStroke(context: CanvasRenderingContext2D): void {
-        if (!this.activeAnchor || this.points.size === 0) return;
-        const geom = this.getElementAnchorGeometry(this.activeAnchor.blockId, this.activeAnchor.text);
-        const activeStyle: StrokeStyle = { ...this.style, profile: this.penProfileId };
-        this.renderer.paintActivePatternedStroke(context, this.points, geom, activeStyle);
-    }
-
-    private paintLasso(): void {
-        this.renderer.paintLasso(this.context, this.lassoMode, this.activeStart, this.points);
-    }
-
-    private paintAlignmentGuides(): void {
-        this.renderer.paintAlignmentGuides(this.context, this.activeAlignmentGuides, this.zoom);
-    }
-
     private paintSelection(): void {
-        const selectedShape = this.getSelectedShape();
+        const selectedShape = this.docSession.getSelectedShape();
         if (selectedShape) {
             this.paintShapeSelection(selectedShape);
             return;
         }
-        const bounds = this.getSelectionDocBounds();
+        const bounds = this.docSession.getSelectionDocBounds(this.getDocHost());
         if (!bounds) return;
         this.renderer.paintSelectionBox(this.context, bounds, this.zoom);
     }
 
     /** Selection chrome of a single shape: light outline plus its parametric control handles. */
     private paintShapeSelection(shape: ShapeElement): void {
-        const activeHandleId = this.handleDrag?.elementId === shape.id ? this.handleDrag.handleId : '';
-        const dragSnap = this.handleDrag?.elementId === shape.id ? (this.handleDrag.snap ?? null) : null;
+        const activeHandleId = this.shapes.handleDrag?.elementId === shape.id ? this.shapes.handleDrag.handleId : '';
+        const dragSnap = this.shapes.handleDrag?.elementId === shape.id ? (this.shapes.handleDrag.snap ?? null) : null;
         this.renderer.paintShapeSelection(
             this.context,
             shape,
-            this.getShapeDocGeometry(shape),
+            this.docSession.getShapeDocGeometry(shape, this.getDocHost()),
             this.zoom,
             activeHandleId,
             dragSnap,
-            (hits) => this.paintSnapTargets(hits),
+            (hits) => this.renderer.paintSnapTargets(this.context, hits, this.zoom, (id) => {
+                const target = this.docSession.document.elements.find(el => el.id === id);
+                return target && target.type === 'shape' ? target : null;
+            }, (shape) => this.docSession.getShapeDocGeometry(shape, this.getDocHost())),
         );
     }
 
     private getInputHost(): InputControllerHost {
-        return this.inputHost ??= {
-            isFocusMode: () => Boolean(this.focusView),
-            getFocusedBoxId: () => this.focusedBoxId,
-            hasActiveStroke: () => Boolean(this.activeStart),
-            isPenEnabled: () => this.penEnabled,
+        return this.hosts.input ??= {
+            isFocusMode: () => Boolean(this.focus.view),
+            getFocusedBoxId: () => this.focus.boxId,
+            hasActiveStroke: () => Boolean(this.drawing.activeStart),
+            isPenEnabled: () => this.tools.penEnabled,
             shouldRejectTouch: () => this.input ? this.input.shouldRejectTouch() : false,
             isPointerRejected: (pointerId) => this.input ? this.input.isPointerRejected(pointerId) : false,
             onTouchRejected: () => { if (this.metrics) this.metrics.rejected++; },
@@ -5619,62 +1364,47 @@ export class CanvasController {
             getCanvas: () => this.canvas,
             getZoom: () => this.zoom,
             getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-            cancelMotion: () => this.cancelMotion(),
+            cancelMotion: () => this.navigation.cancelMotion(),
             resetCameraGesture: () => this.camera.resetGesture(),
-            getSelectedShape: () => this.getSelectedShape(),
-            findShapeAtDocPoint: (pt, tolerance) => this.findShapeAtDocPoint(pt, tolerance),
+            getSelectedShape: () => this.docSession.getSelectedShape(),
+            findShapeAtDocPoint: (pt, tolerance) => this.docSession.findShapeAtDocPoint(pt, tolerance, this.getDocHost()),
             selectShape: (shape) => {
-                this.selection = [shape];
-                this.emitSelection();
+                this.docSession.selectOnly(shape);
+                this.ui.emitSelection();
             },
-            getShapeDocGeometry: (shape) => this.getShapeDocGeometry(shape),
-            createHistorySnapshot: () => this.createHistorySnapshot(),
-            applyLinearSlide: (elementId, startGeom, segIdx, docPt) => {
-                const shape = this.document.elements.find(el => el.id === elementId) as ShapeElement | undefined;
-                if (!shape) return false;
-                const nextGeom = slideLinearSegment(startGeom, segIdx, docPt);
-                const anchor = this.getElementAnchorGeometry(shape.blockId, shape.anchorText);
-                applyGeometryToShapeElement(shape, nextGeom, anchor.originX, anchor.originY, anchor.scaleWidth);
-                this.strokeCache.delete(shape.id);
-                this.rebuildIndex();
-                this.renderDirty = true;
-                this.schedulePaint();
-                return true;
-            },
-            commitLinearSlide: () => {
-                this.recordHistory();
-                this.persistSoon();
-                this.options.eventBus?.emit('canvas:dirty', this.pageId);
-            },
+            getShapeDocGeometry: (shape) => this.docSession.getShapeDocGeometry(shape, this.getDocHost()),
+            createHistorySnapshot: () => this.docSession.createHistorySnapshot(this.getDocHost()),
+            applyLinearSlide: this.shapes.applyLinearSlide.bind(this.shapes),
+            commitLinearSlide: this.shapes.commitLinearSlide.bind(this.shapes),
             panFocusCamera: (dx, dy) => {
-                this.focusCamera.panX += dx;
-                this.focusCamera.panY += dy;
-                this.applyFocusedBoxCamera();
+                this.focus.camera.panX += dx;
+                this.focus.camera.panY += dy;
+                this.focus.applyCamera(this.getFocusHost());
             },
-            startGesture: () => this.startGesture(),
-            updateGesture: () => this.updateGesture(),
+            startGesture: () => this.navigation.startGesture(),
+            updateGesture: () => this.navigation.updateGesture(),
             consumeTwoFingerTap: (wasPalmRejected) => this.camera.consumeTwoFingerTap(wasPalmRejected),
-            resetView: () => this.resetView(),
-            twoFingerTapToggle: (x, y) => this.twoFingerTapToggle(x, y),
-            isGestureDirty: () => this.gestureDirty,
-            commitZoom: () => this.commitZoom(),
+            resetView: () => this.navigation.resetView(),
+            twoFingerTapToggle: (x, y) => this.navigation.twoFingerTapToggle(x, y),
+            isGestureDirty: () => this.camera.gestureDirty,
+            commitZoom: () => this.navigation.commitZoom(),
             markRenderDirtyAndSchedulePaint: () => {
-                this.renderDirty = true;
+                this.renderer.renderDirty = true;
                 this.schedulePaint();
             },
-            startFling: (vx, vy) => this.startFling(vx, vy),
+            startFling: (vx, vy) => this.navigation.startFling(vx, vy),
             dismissMenusOnDrawTap: () => {
-                if (this.lassoMenu?.isOpen()) {
-                    this.selection = [];
-                    this.lassoMenu.hide();
-                    this.emitSelection();
+                if (this.ui.lassoMenu?.isOpen()) {
+                    this.docSession.selectOnly();
+                    this.ui.lassoMenu.hide();
+                    this.ui.emitSelection();
                     this.schedulePaint();
                 }
-                if (this.boxMenu?.isOpen()) {
-                    this.boxMenu.hide();
+                if (this.ui.boxMenu?.isOpen()) {
+                    this.ui.boxMenu.hide();
                 }
             },
-            focusEditorAt: (clientX, clientY) => this.focusEditorAt(clientX, clientY),
+            focusEditorAt: (clientX, clientY) => this.editorAdapter.focusEditorAt(clientX, clientY, this.getEditorHost()),
             schedulePaint: () => this.schedulePaint(),
         };
     }
@@ -5691,85 +1421,6 @@ export class CanvasController {
     private readonly onTouchEnd = (event: PointerEvent): void => {
         this.gestureInput.onTouchEnd(event, this.getInputHost());
     };
-
-    private localTouch(event: PointerEvent): TouchPoint {
-        return this.gestureInput.localTouch(event, this.viewport);
-    }
-
-    private startGesture(): void {
-        const points = Array.from(this.touches.values());
-        if (points.length < 2) return;
-        this.camera.startGesture(
-            points[0],
-            points[1],
-            this.currentScrollLeft,
-            this.currentScrollTop,
-            this.focusCamera,
-        );
-    }
-
-    private updateGesture(): void {
-        const points = Array.from(this.touches.values());
-        if (points.length < 2) return;
-        const vp = this.viewport;
-        const res = this.camera.updateGesture(
-            points[0],
-            points[1],
-            this.currentScrollLeft,
-            this.currentScrollTop,
-            vp.clientWidth,
-            vp.clientHeight,
-            Boolean(this.focusedBoxId),
-            this.focusCamera,
-        );
-        if (res.kind === 'none') return;
-        if (res.kind === 'focus') {
-            this.focusCamera = res.camera;
-            this.applyFocusedBoxCamera();
-            return;
-        }
-        if (res.zoomChanged) {
-            this.gestureDirty = true;
-            this.setZoomLevel(res.newZoom, true);
-        }
-        if (this.zoom > 1.0) {
-            this.setScrollForFocal(res.worldX, res.worldY, res.centerX, res.centerY);
-        } else {
-            const maxScrollX = Math.max(0, this.scroller.scrollWidth - this.scroller.clientWidth);
-            const maxScrollY = Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight);
-            this.scroller.scrollLeft = Math.max(0, Math.min(maxScrollX, this.scroller.scrollLeft - res.deltaX));
-            this.scroller.scrollTop = Math.max(0, Math.min(maxScrollY, this.scroller.scrollTop - res.deltaY));
-        }
-    }
-}
-
-// Geometric & spatial helpers
-function uuid(): string {
-    if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
-    return `apolo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-function boundsOf(points: readonly Point[], padding: number): BoundingBox {
-    let minX = points[0].x;
-    let maxX = minX;
-    let minY = points[0].y;
-    let maxY = minY;
-    for (let i = 1; i < points.length; i++) {
-        minX = Math.min(minX, points[i].x);
-        maxX = Math.max(maxX, points[i].x);
-        minY = Math.min(minY, points[i].y);
-        maxY = Math.max(maxY, points[i].y);
-    }
-    return {
-        minX: minX - padding / 2,
-        minY: minY - padding / 2,
-        maxX: maxX + padding / 2,
-        maxY: maxY + padding / 2,
-    };
-}
-
-function contains(bounds: BoundingBox, x: number, y: number, padding: number): boolean {
-    return x >= bounds.minX - padding && x <= bounds.maxX + padding && y >= bounds.minY - padding && y <= bounds.maxY + padding;
 }
 
 export { cloneElements };

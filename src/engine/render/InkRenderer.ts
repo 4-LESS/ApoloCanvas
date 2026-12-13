@@ -44,6 +44,25 @@ export interface AnchorGeometry {
 }
 
 export interface InkRendererHost {
+    readonly drawing: {
+        readonly hoverSnapPort: SnapPortHit | null;
+        readonly barrelActive: boolean;
+        readonly movingSelection: boolean;
+        readonly isShiftDown: boolean;
+        readonly activeStart: Point | null;
+        readonly activeAnchor: { blockId: string; text: string } | null;
+        readonly points: PointBuffer;
+    };
+    readonly tools: {
+        readonly tool: ToolType;
+        readonly shapeType: ShapeElement['shapeType'];
+        readonly straightenLines: boolean;
+        readonly lassoMode: LassoMode;
+        readonly eraserRadius: number;
+        readonly eraserMode: EraserMode;
+        readonly style: StrokeStyle;
+        readonly penProfileId: PenProfileId;
+    };
     isDestroyed(): boolean;
     isLiveTransforming(): boolean;
     isReadonly(): boolean;
@@ -66,24 +85,9 @@ export interface InkRendererHost {
     findShapeById(elementId: string): ShapeElement | null;
     getShapeDocGeometry(shape: ShapeElement): ShapeRenderGeometry;
     paintRemoteOverlay(ctx: CanvasRenderingContext2D): void;
-    getHoverSnapPort(): SnapPortHit | null;
-    getTool(): ToolType;
-    getShapeType(): ShapeElement['shapeType'];
-    isBarrelActive(): boolean;
-    isMovingSelection(): boolean;
     hasHandleDrag(): boolean;
-    isStraightenLines(): boolean;
-    isShiftDown(): boolean;
     getSnapPreview(): RecognizedShape | null;
-    getActiveStart(): Point | null;
-    getActiveAnchor(): { blockId: string; text: string } | null;
-    getPoints(): PointBuffer;
     readActivePoints(): Point[];
-    getLassoMode(): LassoMode;
-    getEraserRadius(): number;
-    getEraserMode(): EraserMode;
-    getStyle(): StrokeStyle;
-    getPenProfileId(): PenProfileId;
     getShapeToolState(): {
         shapeType?: ShapeElement['shapeType'];
         color?: string;
@@ -832,15 +836,15 @@ export class InkRenderer {
     }
 
     paintActive(host: InkRendererHost): void {
-        const tool = host.getTool();
+        const tool = host.tools.tool;
         const contexts = host.getContexts();
         const context = contexts.wet;
-        const points = host.getPoints();
+        const points = host.drawing.points;
         const zoom = host.getZoom();
-        const style = host.getStyle();
+        const style = host.tools.style;
 
-        if (tool === 'eraser' || host.isBarrelActive()) {
-            this.paintEraserReticle(context, points, host.getEraserRadius(), host.getEraserMode(), zoom);
+        if (tool === 'eraser' || host.drawing.barrelActive) {
+            this.paintEraserReticle(context, points, host.tools.eraserRadius, host.tools.eraserMode, zoom);
             return;
         }
 
@@ -853,8 +857,8 @@ export class InkRenderer {
         const bounds = host.getDocumentContentBounds();
         const forbiddenY = bounds.contentTop > 0 ? bounds.contentTop - DEFAULT_INK_LIMITS.topMarginPx : -Infinity;
         const isDark = isDarkTheme();
-        const activeStart = host.getActiveStart();
-        const activeAnchor = host.getActiveAnchor();
+        const activeStart = host.drawing.activeStart;
+        const activeAnchor = host.drawing.activeAnchor;
 
         context.save();
         if (activeAnchor && activeAnchor.blockId.startsWith('space:')) {
@@ -867,7 +871,7 @@ export class InkRenderer {
         if (tool === 'shape') {
             if (activeStart && points.size > 0) {
                 const shapeTool = host.getShapeToolState();
-                const shapeType = shapeTool.shapeType || host.getShapeType() || 'rectangle';
+                const shapeType = shapeTool.shapeType || host.tools.shapeType || 'rectangle';
                 const shapePlugin = getShapePlugin(shapeType);
                 const lastDocPt = { x: points.getX(points.size - 1), y: points.getY(points.size - 1) };
 
@@ -882,7 +886,7 @@ export class InkRenderer {
                     const snaps = host.resolveConnectorSnaps(shapeType, activeStart, lastDocPt);
                     let endPtX = snaps.end?.x ?? lastDocPt.x;
                     let endPtY = snaps.end?.y ?? lastDocPt.y;
-                    if (!snaps.end && !host.isShiftDown()) {
+                    if (!snaps.end && !host.drawing.isShiftDown) {
                         const tol = 6 / zoom;
                         const refPoints = host.getAllReferencePoints();
                         refPoints.push({ x: activeStart.x, y: activeStart.y });
@@ -894,7 +898,7 @@ export class InkRenderer {
                         host.setActiveAlignmentGuides([]);
                     }
 
-                    const regularize = !snaps.start && !snaps.end && Boolean(shapeTool.regularize || host.isShiftDown());
+                    const regularize = !snaps.start && !snaps.end && Boolean(shapeTool.regularize || host.drawing.isShiftDown);
                     geom = shapePlugin.normalizeGeometry({
                         x0: snaps.start?.x ?? activeStart.x,
                         y0: snaps.start?.y ?? activeStart.y,
@@ -922,7 +926,7 @@ export class InkRenderer {
             return;
         }
 
-        const straighten = host.isStraightenLines();
+        const straighten = host.tools.straightenLines;
         const prediction = host.getPrediction();
 
         if (tool === 'highlighter') {
@@ -963,7 +967,7 @@ export class InkRenderer {
             return;
         }
 
-        const activeStyle: StrokeStyle = { ...style, profile: host.getPenProfileId() };
+        const activeStyle: StrokeStyle = { ...style, profile: host.tools.penProfileId };
         if (style.pattern !== 'solid') {
             if (activeAnchor && points.size > 0) {
                 const anchorGeom = host.getElementAnchorGeometry(activeAnchor.blockId, activeAnchor.text);
@@ -988,7 +992,7 @@ export class InkRenderer {
                     context,
                     validRuns[0],
                     activeStyle,
-                    host.getPenProfileId(),
+                    host.tools.penProfileId,
                     canvases.wet.width,
                     canvases.wet.height,
                     zoom,
@@ -1086,9 +1090,9 @@ export class InkRenderer {
         contexts.dry.setTransform(1, 0, 0, 1, 0, 0);
         contexts.wet.setTransform(...transform);
 
-        if (host.getPoints().size > 0 && host.getActiveStart() && !host.isMovingSelection() && !host.hasHandleDrag()) {
-            if (host.getTool() === 'lasso') {
-                this.paintLasso(contexts.wet, host.getLassoMode(), host.getActiveStart(), host.getPoints());
+        if (host.drawing.points.size > 0 && host.drawing.activeStart && !host.drawing.movingSelection && !host.hasHandleDrag()) {
+            if (host.tools.tool === 'lasso') {
+                this.paintLasso(contexts.wet, host.tools.lassoMode, host.drawing.activeStart, host.drawing.points);
             } else {
                 this.paintActive(host);
             }
@@ -1096,8 +1100,8 @@ export class InkRenderer {
 
         host.paintRemoteOverlay(contexts.wet);
 
-        const hoverPort = host.getHoverSnapPort();
-        if (hoverPort && !host.getActiveStart() && !host.hasHandleDrag() && host.getTool() === 'shape' && !getShapePlugin(host.getShapeType()).isClosed) {
+        const hoverPort = host.drawing.hoverSnapPort;
+        if (hoverPort && !host.drawing.activeStart && !host.hasHandleDrag() && host.tools.tool === 'shape' && !getShapePlugin(host.tools.shapeType).isClosed) {
             this.paintSnapTargets(contexts.wet, [hoverPort], zoom, (id) => host.findShapeById(id), (s) => host.getShapeDocGeometry(s));
         }
 

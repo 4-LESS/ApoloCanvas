@@ -71,7 +71,7 @@ describe('Fase 3 - Spacing & Reading View Coherence', () => {
 
         const controller = mountPreviewController(scroller, 'jukebox.md', {}, { editor: mockEditor, docModel });
 
-        await controller.insertCanvas(280);
+        await controller.boxes.insertCanvas(280);
         const lines = docMarkdown.split('\n');
         const divIdx = lines.findIndex(l => l.includes('data-apolo-space='));
         assert.ok(divIdx >= 13, `Canvas must be padded below freehand ink (expected line >= 13, got ${divIdx})`);
@@ -192,7 +192,7 @@ describe('Fase 3 - Spacing & Reading View Coherence', () => {
 
         const controller = mountPreviewController(scroller, 'title.md', { readonly: true });
 
-        const top = (controller as any).getBlockTop('line:0', '');
+        const top = (controller as any).editorAdapter.getBlockTop('line:0', '', (controller as any).getEditorHost());
         assert.ok(top >= 80, `line:0 blockTop in Reading Mode must stay below inline-title bottom (80px), got ${top}`);
         controller.destroy();
     });

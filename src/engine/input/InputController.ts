@@ -1,3 +1,4 @@
+import type { HistorySnapshot } from '../document/DocumentSession.ts';
 import type { Point, ShapeElement } from '../../core/types.ts';
 import {
     HOLD_TO_SNAP_DWELL_MS,
@@ -26,7 +27,7 @@ export interface TouchSlideState {
     elementId: string;
     segIdx: number;
     startGeom: ShapeRenderGeometry;
-    snapshot: unknown;
+    snapshot: HistorySnapshot;
     changed: boolean;
 }
 
@@ -49,9 +50,9 @@ export interface InputControllerHost {
     findShapeAtDocPoint(pt: Point, tolerance: number): ShapeElement | null;
     selectShape(shape: ShapeElement): void;
     getShapeDocGeometry(shape: ShapeElement): ShapeRenderGeometry;
-    createHistorySnapshot(): unknown;
+    createHistorySnapshot(): HistorySnapshot;
     applyLinearSlide(elementId: string, startGeom: ShapeRenderGeometry, segIdx: number, docPt: Point): boolean;
-    commitLinearSlide(): void;
+    commitLinearSlide(snapshot: HistorySnapshot): void;
     panFocusCamera(dx: number, dy: number): void;
     startGesture(): void;
     updateGesture(): void;
@@ -299,7 +300,7 @@ export class InputController {
         if (host.isFocusMode() && !this.touches.has(event.pointerId)) return;
         if (this.touchSlideState && event.pointerId === this.touchSlideState.pointerId) {
             if (this.touchSlideState.changed) {
-                host.commitLinearSlide();
+                host.commitLinearSlide(this.touchSlideState.snapshot);
             }
             this.touchSlideState = null;
             this.touches.delete(event.pointerId);

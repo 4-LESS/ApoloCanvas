@@ -15,3 +15,7 @@ Ningún módulo nuevo recibe `CanvasController` completo como dependencia.
 5. **3.5 · DocumentSession** (`src/engine/document/DocumentSession.ts`): mutaciones de `PageDocument`, borrado, selección/lazo, conectores, `HistoryManager`, `SpatialGrid`, persistencia y `LiveSyncSession`.
 6. **3.6 · EditorAdapter** (`src/engine/editor/EditorAdapter.ts`): anclajes CodeMirror, `blockPositionCache`, re-anclaje, bloques `apolo-space`, `ResizeObserver`/`MutationObserver`.
 7. **3.7 · Estilos por componente** (`src/styles/*.css`): división modular de `styles.css` con ensamblado determinista en `esbuild.config.mjs`.
+
+## Segunda pasada
+
+La [Fase 3B](PHASE_3B.md) completa la separación de responsabilidades. El informe detalla la propiedad del estado, los contratos, la auditoría final y las pruebas pendientes.

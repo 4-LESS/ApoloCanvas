@@ -1,6 +1,6 @@
 # Apolo Canvas · Plan de implementación
 
-Actualizado el 12 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
+Actualizado el 13 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
@@ -11,7 +11,7 @@ Este documento sustituye el plan de construcción inicial, disponible en `git sh
 - Existen escritura libre, bloques anclados, motores de lápices y formas, lazo, historial, perfiles, favoritos, vistas SVG y navegación con zoom. Conservar la lectura de documentos existentes y el formato V2 durante las extracciones.
 - Focus usa papel propio, cámara por caja y la misma barra y capa de tinta. Mantener los controles simétricos, la entrada inicial al 90 %, el retorno a la cámara recordada y el crecimiento persistente solo cuando la tinta lo exige o el usuario ajusta la altura.
 - La última salida de Focus compone el editor antes del fundido. Las copias temporales de tinta y resaltador tienen un coste de memoria que falta medir. La primera captura de salida en tablet no mostró cuadros vacíos.
-- [CanvasController](../../src/engine/CanvasController.ts) aún coordina entrada, renderizado, historial, navegación y DOM. [styles.css](../../styles.css) mezcla reglas globales y componentes. [PersistenceQueue](../../src/io/PersistenceQueue.ts) mantiene revisiones por nota.
+- [CanvasController](../../src/engine/CanvasController.ts) compone los servicios por vista y gestiona su ciclo de vida. [styles.css](../../styles.css) se ensambla a partir de los módulos de src/styles. [PersistenceQueue](../../src/io/PersistenceQueue.ts) mantiene revisiones por nota.
 - Base local de la limpieza 5.1 con 487 pruebas aprobadas, compilación de producción y análisis sintáctico de CSS sin advertencias. Las pruebas con DOM simulado no acreditan rendimiento, composición de pantalla ni sincronización real.
 
 ## Cómo trabajar mientras se refina la interfaz
@@ -93,6 +93,10 @@ Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completa
 
 **Cierre.** Cambiar los límites de zoom solo requiere tocar la cámara y sus pruebas. Ajustar el rechazo de palma solo afecta a entrada. Cambiar la posición de un botón queda en la vista y sus estilos. El coordinador deja de contener algoritmos de dibujo, reconocimiento de gestos y escritura de archivos. Revisar dependencias circulares y repetir fases 1 y 2.
 
+## Fase 3B · Consolidación arquitectónica
+
+[Fase 3B](../architecture/PHASE_3B.md) implementada y verificada en escritorio. El documento describe los diez hitos, la migración de los comandos internos, la medición de rendimiento y los límites del análisis. Pendientes las [pruebas en tablet](../releases/TABLET_TESTS.md) y la validación de Live Sync entre PC y tablet.
+
 ## Fase 4 · Preparación de versión estable
 
 - [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](../../README.md). Crear el [registro de cambios](../releases/CHANGELOG.md).
@@ -127,3 +131,4 @@ Para cerrar cada hito actualizar la versión de desarrollo en manifest.json, pac
 | 2026-12-13 | Fase 3.4 · 0544f73 | v0.3.0 · 3c0eabb078c1 · InkRenderer (1,129 líneas) extraído; CanvasController en 6,876 líneas · 578 pruebas | Extracción profunda de 3.5 DocumentSession → 3.6 EditorAdapter; validación manual 2.3.6/2.4/2.5 en tablet |
 | 2026-12-13 | Fase 3.5 · 91e6765 | v0.3.0 · a3e01d9970c1 · DocumentSession (891 líneas) extraído; CanvasController en 6,320 líneas; Graphify DocumentSession grado 11 → 55 · 583 pruebas | Extracción profunda de 3.6 EditorAdapter; validación manual 2.3.6/2.4/2.5 en tablet |
 | 2026-12-13 | Fase 3.6 · a908a87 | v0.3.0 · e550ab4469e2 · EditorAdapter (733 líneas) extraído; CanvasController en 5,775 líneas; Graphify EditorAdapter grado 25 · 587 pruebas · **Fase 3 (3.1–3.7) completada** | Poda opcional de wrappers privados residuales; validación manual 2.3.6/2.4/2.5 en tablet |
+| 2026-12-13 | Fase 3B | v0.3.0 · 7663c399470c · 596 pruebas · 1.426 líneas · grado 93 sobre src | Validación física y Live Sync en dos dispositivos |

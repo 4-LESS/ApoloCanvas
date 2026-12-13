@@ -8,7 +8,7 @@
 
 import type { CanvasElement, ShapeConnectorBinding, ShapeElement } from '../../core/types.ts';
 import type { ShapePoint, ShapeRenderGeometry } from './types.ts';
-import { getShapePlugin } from './index.ts';
+import { getShapePlugin } from './registry.ts';
 import { applyLinearHandleDrag, getLinearPathNodes } from './handles.ts';
 
 /** Screen-space distance within which a connector endpoint snaps to a port. */

@@ -1,5 +1,22 @@
 # Galaxy Tab · Diagnóstico y escenas
 
+## Fase 3B · Pendiente en Galaxy Tab S10
+
+Usa una copia de las notas de prueba. Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. Para esta pasada corresponde **0.3.0 · 3.7.0 · 7663c399470c**. Los identificadores en las secciones históricas pertenecen a pruebas anteriores. Copia el informe del HUD antes de cambiar de vista.
+
+| Estado | Recorrido | Qué comprobar |
+|---|---|---|
+| [ ] | En cada una de las tres notas de Preparación, repite tres veces escritura rápida, presión variable, resaltador, reposo para reconocer formas y borrado con botón lateral. Apoya la palma y alterna dos dedos y lápiz. | Sin cortes, trazos fantasma, zoom involuntario ni bloqueo al levantar la punta. La vista previa desaparece al cancelar. |
+| [ ] | Abre dos cajas alternativamente, desplaza y pellizca, dibuja cerca del borde inferior y vuelve al editor. Repite 30 entradas y salidas, incluida una con el HUD encendido y luego apagado. | Primera entrada al 90 %, cámara independiente por caja, tinta y fondo alineados, altura conservada, retorno al scroll original y una sola barra. |
+| [ ] | Inserta una caja entre párrafos. Cambia su tamaño, añade texto encima y alterna edición y lectura. Rota la tablet y prueba ambos temas. | El bloque Markdown y el SVG mantienen posición, tamaño y contenido al reabrir. El teclado funciona con el lápiz deshabilitado. |
+| [ ] | Cambia perfil, favorito, grosor, opacidad y cuadrícula desde la barra y el estuche. Cambia de nota y vuelve. | Ambas superficies reflejan la misma selección. El perfil y la cuadrícula conservan el valor elegido. |
+| [ ] | Usa lazo, mueve una forma enlazada, arrastra un control y desliza un segmento con el dedo. Deshaz y rehace cada gesto en Focus y en la nota. | Un paso por operación. Los conectores siguen la forma, vuelve la geometría previa y la tinta de otras cajas queda intacta. |
+| [ ] | Con PC y tablet en copias de prueba, usa el protocolo de [Live Sync](../architecture/LIVE_SYNC.md). Dibuja y redimensiona, desconecta, reconecta y cambia el escritor. Cambia de nota durante un guardado y reabre. | Sin trazos duplicados, extremos remotos pendientes ni ecos de altura. Coinciden elementos, alturas y contenido persistido en ambos equipos. |
+
+Registra por pasada la nota, orientación, Hz, versión de Obsidian, p95 de penMove, penUp, paint y focusPaint, cuadros sobre presupuesto, memoria inicial/máxima/final y pendientes de guardado. Compara con la misma escena y frecuencia del cierre de 3.6. A 120 Hz son 8,33 ms por cuadro. Si hay deriva, conserva captura, informe y pasos precisos antes de repetir. El HUD mide tiempos de software. La latencia punta-pantalla requiere observación externa.
+
+## Protocolo de referencia
+
 Hitos 2.1 a 2.3.1 · 12 de diciembre de 2026. El informe pertenece a la vista actual. Cópialo antes de cambiar de nota, de modo de lectura o de desactivar el HUD.
 
 ## Preparación

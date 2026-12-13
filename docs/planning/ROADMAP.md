@@ -21,9 +21,10 @@ Corte del 13 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | 2.3 · Rendimiento (2.3.1–2.3.5) | **Cerrado en código**: índice espacial incremental, SVG selectivos, caché LRU de 64 MiB, reutilización de fondo en Focus e historial incremental (`HistoryManager`). | **2.3.6**: repetir las 3 escenas en Galaxy Tab S10 para comparar antes/después. |
 | 2.4 · Interacciones | En validación manual por el usuario en paralelo. | Afinar palma, gestos, teclado, rotación, menús y barra. |
 | 2.5 · Uso diario | En validación manual por el usuario en paralelo. | Clase de dos horas, suspensión, reanudación y sincronización tablet → PC → tablet. |
-| **3 · Arquitectura** | **Completada** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`), `3.2 FocusSession` (`79b71c4`), `3.3 InputController` (`f955021`), `3.4 InkRenderer` (`0544f73`), `3.5 DocumentSession` (`91e6765`), `3.6 EditorAdapter` (`a908a87`) y `3.7 CSS modular` (`1ea29c2`). `CanvasController`: ~`8,166` → `5,775` líneas. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Cero dependencias circulares, `587/587` pruebas pasando y build determinista `e550ab4469e2`. |
+| **3 · Arquitectura** | **Completada** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`), `3.2 FocusSession` (`79b71c4`), `3.3 InputController` (`f955021`), `3.4 InkRenderer` (`0544f73`), `3.5 DocumentSession` (`91e6765`), `3.6 EditorAdapter` (`a908a87`) y `3.7 CSS modular` (`1ea29c2`). `CanvasController`: ~`8,166` → `5,775` líneas. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Dos ciclos previos en formas, corregidos en 3B. `587/587` pruebas pasando y build determinista `e550ab4469e2`. |
+| **3B · Consolidación** | [Fase 3B](../architecture/PHASE_3B.md) implementada. CanvasController queda en 1.426 líneas y 51 métodos. Grado Graphify sobre src de 350 a 93. | 596 pruebas aprobadas, cero ciclos estáticos de ejecución y build reproducible `7663c399470c`. |
 
-**Próximo paso.** Limpieza de wrappers privados residuales en `CanvasController` (opcional) y validación manual de fases `2.3.6` / `2.4` / `2.5` en tablet antes de abrir Fase 4.
+**Próximo paso.** Completar las [pruebas en tablet](../releases/TABLET_TESTS.md) de 3B, 2.3.6, 2.4 y 2.5 antes de abrir la Fase 4.
 | 4 · Versión estable | Documentación inicial y scripts locales disponibles. | Automatizar validación, comprobar restauración y cumplir los criterios de 1.0. |
 
 ## Experimento Live Sync sobre Tailscale

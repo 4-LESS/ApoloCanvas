@@ -12,8 +12,8 @@ function shortPaper(id: string) {
     source.dataset.apoloSpaceId = id;
     source.dataset.h = '150';
     scroller.appendChild(source);
-    c.syncBoxElements();
-    c.openBoxFullscreen(id);
+    c.boxes.syncBoxElements();
+    c.focus.open(id, c.getFocusHost());
     return { c, canvas, source, finish: () => { controller.destroy(); teardown(); } };
 }
 
@@ -22,7 +22,7 @@ test('the note and Focus share icon controls, with a single direct action for ea
     try {
         const enter = source.querySelector('.apolo-box-expand');
         const options = source.querySelector('.apolo-box-options-btn:not(.apolo-box-expand)');
-        const { back, settings, viewport } = c.focusView;
+        const { back, settings, viewport } = c.focus.view;
         assert.equal(back.parentElement, viewport);
         assert.equal(settings.parentElement, viewport);
         assert.equal(enter.getAttribute('aria-label'), 'Enfocar canvas');
@@ -35,8 +35,8 @@ test('the note and Focus share icon controls, with a single direct action for ea
         assert.equal(settings.firstChild.children.length, 3);
         back.dispatchEvent({ type: 'click' });
         assert.equal(c.isBoxFocused, false);
-        c.openBoxMenuFor('icon-controls', options);
-        const actions = c.boxMenu.container.querySelectorAll('.apolo-box-menu-action-btn');
+        c.boxes.openBoxMenuFor('icon-controls', options);
+        const actions = c.ui.boxMenu.container.querySelectorAll('.apolo-box-menu-action-btn');
         assert.equal(actions.length, 3);
         assert.equal(source.querySelectorAll('.apolo-box-handle').length, 1);
         assert.equal(source.querySelectorAll('[role="separator"]').length, 0);
@@ -48,14 +48,14 @@ test('the note and Focus share icon controls, with a single direct action for ea
 test('extra paper stays temporary when navigating or undoing a low stroke', () => {
     const { c, canvas, source, finish } = shortPaper('undo-height');
     try {
-        assert.ok(c.focusView.height > 600);
+        assert.ok(c.focus.view.height > 600);
         dragGesture(canvas, [100, 480], [300, 530]);
         assert.equal(source.dataset.apoloHeight, '150');
-        assert.equal(c.pendingSpaceMutations.length, 0);
+        assert.equal(c.editorAdapter.pendingSpaceMutations.length, 0);
         c.undo();
-        c.closeBoxFullscreen();
+        c.focus.close(false, c.getFocusHost());
         assert.equal(BoxRegistry.getHeight('undo-height'), 150);
-        assert.equal(c.pendingSpaceMutations.length, 0);
+        assert.equal(c.editorAdapter.pendingSpaceMutations.length, 0);
     } finally { finish(); }
 });
 
@@ -67,26 +67,26 @@ test('palm contacts do not join a gesture and pen proximity cancels an existing 
             clientX: pointerId * 80, clientY: 150, preventDefault() {}, stopPropagation() {},
         });
         touch(1, 60);
-        assert.equal(c.touches.size, 0);
+        assert.equal(c.gestureInput.touches.size, 0);
         touch(2, 10);
         touch(3, 11);
-        assert.equal(c.touches.size, 2);
+        assert.equal(c.gestureInput.touches.size, 2);
         c.cancelSingleFingerTouch();
-        assert.equal(c.touches.size, 0);
-        assert.equal(c.gestureDistance, 0);
-        assert.equal(c.focusCamera.zoom, 0.9);
+        assert.equal(c.gestureInput.touches.size, 0);
+        assert.equal(c.camera.gestureDistance, 0);
+        assert.equal(c.focus.camera.zoom, 0.9);
     } finally { finish(); }
 });
 
 test('a pen landing during a zoom animation freezes the projection for the stroke', () => {
     const { c, canvas, finish } = shortPaper('interrupt');
     try {
-        c.focusView.viewport.animate = () => ({});
-        c.stepZoom(-1);
-        assert.ok(c.zoomAnimRaf);
+        c.focus.view.viewport.animate = () => ({});
+        c.navigation.stepZoom(-1);
+        assert.ok(c.camera.activeZoomAnimRaf);
         dragGesture(canvas, [180, 200], [310, 250]);
-        assert.equal(c.zoomAnimRaf, 0);
-        assert.equal(c.focusZoomTarget, null);
+        assert.equal(c.camera.activeZoomAnimRaf, 0);
+        assert.equal(c.focus.zoomTarget, null);
         assert.equal(c.surfaceElements.length, 1);
     } finally { finish(); }
 });
@@ -94,40 +94,40 @@ test('a pen landing during a zoom animation freezes the projection for the strok
 test('reserve paper without a camera jump and save just the ink extent on exit', () => {
     const { c, canvas, source, finish } = shortPaper('grow-height');
     try {
-        const start = c.focusView.height;
-        c.focusCamera.panY -= 130;
-        c.applyFocusedBoxCamera();
+        const start = c.focus.view.height;
+        c.focus.camera.panY -= 130;
+        c.focus.applyCamera(c.getFocusHost());
         const top = c.currentScrollTop;
         dragGesture(canvas, [100, 440], [210, 540]);
-        assert.ok(c.focusView.height > start);
+        assert.ok(c.focus.view.height > start);
         assert.equal(c.currentScrollTop, top);
         assert.equal(source.dataset.apoloHeight, '150');
-        const expected = Math.ceil(c.getBoxInkBottom('grow-height') + 24);
-        assert.ok(expected < c.focusView.height);
-        c.closeBoxFullscreen();
+        const expected = Math.ceil(c.boxes.getBoxInkBottom('grow-height') + 24);
+        assert.ok(expected < c.focus.view.height);
+        c.focus.close(false, c.getFocusHost());
         assert.equal(BoxRegistry.getHeight('grow-height'), expected);
-        assert.equal(c.pendingSpaceMutations.length, 1);
+        assert.equal(c.editorAdapter.pendingSpaceMutations.length, 1);
     } finally { finish(); }
 });
 
 test('zoom out centers the paper, rejects margin ink and keeps page settings live', () => {
     const { c, source, finish } = shortPaper('page-settings');
     try {
-        for (let i = 0; i < 5; i++) c.stepZoom(-1);
-        assert.equal(c.focusCamera.zoom, 0.5);
+        for (let i = 0; i < 5; i++) c.navigation.stepZoom(-1);
+        assert.equal(c.focus.camera.zoom, 0.5);
         assert.equal(c.currentScrollLeft, -200);
         assert.equal(c.shouldAcceptDrawingPointer({ clientX: 50, clientY: 50 }), false);
         assert.equal(c.shouldAcceptDrawingPointer({ clientX: 400, clientY: 50 }), true);
-        c.focusView.settings.dispatchEvent({ type: 'click' });
-        assert.ok(c.boxMenu.isOpen());
-        c.updateBoxProperty('page-settings', 'accentColor', 'blue');
-        c.updateBoxProperty('page-settings', 'gridStyle', 'ruled');
-        for (const el of [source, c.focusView.paper]) {
+        c.focus.view.settings.dispatchEvent({ type: 'click' });
+        assert.ok(c.ui.boxMenu.isOpen());
+        c.boxes.updateBoxProperty('page-settings', 'accentColor', 'blue');
+        c.boxes.updateBoxProperty('page-settings', 'gridStyle', 'ruled');
+        for (const el of [source, c.focus.view.paper]) {
             assert.equal(el.dataset.apoloAccent, 'blue');
             assert.equal(el.dataset.apoloGridStyle, 'ruled');
         }
-        c.closeBoxFullscreen();
-        assert.equal(c.boxMenu.isOpen(), false);
+        c.focus.close(false, c.getFocusHost());
+        assert.equal(c.ui.boxMenu.isOpen(), false);
         assert.equal(c.zoom, 1);
     } finally { finish(); }
 });
@@ -175,23 +175,23 @@ test('focus edits one box, keeps the complete save and restores the original vie
         source.dataset.h = '500';
         source.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 1000 });
         scroller.appendChild(source);
-        c.syncBoxElements();
+        c.boxes.syncBoxElements();
         c.zoom = 2;
         scroller.scrollTop = 230;
         scroller.scrollLeft = 67;
-        const toolbar = c.toolbar.container;
+        const toolbar = c.ui.toolbar.container;
         let saved: string[] = [];
         c.persistence.enqueue = (doc: typeof docModel) => { saved = doc.elements.map(e => e.blockId); };
-        c.recordHistory();
-        c.openBoxFullscreen('exercise');
-        assert.ok(c.focusView);
-        assert.equal(c.focusView.width, 400);
-        assert.equal(c.focusCamera.zoom, 0.9);
-        c.focusCamera = { zoom: 1, panX: 0, panY: Infinity };
-        c.applyFocusedBoxCamera();
-        assert.equal(c.toolbar.container, toolbar);
-        assert.equal(c.layer.parentElement, c.focusView.viewport);
-        assert.equal(c.canUndo(), false);
+        c.docSession.recordHistory(c.getDocHost());
+        c.focus.open('exercise', c.getFocusHost());
+        assert.ok(c.focus.view);
+        assert.equal(c.focus.view.width, 400);
+        assert.equal(c.focus.camera.zoom, 0.9);
+        c.focus.camera = { zoom: 1, panX: 0, panY: Infinity };
+        c.focus.applyCamera(c.getFocusHost());
+        assert.equal(c.ui.toolbar.container, toolbar);
+        assert.equal(c.layer.parentElement, c.focus.view.viewport);
+        assert.equal(c.docSession.canUndo(), false);
         dragGesture(canvas, [100, 100], [300, 200]);
         const stroke = docModel.elements[0];
         assert.equal(stroke.blockId, 'space:exercise');
@@ -199,34 +199,34 @@ test('focus edits one box, keeps the complete save and restores the original vie
         assert.equal(stroke.bounds.minY, 0.125);
         docModel.elements.push({ ...stroke, id: 'second', blockId: 'space:other' },
             { ...stroke, id: 'free', blockId: 'line:0' });
-        c.rebuildIndex();
+        c.docSession.rebuildIndex(c.getDocHost());
         assert.deepEqual(c.surfaceElements.map((e: any) => e.id), [stroke.id]);
-        controller.setTool('eraser');
+        controller.tools.setTool('eraser');
         dragGesture(canvas, [160, 80], [160, 240]);
         assert.deepEqual(saved, ['space:other', 'line:0']);
         controller.undo();
         assert.deepEqual(saved, ['space:exercise', 'space:other', 'line:0']);
-        c.stepZoom(1);
+        c.navigation.stepZoom(1);
         assert.equal(c.zoom, 2.5);
-        c.closeBoxFullscreen();
-        assert.equal(c.toolbar.container, toolbar);
+        c.focus.close(false, c.getFocusHost());
+        assert.equal(c.ui.toolbar.container, toolbar);
         assert.equal(c.layer.parentElement, scroller);
         assert.equal(scroller.scrollTop, 230);
         assert.equal(scroller.scrollLeft, 67);
         assert.equal(c.zoom, 2);
         assert.equal(c.surfaceElements.length, 3);
-        c.openBoxFullscreen('exercise');
-        assert.equal(c.focusCamera.zoom, 1.25);
-        assert.equal(c.canUndo(), false);
-        c.resetView();
-        assert.equal(c.focusCamera.zoom, 1);
+        c.focus.open('exercise', c.getFocusHost());
+        assert.equal(c.focus.camera.zoom, 1.25);
+        assert.equal(c.docSession.canUndo(), false);
+        c.navigation.resetView();
+        assert.equal(c.focus.camera.zoom, 1);
         scroller.scrollTop = 0;
         scroller.scrollLeft = 0;
-        c.closeBoxFullscreen();
+        c.focus.close(false, c.getFocusHost());
         assert.equal(scroller.scrollTop, 230);
         assert.equal(scroller.scrollLeft, 67);
         assert.equal(c.zoom, 2);
-        assert.equal(c.toolbar.container, toolbar);
+        assert.equal(c.ui.toolbar.container, toolbar);
         await controller.flush();
     } finally {
         controller.destroy();
@@ -243,26 +243,26 @@ test('resizing keeps the top pinned or restores the same paper position, then re
         source.dataset.apoloSpaceId = 'tall';
         source.dataset.h = '1900';
         scroller.appendChild(source);
-        c.syncBoxElements();
-        controller.setPenEnabled(false);
-        c.openBoxFullscreen('tall');
-        assert.equal(c.penEnabled, true);
-        assert.equal(controller.getToolState().penEnabled, false);
-        const view = c.focusView;
+        c.boxes.syncBoxElements();
+        controller.tools.setPenEnabled(false);
+        c.focus.open('tall', c.getFocusHost());
+        assert.equal(c.tools.penEnabled, true);
+        assert.equal(controller.tools.getToolState().penEnabled, false);
+        const view = c.focus.view;
         view.viewport.clientWidth = 1000;
-        c.layoutFocus();
+        c.focus.layout(c.getFocusHost());
         assert.equal(c.currentScrollTop, 0);
-        c.focusCamera.panY -= 600;
-        c.applyFocusedBoxCamera();
+        c.focus.camera.panY -= 600;
+        c.focus.applyCamera(c.getFocusHost());
         const bookmark = view.bookmark();
         view.viewport.clientWidth = 700;
         view.viewport.clientHeight = 800;
-        c.layoutFocus();
+        c.focus.layout(c.getFocusHost());
         assert.ok(Math.abs(view.bookmark().centerV - bookmark.centerV) < 1e-6);
-        c.closeBoxFullscreen();
-        assert.equal(c.penEnabled, false);
-        c.openBoxFullscreen('tall');
-        assert.ok(Math.abs(c.focusView.bookmark().centerV - bookmark.centerV) < 1e-6);
+        c.focus.close(false, c.getFocusHost());
+        assert.equal(c.tools.penEnabled, false);
+        c.focus.open('tall', c.getFocusHost());
+        assert.ok(Math.abs(c.focus.view.bookmark().centerV - bookmark.centerV) < 1e-6);
         controller.destroy();
         assert.equal(controller.isBoxFocused, false);
         assert.equal(mockDocument.body.querySelector('.apolo-focus-view'), null);
@@ -275,20 +275,20 @@ test('resizing keeps the top pinned or restores the same paper position, then re
 test('the editor ink is ready before the Focus fade starts', () => {
     const { c, finish } = shortPaper('fade');
     try {
-        const view = c.focusView;
+        const view = c.focus.view;
         Object.defineProperty(view, 'canAnimate', { value: true });
         let started = false;
         view.leave = (_rect: unknown, done: () => void) => {
             started = true;
             assert.equal(c.layer.parentElement, c.scroller);
-            assert.equal(c.focusView, null);
-            assert.equal(c.renderDirty, false);
+            assert.equal(c.focus.view, null);
+            assert.equal(c.renderer.renderDirty, false);
             const preview = view.viewport.children.at(-1);
             assert.equal(preview.style.pointerEvents, 'none');
             assert.equal(preview.children.length, 2);
             done();
         };
-        c.leaveFocus();
+        c.focus.leave(c.getFocusHost());
         assert.ok(started);
     } finally { finish(); }
 });

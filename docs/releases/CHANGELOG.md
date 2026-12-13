@@ -1,5 +1,11 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Fase 3B
+
+- **0.3.0 · Build `7663c399470c`**. [Fase 3B](../architecture/PHASE_3B.md) con sesiones separadas de dibujo, herramientas, interfaz, cajas, navegación y manipulación de formas. DocumentSession aplica las mutaciones y EditorAdapter procesa la cola Markdown.
+- Corregidos el historial al deslizar segmentos con el dedo, la conservación del ajuste de cuadrícula desde la barra y la cancelación de temporizadores al cerrar. Eliminados dos ciclos de importación del registro de formas.
+- 596 pruebas aprobadas. Pendientes las [pruebas de Galaxy Tab S10](TABLET_TESTS.md).
+
 ## Sin publicar · Fase 3 (Arquitectura)
 - **0.3.0 (build `393c77dc2929`)**:
   - **3.1 `CameraController` (`5cb6033`)**: extracción completa del controlador de cámara (`612` líneas) desde `CanvasController` (`7,686` líneas), con 8 pruebas unitarias en `tests/CameraController.test.ts` (`562` pruebas en total pasando).

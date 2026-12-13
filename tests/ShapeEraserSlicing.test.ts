@@ -390,11 +390,11 @@ describe('Shape Eraser Reticle Slicing & Bezier Preservation', () => {
                 },
             );
 
-            const nextToolState = controller.getToolState();
+            const nextToolState = controller.tools.getToolState();
             nextToolState.eraser.onlyHighlighter = true;
             nextToolState.activeTool = 'eraser';
-            controller.applyWorkspaceToolState(nextToolState);
-            const changed = (controller as any).eraseAtPoints([{ x: 160, y: 80 }]);
+            controller.tools.applyWorkspaceToolState(nextToolState);
+            const changed = (controller as any).docSession.eraseAtPoints([{ x: 160, y: 80 }], (controller as any).getDocHost());
             assert.equal(changed, true);
             assert.deepEqual(docModel.elements.map((e: any) => e.id), ['pen-1', 'shape-1']);
             controller.destroy();

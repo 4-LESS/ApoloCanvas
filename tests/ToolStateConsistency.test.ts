@@ -51,23 +51,23 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             );
 
             // Verify initial tool is pen
-            assert.strictEqual(controller.getToolState().activeTool, 'pen');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'pen');
 
             // 1. Customize pen properties: profileId='calli', color='#E53935' (red), width=7, pattern='dashed', straightenLines=true
-            (controller as any).applyPenProfile('calli');
-            controller.setInkColor('#E53935');
-            controller.setWidth(7);
-            (controller as any).estuche?.callbacks?.onChangeLineStyle?.('dashed');
+            (controller as any).tools.applyPenProfile('calli');
+            controller.tools.setInkColor('#E53935');
+            controller.tools.setWidth(7);
+            (controller as any).ui.estuche?.callbacks?.onChangeLineStyle?.('dashed');
             // If estuche wasn't directly called, we can set pattern or call through estuche callback:
-            if (controller.getToolState().pen.pattern !== 'dashed') {
-                const state = controller.getToolState();
+            if (controller.tools.getToolState().pen.pattern !== 'dashed') {
+                const state = controller.tools.getToolState();
                 state.pen.pattern = 'dashed';
-                controller.applyWorkspaceToolState(state);
+                controller.tools.applyWorkspaceToolState(state);
             }
-            controller.setStraightenLines(true);
+            controller.tools.setStraightenLines(true);
 
             // Assert pen slice in controller matches customizations
-            const penState = controller.getToolState().pen;
+            const penState = controller.tools.getToolState().pen;
             assert.strictEqual(penState.profileId, 'calli', 'Pen profile should be calli');
             assert.strictEqual(penState.color, '#E53935', 'Pen color should be red #E53935');
             assert.strictEqual(penState.width, 7, 'Pen width should be 7');
@@ -75,11 +75,11 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             assert.strictEqual(penState.straightenLines, true, 'Pen straightenLines should be true');
 
             // 2. Switch to highlighter tool
-            controller.setTool('highlighter');
-            assert.strictEqual(controller.getToolState().activeTool, 'highlighter');
+            controller.tools.setTool('highlighter');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'highlighter');
 
             // Verify highlighter did NOT bleed from pen's customizations
-            const hlInitialState = controller.getToolState().highlighter;
+            const hlInitialState = controller.tools.getToolState().highlighter;
             assert.strictEqual(hlInitialState.profileId, 'hlr', 'Highlighter profile should retain hlr');
             assert.strictEqual(hlInitialState.color, '#FDD835', 'Highlighter color should retain default yellow');
             assert.strictEqual(hlInitialState.width, 20, 'Highlighter width should retain 20, NOT bleed 7 from pen');
@@ -87,15 +87,15 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             assert.strictEqual(hlInitialState.straightenLines, false, 'Highlighter straightenLines should be false, NOT bleed true from pen');
 
             // Customize highlighter to width 30
-            controller.setWidth(30);
-            assert.strictEqual(controller.getToolState().highlighter.width, 30, 'Highlighter width updated to 30');
+            controller.tools.setWidth(30);
+            assert.strictEqual(controller.tools.getToolState().highlighter.width, 30, 'Highlighter width updated to 30');
 
             // 3. Switch back to pen
-            controller.setTool('pen');
-            assert.strictEqual(controller.getToolState().activeTool, 'pen');
+            controller.tools.setTool('pen');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'pen');
 
             // Verify all of pen's customized properties are completely preserved and restored intact!
-            const restoredPenState = controller.getToolState().pen;
+            const restoredPenState = controller.tools.getToolState().pen;
             assert.strictEqual(restoredPenState.profileId, 'calli', 'Pen profile restored to calli');
             assert.strictEqual(restoredPenState.color, '#E53935', 'Pen color restored to red #E53935');
             assert.strictEqual(restoredPenState.width, 7, 'Pen width restored to 7, NOT overwritten by highlighter width 30 or reset to 3.2');
@@ -103,11 +103,11 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             assert.strictEqual(restoredPenState.straightenLines, true, 'Pen straightenLines restored to true');
 
             // Verify internal active style in controller also reflects the restored pen slice
-            assert.strictEqual((controller as any).penProfileId, 'calli');
-            assert.strictEqual((controller as any).style.color, '#E53935');
-            assert.strictEqual((controller as any).style.width, 7);
-            assert.strictEqual((controller as any).style.pattern, 'dashed');
-            assert.strictEqual(controller.getStraightenLines(), true);
+            assert.strictEqual((controller as any).tools.penProfileId, 'calli');
+            assert.strictEqual((controller as any).tools.style.color, '#E53935');
+            assert.strictEqual((controller as any).tools.style.width, 7);
+            assert.strictEqual((controller as any).tools.style.pattern, 'dashed');
+            assert.strictEqual(controller.tools.getStraightenLines(), true);
 
             // Clean up
             controller.destroy();
@@ -184,11 +184,11 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             );
 
             // Verify Reading Controller holds the customized tool state
-            assert.strictEqual(readingController.getToolState().pen.profileId, 'pencil');
-            assert.strictEqual(readingController.getToolState().pen.color, '#10B981');
-            assert.strictEqual(readingController.getToolState().pen.width, 5.5);
-            assert.strictEqual(readingController.getToolState().pen.pattern, 'dotted');
-            assert.strictEqual(readingController.getToolState().pen.straightenLines, true);
+            assert.strictEqual(readingController.tools.getToolState().pen.profileId, 'pencil');
+            assert.strictEqual(readingController.tools.getToolState().pen.color, '#10B981');
+            assert.strictEqual(readingController.tools.getToolState().pen.width, 5.5);
+            assert.strictEqual(readingController.tools.getToolState().pen.pattern, 'dotted');
+            assert.strictEqual(readingController.tools.getToolState().pen.straightenLines, true);
             readingController.destroy();
 
             // 2. Simulate User toggling back to Editing Mode / Live Preview (readonly: false)
@@ -217,7 +217,7 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
 
             // 3. Verify Editing Controller is immediately hydrated from WorkspaceToolState
             // It MUST NOT fall back to 'fountain' or '#1F4FD8' or width 3!
-            const currentToolState = editingController.getToolState();
+            const currentToolState = editingController.tools.getToolState();
             assert.strictEqual(currentToolState.activeTool, 'pen');
             assert.strictEqual(currentToolState.pen.profileId, 'pencil', 'Must preserve pencil profile across mode switches');
             assert.strictEqual(currentToolState.pen.color, '#10B981', 'Must preserve green color across mode switches');
@@ -227,11 +227,11 @@ describe('Absolute Tool State Persistence & Per-Tool Memory Across Mode Switches
             assert.strictEqual(currentToolState.highlighter.width, 28, 'Must preserve highlighter width across mode switches');
 
             // Verify UI components (Toolbar and ToolEstuche) also match the hydrated state
-            assert.strictEqual((editingController as any).penProfileId, 'pencil');
-            assert.strictEqual((editingController as any).style.color, '#10B981');
-            assert.strictEqual((editingController as any).style.width, 5.5);
-            assert.strictEqual((editingController as any).style.pattern, 'dotted');
-            assert.strictEqual(editingController.getStraightenLines(), true);
+            assert.strictEqual((editingController as any).tools.penProfileId, 'pencil');
+            assert.strictEqual((editingController as any).tools.style.color, '#10B981');
+            assert.strictEqual((editingController as any).tools.style.width, 5.5);
+            assert.strictEqual((editingController as any).tools.style.pattern, 'dotted');
+            assert.strictEqual(editingController.tools.getStraightenLines(), true);
 
             editingController.destroy();
         } finally {

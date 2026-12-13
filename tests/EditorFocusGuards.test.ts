@@ -53,7 +53,7 @@ describe('Editor Focus & Virtual Keyboard Guards in Drawing Mode', () => {
         );
 
         // Ensure pen is enabled (drawing mode)
-        controller.setPenEnabled(true);
+        controller.tools.setPenEnabled(true);
         editorFocusCalls = 0; // reset counter after setPenEnabled
 
         const canvas = (controller as any).canvas;
@@ -114,7 +114,7 @@ describe('Editor Focus & Virtual Keyboard Guards in Drawing Mode', () => {
         assert.strictEqual(editorFocusCalls, 0, 'editor.focus() must NOT be called during rapid double tap in drawing mode');
 
         // 4. Switch to text/keyboard mode (penEnabled === false)
-        controller.setPenEnabled(false);
+        controller.tools.setPenEnabled(false);
         // setPenEnabled(false) focuses editor once to allow immediate typing
         assert.strictEqual(editorFocusCalls, 1, 'setPenEnabled(false) explicitly focuses editor for typing');
 

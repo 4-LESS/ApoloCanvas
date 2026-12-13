@@ -56,7 +56,7 @@ for (const [format, block] of formats) {
             let offset = 0;
             box.getBoundingClientRect = () => ({ top: screenY(offset + 2), left: 0, width: 800 * zoom, height: 240 * zoom });
             scroller.appendChild(box);
-            c.blockPositionCache.clear();
+            c.editorAdapter.blockPositionCache.clear();
             const oldFree = c.getElementDocBounds(free);
             const oldBox = c.getElementDocBounds(ink);
             const paragraphs = Array.from({length: 5}, (_, i) => 'Párrafo ' + i + '\n\n').join('');
@@ -64,7 +64,7 @@ for (const [format, block] of formats) {
             text = Text.of((paragraphs + text.toString()).split('\n'));
             files.set(path, text.toString());
             controller.onEditorChange();
-            c.getBlockTop('space:c_a');
+            c.editorAdapter.getBlockTop('space:c_a', undefined, c.getEditorHost());
             await controller.flush();
             assert.equal(free.blockId, 'line:10');
             assert.equal(ink.blockId, 'space:c_a');
@@ -88,7 +88,7 @@ for (const [format, block] of formats) {
             heading.textContent = title;
             heading.getBoundingClientRect = () => ({ top: screenY(10), height: 24 * zoom, left: 0, width: 800 * zoom });
             scroller.appendChild(heading);
-            c.blockPositionCache.clear();
+            c.editorAdapter.blockPositionCache.clear();
             assert.equal(c.getElementDocBounds(cold.elements[0]).minY, oldFree.minY + 240);
             assert.equal(c.getElementDocBounds(cold.elements[1]).minY, oldBox.minY + 240);
         } finally {
@@ -109,12 +109,12 @@ test('the bitmap size cap keeps wet and dry ink aligned at the right edge on hig
         scroller.scrollLeft = 200;
         scroller.scrollTop = 30;
         c.zoom = 2;
-        c.lastAppliedZoom = 2;
+        c.camera.lastAppliedZoom = 2;
         c.resize();
         const calls: number[][] = [];
         c.context.setTransform = (...args: number[]) => { if (args[0] !== 1) calls.push(args); };
-        c.renderDirty = true;
-        c.paint();
+        c.renderer.renderDirty = true;
+        c.renderer.paint(c.getRendererHost());
         assert.equal(canvas.width, 4096);
         assert.equal(calls.length, 3);
         for (const [mx, , , my, tx, ty] of calls) {
@@ -165,14 +165,14 @@ test('a free stroke picks the same line during zoom, after measurement and after
                     coordsAtPos: () => null,
                 },
             };
-            c.blockPositionCache.clear();
+            c.editorAdapter.blockPositionCache.clear();
             for (const i of [10, 11]) {
                 const anchor = c.anchorAt(80, y(i) + 2);
                 assert.equal(anchor.blockId, 'line:10', 'zoom ' + zoom + ', measured ' + scaleY);
                 assert.equal(anchor.y, y(10));
             }
-            c.blockPositionCache.clear();
-            assert.equal(c.getBlockTop('line:10'), y(10));
+            c.editorAdapter.blockPositionCache.clear();
+            assert.equal(c.editorAdapter.getBlockTop('line:10', undefined, c.getEditorHost()), y(10));
         }
     } finally { controller.destroy(); teardown(); }
 });
@@ -183,15 +183,15 @@ test('replacing a note from disk clears undo and selection from the previous rev
     try {
         const local = makeStroke('local');
         docModel.elements.push(local);
-        c.recordHistory();
-        c.selection = [local];
-        c.blockPositionCache.set('line:0', 300);
-        assert.ok(controller.canUndo());
+        c.docSession.recordHistory(c.getDocHost());
+        c.docSession.selection = [local];
+        c.editorAdapter.blockPositionCache.set('line:0', 300);
+        assert.ok(controller.docSession.canUndo());
         controller.reloadDocument({ ...docModel, elements: [makeStroke('remote')] });
-        assert.equal(controller.canUndo(), false);
-        assert.equal(controller.canRedo(), false);
-        assert.deepEqual(c.selection, []);
-        assert.notEqual(c.blockPositionCache.get('line:0'), 300);
+        assert.equal(controller.docSession.canUndo(), false);
+        assert.equal(controller.docSession.canRedo(), false);
+        assert.deepEqual(c.docSession.selection, []);
+        assert.notEqual(c.editorAdapter.blockPositionCache.get('line:0'), 300);
         controller.undo();
         assert.equal(controller.getDocument().elements[0].id, 'remote');
     } finally { controller.destroy(); teardown(); }

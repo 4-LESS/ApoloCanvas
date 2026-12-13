@@ -26,17 +26,19 @@ export interface FocusSessionMetrics {
 }
 
 export interface FocusSessionHost {
+    readonly surface: {
+        readonly scroller: HTMLElement;
+        readonly uiRoot: HTMLElement;
+        readonly layer: HTMLElement;
+        readonly canvas: HTMLCanvasElement;
+        readonly freezeSources: readonly HTMLCanvasElement[];
+    };
     isReadonly(): boolean;
     isDestroyed(): boolean;
     hasActiveStroke(): boolean;
     getNoteZoom(): number;
     getCurrentZoom(): number;
     getCurrentScroll(): { left: number; top: number };
-    getScroller(): HTMLElement;
-    getUiRoot(): HTMLElement;
-    getLayer(): HTMLElement;
-    getCanvas(): HTMLCanvasElement;
-    getFreezeSources(): readonly HTMLCanvasElement[];
     getLayerCopyBytes(): number;
     getDocumentUpdatedAt(): number;
     isDarkTheme(): boolean;
@@ -160,13 +162,13 @@ export class FocusSession {
     /** Keep committed ink visible while the interactive canvases change parent and size. */
     freezeInk(parent: HTMLElement, host: FocusSessionHost): HTMLElement {
         const start = host.metrics ? performance.now() : 0;
-        const layer = host.getLayer();
+        const layer = host.surface.layer;
         const preview = document.createElement('div');
         preview.className = layer.className;
         preview.setAttribute('aria-hidden', 'true');
         preview.style.cssText = layer.style.cssText;
         preview.style.pointerEvents = 'none';
-        for (const src of host.getFreezeSources()) {
+        for (const src of host.surface.freezeSources) {
             const copy = document.createElement('canvas');
             copy.className = src.className;
             copy.style.cssText = src.style.cssText;
@@ -195,7 +197,7 @@ export class FocusSession {
         host.closeEstuche();
         host.clearSurfaceInteraction();
 
-        const scroller = host.getScroller();
+        const scroller = host.surface.scroller;
         this.scroll = { top: scroller.scrollTop, left: scroller.scrollLeft };
         host.markFocusBoundary();
         this.wasPenEnabled = host.getPenEnabled();
@@ -242,12 +244,12 @@ export class FocusSession {
             this.backgroundState = null;
         }
 
-        view.viewport.appendChild(host.getLayer());
-        host.getUiRoot().classList.add('is-apolo-focusing');
+        view.viewport.appendChild(host.surface.layer);
+        host.surface.uiRoot.classList.add('is-apolo-focusing');
         host.setToolbarFocusBounds(view.bounds);
         host.setToolbarHistory(false, false);
 
-        host.getCanvas().addEventListener('contextmenu', host.onCanvasContextMenu, true);
+        host.surface.canvas.addEventListener('contextmenu', host.onCanvasContextMenu, true);
         this.detachEscListener();
         this.escListener = (event: KeyboardEvent) => this.handleEscKey(event, host);
         if (typeof window !== 'undefined') {
@@ -346,9 +348,9 @@ export class FocusSession {
         host.clearSurfaceInteraction();
         host.closeEstuche();
         this.detachEscListener();
-        host.getCanvas().removeEventListener('contextmenu', host.onCanvasContextMenu, true);
+        host.surface.canvas.removeEventListener('contextmenu', host.onCanvasContextMenu, true);
 
-        const scroller = host.getScroller();
+        const scroller = host.surface.scroller;
         const fade = animate && view.canAnimate;
         const canReuseBackground = !boxHeightChanged && this.canReuseBackground({
             updatedAt: host.getDocumentUpdatedAt(),
@@ -373,13 +375,13 @@ export class FocusSession {
             this.transitionBytes += exitBytes;
         }
 
-        scroller.appendChild(host.getLayer());
+        scroller.appendChild(host.surface.layer);
         this.view = null;
         this.boxId = null;
         host.clearFocusBoundary();
         if (!fade) view.destroy();
 
-        host.getUiRoot().classList.remove('is-apolo-focusing');
+        host.surface.uiRoot.classList.remove('is-apolo-focusing');
         host.setToolbarFocusBounds(null);
         host.setToolbarHistory(host.canUndo(), host.canRedo());
         if (!this.wasPenEnabled) host.setSurfacePen(false);
@@ -390,7 +392,7 @@ export class FocusSession {
         scroller.scrollLeft = this.scroll.left;
         host.rebuildIndex();
 
-        if (reusablePreview && this.restoreFrozenInk(reusablePreview, host.getCanvas())) {
+        if (reusablePreview && this.restoreFrozenInk(reusablePreview, host.surface.canvas)) {
             reusablePreview.remove();
             host.markRenderDirty(false);
         } else {

@@ -105,40 +105,40 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             );
 
             // Initial state is pen with default style
-            assert.strictEqual(controller.getToolState().activeTool, 'pen');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'pen');
 
             // Quick-cycle 1 -> applies p1 (index 0)
-            const cycled1 = controller.cycleActiveToolFavorite();
+            const cycled1 = controller.tools.cycleActiveToolFavorite();
             assert.strictEqual(cycled1, true);
-            assert.strictEqual(controller.getToolState().pen.color, '#111111');
-            assert.strictEqual(controller.getToolState().pen.width, 2);
-            assert.strictEqual(controller.getToolState().pen.profileId, 'ball');
+            assert.strictEqual(controller.tools.getToolState().pen.color, '#111111');
+            assert.strictEqual(controller.tools.getToolState().pen.width, 2);
+            assert.strictEqual(controller.tools.getToolState().pen.profileId, 'ball');
 
             // Quick-cycle 2 -> applies p2 (index 1)
-            const cycled2 = controller.cycleActiveToolFavorite();
+            const cycled2 = controller.tools.cycleActiveToolFavorite();
             assert.strictEqual(cycled2, true);
-            assert.strictEqual(controller.getToolState().pen.color, '#222222');
-            assert.strictEqual(controller.getToolState().pen.width, 5);
-            assert.strictEqual(controller.getToolState().pen.profileId, 'calli');
+            assert.strictEqual(controller.tools.getToolState().pen.color, '#222222');
+            assert.strictEqual(controller.tools.getToolState().pen.width, 5);
+            assert.strictEqual(controller.tools.getToolState().pen.profileId, 'calli');
 
             // Shape favorites remain untouched
-            assert.strictEqual(getActiveShapeProfile(controller.getToolState()).shape.length, 1);
-            assert.strictEqual(getActiveShapeProfile(controller.getToolState()).shape[0].id, s1.id);
+            assert.strictEqual(getActiveShapeProfile(controller.tools.getToolState()).shape.length, 1);
+            assert.strictEqual(getActiveShapeProfile(controller.tools.getToolState()).shape[0].id, s1.id);
 
             // Switch to shape tool
-            controller.setTool('shape');
-            assert.strictEqual(controller.getToolState().activeTool, 'shape');
+            controller.tools.setTool('shape');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'shape');
 
             // Quick-cycle in shape -> applies s1
-            const cycledShape = controller.cycleActiveToolFavorite();
+            const cycledShape = controller.tools.cycleActiveToolFavorite();
             assert.strictEqual(cycledShape, true);
-            assert.strictEqual(controller.getToolState().shape.shapeType, 'rectangle');
-            assert.strictEqual(controller.getToolState().shape.color, '#00ff00');
-            assert.strictEqual(controller.getToolState().shape.width, 4);
+            assert.strictEqual(controller.tools.getToolState().shape.shapeType, 'rectangle');
+            assert.strictEqual(controller.tools.getToolState().shape.color, '#00ff00');
+            assert.strictEqual(controller.tools.getToolState().shape.width, 4);
 
             // Pen state remains untouched at p2
-            assert.strictEqual(controller.getToolState().pen.profileId, 'calli');
-            assert.strictEqual(controller.getToolState().pen.color, '#222222');
+            assert.strictEqual(controller.tools.getToolState().pen.profileId, 'calli');
+            assert.strictEqual(controller.tools.getToolState().pen.color, '#222222');
 
             controller.destroy();
         });
@@ -161,35 +161,35 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             );
 
             // 1. Initial stroke profile is 'notes'
-            assert.strictEqual(controller.getToolState().activeStrokeProfileId, 'notes');
+            assert.strictEqual(controller.tools.getToolState().activeStrokeProfileId, 'notes');
 
             // Cycle stroke profile -> 'academic'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeStrokeProfileId, 'academic');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeStrokeProfileId, 'academic');
 
             // Cycle stroke profile -> 'engineering'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeStrokeProfileId, 'engineering');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeStrokeProfileId, 'engineering');
 
             // Cycle stroke profile -> wraps to 'notes'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeStrokeProfileId, 'notes');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeStrokeProfileId, 'notes');
 
             // 2. Switch to shape
-            controller.setTool('shape');
-            assert.strictEqual(controller.getToolState().activeShapeProfileId, 'general');
+            controller.tools.setTool('shape');
+            assert.strictEqual(controller.tools.getToolState().activeShapeProfileId, 'general');
 
             // Cycle shape profile -> 'diagrams'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeShapeProfileId, 'diagrams');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeShapeProfileId, 'diagrams');
 
             // Cycle shape profile -> 'engineering'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeShapeProfileId, 'engineering');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeShapeProfileId, 'engineering');
 
             // Cycle shape profile -> wraps to 'general'
-            controller.cycleActiveToolProfile();
-            assert.strictEqual(controller.getToolState().activeShapeProfileId, 'general');
+            controller.tools.cycleActiveToolProfile();
+            assert.strictEqual(controller.tools.getToolState().activeShapeProfileId, 'general');
 
             controller.destroy();
         });
@@ -275,7 +275,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             );
 
             // Simulate mid-stroke
-            (controller as any).activeStart = { x: 50, y: 50, pressure: 0.5, time: 100 };
+            (controller as any).drawing.activeStart = { x: 50, y: 50, pressure: 0.5, time: 100 };
 
             const canvas = (controller as any).canvas;
             const barrelEvent = {
@@ -318,12 +318,12 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 { toolState },
             );
 
-            const toolbar = (controller as any).toolbar as Toolbar;
+            const toolbar = (controller as any).ui.toolbar as Toolbar;
             assert.ok(toolbar, 'Toolbar must be initialized');
             const penBtn = toolbar.getToolButton('pen');
             assert.ok(penBtn, 'Pen button must exist');
 
-            const estuche = (controller as any).estuche as ToolEstuche;
+            const estuche = (controller as any).ui.estuche as ToolEstuche;
             assert.ok(estuche, 'ToolEstuche must exist');
             assert.strictEqual(estuche.isOpen(), false, 'Estuche must initially be closed');
 
@@ -426,7 +426,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             assert.strictEqual(prevented, true, 'Hover barrel press must prevent default');
             assert.strictEqual(stopped, true, 'Hover barrel press must stop propagation');
             assert.strictEqual(cycleCount, 0, 'Canvas hover barrel must NOT cycle favorites (reserved for eraser)');
-            assert.strictEqual((controller as any).penBarrelPressed, true);
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true);
 
             // 2. Touch down on canvas with barrel button
             let touchPrevented = false;
@@ -535,7 +535,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             assert.strictEqual(cycleCount, 0, 'Canvas hover with barrel button must NOT trigger cycle (reserved for eraser)');
             assert.strictEqual(prevented, true, 'Default action must be prevented');
             assert.strictEqual(stopped, true, 'Propagation must be stopped');
-            assert.strictEqual((controller as any).penBarrelPressed, true, 'Latch must be set to true');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true, 'Latch must be set to true');
 
             // Release button in hover
             canvas.dispatchEvent({
@@ -550,7 +550,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 stopPropagation: () => {},
                 stopImmediatePropagation: () => {},
             });
-            assert.strictEqual((controller as any).penBarrelPressed, false, 'Latch must be reset when buttons=0');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, false, 'Latch must be reset when buttons=0');
 
             controller.destroy();
         });
@@ -597,12 +597,12 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             });
 
             assert.strictEqual(controller.isDrawing, true, 'Stroke is active');
-            const activePointsCount = (controller as any).points.size;
+            const activePointsCount = (controller as any).drawing.points.size;
             assert.ok(activePointsCount > 0, 'Points recorded for stroke');
 
             // Simulate holding stylus stationary on screen for 500ms (>180ms)
             const simulatedDownTime = performance.now() - 500;
-            (controller as any).lastPointerDownTime = simulatedDownTime;
+            (controller as any).drawing.lastPointerDownTime = simulatedDownTime;
             if ((controller as any).input) {
                 ((controller as any).input as any).lastPointerDownTime = simulatedDownTime;
             }
@@ -626,7 +626,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
             assert.strictEqual(cmStopped, true, 'Propagation must be stopped');
             assert.strictEqual(cycleCount, 0, 'Long-press hold must NOT cycle favorites');
             assert.strictEqual(controller.isDrawing, true, 'Long-press hold must NOT cancel active stroke');
-            assert.strictEqual((controller as any).points.size, activePointsCount, 'Active points must remain intact');
+            assert.strictEqual((controller as any).drawing.points.size, activePointsCount, 'Active points must remain intact');
 
             controller.destroy();
         });
@@ -671,7 +671,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 preventDefault: () => {},
                 stopPropagation: () => {},
             });
-            assert.strictEqual((controller as any).penBarrelPressed, true, 'Hover button must set penBarrelPressed latch');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true, 'Hover button must set penBarrelPressed latch');
 
             // 2. S-Pen pulled out of hover range while button is still pressed
             canvas.dispatchEvent({
@@ -680,8 +680,8 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 clientX: -50,
                 clientY: -50,
             });
-            assert.strictEqual((controller as any).penBarrelPressed, false, 'pointerleave must reset penBarrelPressed');
-            assert.strictEqual((controller as any).isPenTipDown, false, 'pointerleave must reset isPenTipDown');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, false, 'pointerleave must reset penBarrelPressed');
+            assert.strictEqual((controller as any).drawing.isPenTipDown, false, 'pointerleave must reset isPenTipDown');
 
             // Wait > 250ms debounce
             await new Promise((resolve) => setTimeout(resolve, 260));
@@ -698,7 +698,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 preventDefault: () => {},
                 stopPropagation: () => {},
             });
-            assert.strictEqual((controller as any).penBarrelPressed, true, 'Re-entering hover with button pressed must set latch');
+            assert.strictEqual((controller as any).drawing.penBarrelPressed, true, 'Re-entering hover with button pressed must set latch');
 
             controller.destroy();
         });
@@ -719,7 +719,7 @@ describe('Phase 6: 1-Action S-Pen & Toolbar Quick-Cycle Within Active Tool Profi
                 { showSpenDebugHud: true },
             );
 
-            const uiRoot = (controller as any).uiRoot as HTMLElement;
+            const uiRoot = (controller as any).ui.uiRoot as HTMLElement;
             const hudEl = uiRoot.querySelector('.apolo-spen-debug-hud');
             assert.ok(hudEl, 'Debug HUD element must be mounted when showSpenDebugHud is true');
 

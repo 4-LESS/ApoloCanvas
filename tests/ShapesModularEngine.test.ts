@@ -414,7 +414,7 @@ describe('PR #1 Modular Shape Architecture & Real-Time Rendering Engine', () => 
             );
 
             // 1. Verify initial active tool
-            assert.strictEqual(controller.getToolState().activeTool, 'shape');
+            assert.strictEqual(controller.tools.getToolState().activeTool, 'shape');
 
             const canvas = (controller as any).canvas;
             assert.ok(canvas);
@@ -449,7 +449,7 @@ describe('PR #1 Modular Shape Architecture & Real-Time Rendering Engine', () => 
             });
 
             // Wet active canvas points should be populated
-            const activePoints = (controller as any).points;
+            const activePoints = (controller as any).drawing.points;
             assert.ok(activePoints.size > 0);
 
             // 4. Simulate pointerup to commit

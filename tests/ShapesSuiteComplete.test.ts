@@ -303,13 +303,13 @@ describe('Shapes Suite (Stages 1–4)', () => {
             assert.ok(rect);
 
             tapGesture(canvas, [300, 180]);
-            assert.deepEqual(internals.selection.map((el: CanvasElement) => el.id), [rect.id], 'Tap selects the shape');
-            const historyBefore = internals.history.length;
+            assert.deepEqual(internals.docSession.selection.map((el: CanvasElement) => el.id), [rect.id], 'Tap selects the shape');
+            const historyBefore = internals.docSession.history.undoStack.length;
 
             // Radius handle sits 10px inside the top-left corner
             dragGesture(canvas, [210, 110], [230, 130]);
             assert.ok(near(rect.cornerRadius!, 20 / CONTENT_WIDTH), `cornerRadius ${rect.cornerRadius}`);
-            assert.equal(internals.history.length, historyBefore + 1, 'One snapshot per handle drag');
+            assert.equal(internals.docSession.history.undoStack.length, historyBefore + 1, 'One snapshot per handle drag');
 
             controller.undo();
             const restored = shapes(controller)[0];
@@ -325,11 +325,11 @@ describe('Shapes Suite (Stages 1–4)', () => {
             dragGesture(canvas, [200, 100], [400, 250]);
             tapGesture(canvas, [300, 175]);
             const ellipse = shapes(controller)[0];
-            assert.equal(internals.selection[0], ellipse);
+            assert.equal(internals.docSession.selection[0], ellipse);
 
-            controller.setInkColor('#E53935');
-            controller.setWidth(7);
-            const callbacks = internals.estuche.callbacks;
+            controller.tools.setInkColor('#E53935');
+            controller.tools.setWidth(7);
+            const callbacks = internals.ui.estuche.callbacks;
             callbacks.onChangeFillPattern('dots');
             callbacks.onChangeFillColor('#26A69A');
             callbacks.onChangeFillOpacity(0.6);
@@ -345,8 +345,8 @@ describe('Shapes Suite (Stages 1–4)', () => {
 
             // Without a selection the same edits only configure the tool
             tapGesture(canvas, [800, 900]);
-            assert.equal(internals.selection.length, 0);
-            controller.setInkColor('#000000');
+            assert.equal(internals.docSession.selection.length, 0);
+            controller.tools.setInkColor('#000000');
             assert.equal(ellipse.style.color, '#E53935');
             controller.destroy();
         });
@@ -464,7 +464,7 @@ describe('Shapes Suite (Stages 1–4)', () => {
 
             // Live dwell (360ms) shows a snap preview while the stylus is held
             await new Promise(resolve => setTimeout(resolve, 420));
-            assert.equal(internals.snapPreview?.type, 'rectangle', 'Snap preview armed after the dwell');
+            assert.equal(internals.gestureInput.snapPreview?.type, 'rectangle', 'Snap preview armed after the dwell');
 
             pointer(canvas, 'pointerup', 200, 100, lastMove + 450);
             const elements = controller.getDocument().elements;
@@ -476,7 +476,7 @@ describe('Shapes Suite (Stages 1–4)', () => {
             assert.equal(shape.style.width, 4, 'Inherits the pen width');
             assert.equal(shape.fillEnabled, false);
             assert.ok(getShapePlugin(shape.shapeType).getControlHandles(shapeElementToGeometry(shape, 0, 0, 1)).length > 0);
-            assert.equal(internals.snapPreview, null);
+            assert.equal(internals.gestureInput.snapPreview, null);
             controller.destroy();
         });
 
@@ -539,7 +539,7 @@ describe('Shapes Suite (Stages 1–4)', () => {
             dragGesture(canvas, [200, 100], [400, 250]);
             const rect = shapes(controller)[0];
 
-            internals.estuche.callbacks.onSelectShapeType('arrow');
+            internals.ui.estuche.callbacks.onSelectShapeType('arrow');
             dragGesture(canvas, [408, 180], [650, 175]);
             const arrow = shapes(controller).find(s => s.shapeType === 'arrow')!;
             assert.ok(arrow, 'Arrow committed');
@@ -548,9 +548,9 @@ describe('Shapes Suite (Stages 1–4)', () => {
             assert.ok(!arrow.endBinding, 'Free end stays unbound');
 
             // Translate the rectangle with the lasso: the arrow tail follows
-            controller.setTool('lasso');
+            controller.tools.setTool('lasso');
             tapGesture(canvas, [300, 180]);
-            assert.deepEqual(internals.selection.map((el: CanvasElement) => el.id), [rect.id]);
+            assert.deepEqual(internals.docSession.selection.map((el: CanvasElement) => el.id), [rect.id]);
             dragGesture(canvas, [300, 180], [350, 230], 1);
             assert.ok(near(rect.startX, u(250)) && near(rect.startY, v(150)), 'Rectangle moved by (50, 50)');
             assert.ok(near(arrow.startX, u(450), 1e-4) && near(arrow.startY, v(225), 1e-4), 'Arrow start followed the east port');
@@ -568,7 +568,7 @@ describe('Shapes Suite (Stages 1–4)', () => {
             assert.ok(near(arrowAfterUndo.startX, u(450), 1e-4));
 
             // Erasing the rectangle clears the dangling binding without crashing
-            internals.eraseAtPoints([{ x: 330, y: 220 }]);
+            internals.docSession.eraseAtPoints([{ x: 330, y: 220 }], internals.getDocHost());
             const survivor = shapes(controller).find(s => s.id === arrow.id)!;
             assert.ok(survivor, 'Connector survives');
             assert.equal(shapes(controller).some(s => s.id === rect.id), false);
@@ -582,14 +582,14 @@ describe('Shapes Suite (Stages 1–4)', () => {
                 state.shape.shapeType = 'rectangle';
             });
             dragGesture(canvas, [200, 100], [400, 250]);
-            internals.estuche.callbacks.onSelectShapeType('arrow');
+            internals.ui.estuche.callbacks.onSelectShapeType('arrow');
             dragGesture(canvas, [650, 175], [404, 172]);
             const arrow = shapes(controller).find(s => s.shapeType === 'arrow')!;
             assert.equal(arrow.endBinding?.portId, 'e', 'End snapped to the east port');
 
             // Select the arrow and pull its end handle 100px away
             tapGesture(canvas, [520, 175]);
-            assert.equal(internals.selection[0], arrow);
+            assert.equal(internals.docSession.selection[0], arrow);
             dragGesture(canvas, [400, 175], [400, 75], 2);
             assert.equal(arrow.endBinding, null);
             assert.ok(near(arrow.endY, v(75), 1e-4));

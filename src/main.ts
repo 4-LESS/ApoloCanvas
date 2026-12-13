@@ -522,20 +522,20 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.eventBus.on('favorites:cycle', () => {
-            const tool = this.controller ? this.controller.getTool() : this.settings.toolState.activeTool;
+            const tool = this.controller ? this.controller.tools.getTool() : this.settings.toolState.activeTool;
             if (tool === 'eraser' || tool === 'lasso') {
                 if (this.controller) {
-                    this.controller.setTool('pen');
+                    this.controller.tools.setTool('pen');
                 } else {
                     this.settings.toolState.activeTool = 'pen';
                 }
                 new Notice('Apolo: Pluma');
                 return;
             }
-            const count = this.controller ? this.controller.getActiveToolFavoritesCount() : this.getActiveToolFavoritesCount();
+            const count = this.controller ? this.controller.tools.getActiveToolFavoritesCount() : this.getActiveToolFavoritesCount();
             if (count < 2) {
                 if (this.controller) {
-                    this.controller.toggleEstucheFavorites();
+                    this.controller.tools.toggleEstucheFavorites();
                 }
             }
         });
@@ -688,25 +688,25 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     applyWorkspaceToolStateToController(controller: CanvasController): void {
         if (this.settings.toolState) {
-            controller.applyWorkspaceToolState(this.settings.toolState, true);
+            controller.tools.applyWorkspaceToolState(this.settings.toolState, true);
         }
     }
 
     public syncActiveControllerToolState(): void {
         if (this.controller && this.settings.toolState) {
-            this.controller.applyWorkspaceToolState(this.settings.toolState, true);
+            this.controller.tools.applyWorkspaceToolState(this.settings.toolState, true);
         }
     }
 
     setAutoSaveDelay(value: number): void { this.persistence?.setDebounceMs(value); }
-    setShapeRecognition(value: boolean): void { this.controller?.setShapeRecognition(value); }
+    setShapeRecognition(value: boolean): void { this.controller?.tools.setShapeRecognition(value); }
     setStraightenLines(value: boolean): void {
         this.settings.straightenLines = value;
         if (this.settings.toolState) {
             this.settings.toolState.pen.straightenLines = value;
             this.settings.toolState.highlighter.straightenLines = value;
         }
-        this.controller?.setStraightenLines(value);
+        this.controller?.tools.setStraightenLines(value);
         void this.saveSettings();
     }
 
@@ -716,7 +716,7 @@ export default class ApoloCanvasPlugin extends Plugin {
         if (this.settings.toolState) {
             this.settings.toolState.penEnabled = value;
         }
-        this.controller?.setPenEnabled(value);
+        this.controller?.tools.setPenEnabled(value);
         void this.saveSettings();
     }
 
@@ -728,7 +728,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     toggleActiveToolFavorite(): void {
         if (this.controller) {
-            this.controller.toggleFavorite();
+            this.controller.tools.toggleFavorite();
             return;
         }
         const tool = this.settings.toolState.activeTool;
@@ -741,7 +741,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     applyToolFavorite(preset: ToolFavoritePreset): void {
         if (this.controller) {
-            this.controller.applyToolFavoritePreset(preset);
+            this.controller.tools.applyToolFavoritePreset(preset);
             return;
         }
         const st = this.settings.toolState;
@@ -770,7 +770,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     deleteToolFavorite(presetId: string): void {
         if (this.controller) {
-            this.controller.deleteToolFavoritePreset(presetId);
+            this.controller.tools.deleteToolFavoritePreset(presetId);
             return;
         }
         const tool = this.settings.toolState.activeTool;
@@ -781,7 +781,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     reorderToolFavorites(fromIndex: number, toIndex: number): void {
         if (this.controller) {
-            this.controller.reorderToolFavorites(fromIndex, toIndex);
+            this.controller.tools.reorderToolFavorites(fromIndex, toIndex);
             return;
         }
         const tool = this.settings.toolState.activeTool;
@@ -792,7 +792,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     switchToolFavoriteProfile(profileId: string): void {
         if (this.controller) {
-            this.controller.switchFavoriteProfile(profileId);
+            this.controller.tools.switchFavoriteProfile(profileId);
             return;
         }
         if (this.settings.toolState.activeTool === 'shape') switchShapeProfile(this.settings.toolState, profileId);
@@ -802,7 +802,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     createToolFavoriteProfile(name: string): void {
         if (this.controller) {
-            this.controller.createFavoriteProfile(name);
+            this.controller.tools.createFavoriteProfile(name);
             return;
         }
         if (this.settings.toolState.activeTool === 'shape') createShapeProfile(this.settings.toolState, name);
@@ -829,44 +829,44 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     async renameStrokeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.renameStrokeProfile(profileId, name) : renameStrokeProfile(this.settings.toolState, profileId, name);
+        const ok = this.controller ? this.controller.tools.renameStrokeProfile(profileId, name) : renameStrokeProfile(this.settings.toolState, profileId, name);
         await this.saveSettings();
         return ok;
     }
 
     async deleteStrokeProfile(profileId: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.deleteStrokeProfile(profileId) : deleteStrokeProfile(this.settings.toolState, profileId);
+        const ok = this.controller ? this.controller.tools.deleteStrokeProfile(profileId) : deleteStrokeProfile(this.settings.toolState, profileId);
         await this.saveSettings();
         return ok;
     }
 
     async createStrokeProfile(name: string): Promise<void> {
-        if (this.controller) this.controller.createStrokeProfile(name);
+        if (this.controller) this.controller.tools.createStrokeProfile(name);
         else createStrokeProfile(this.settings.toolState, name);
         await this.saveSettings();
     }
 
     async renameShapeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.renameShapeProfile(profileId, name) : renameShapeProfile(this.settings.toolState, profileId, name);
+        const ok = this.controller ? this.controller.tools.renameShapeProfile(profileId, name) : renameShapeProfile(this.settings.toolState, profileId, name);
         await this.saveSettings();
         return ok;
     }
 
     async deleteShapeProfile(profileId: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.deleteShapeProfile(profileId) : deleteShapeProfile(this.settings.toolState, profileId);
+        const ok = this.controller ? this.controller.tools.deleteShapeProfile(profileId) : deleteShapeProfile(this.settings.toolState, profileId);
         await this.saveSettings();
         return ok;
     }
 
     async createShapeProfile(name: string): Promise<void> {
-        if (this.controller) this.controller.createShapeProfile(name);
+        if (this.controller) this.controller.tools.createShapeProfile(name);
         else createShapeProfile(this.settings.toolState, name);
         await this.saveSettings();
     }
 
     toggleSyncFavoriteProfiles(sync: boolean): void {
         if (this.controller) {
-            this.controller.toggleSyncFavoriteProfiles(sync);
+            this.controller.tools.toggleSyncFavoriteProfiles(sync);
             return;
         }
         this.settings.toolState.syncFavoriteProfiles = sync;
@@ -882,7 +882,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     cycleActiveToolFavorite(): boolean {
-        if (this.controller) return this.controller.cycleActiveToolFavorite();
+        if (this.controller) return this.controller.tools.cycleActiveToolFavorite();
         const tool = this.settings.toolState.activeTool;
         if (tool === 'eraser' || tool === 'lasso') {
             this.settings.toolState.activeTool = 'pen';
@@ -908,7 +908,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     cycleActiveToolProfile(): boolean {
-        if (this.controller) return this.controller.cycleActiveToolProfile();
+        if (this.controller) return this.controller.tools.cycleActiveToolProfile();
         const isShape = this.settings.toolState.activeTool === 'shape';
         const profiles = isShape ? this.settings.toolState.shapeFavoriteProfiles : this.settings.toolState.strokeFavoriteProfiles;
         const activeId = isShape ? this.settings.toolState.activeShapeProfileId : this.settings.toolState.activeStrokeProfileId;
@@ -951,7 +951,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             id: 'apolo-insert-canvas',
             name: 'Insertar canvas',
             callback: () => {
-                this.controller?.insertCanvas();
+                this.controller?.boxes.insertCanvas();
             },
         });
 
@@ -972,7 +972,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             name: 'Enfocar editor de texto',
             callback: () => {
                 if (this.controller?.isBoxFocused) return;
-                this.controller?.setPenEnabled(false);
+                this.controller?.tools.setPenEnabled(false);
                 const view = this.app.workspace.getActiveViewOfType(MarkdownView);
                 view?.editor?.focus();
             },
@@ -1038,19 +1038,19 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.addCommand({
             id: 'apolo-tool-eraser',
             name: 'Seleccionar borrador',
-            callback: () => this.controller?.selectTool('eraser'),
+            callback: () => this.controller?.tools.selectTool('eraser'),
         });
 
         this.addCommand({
             id: 'apolo-tool-lasso',
             name: 'Seleccionar lazo',
-            callback: () => this.controller?.selectTool('lasso'),
+            callback: () => this.controller?.tools.selectTool('lasso'),
         });
 
         this.addCommand({
             id: 'apolo-tool-highlighter',
             name: 'Seleccionar marcador',
-            callback: () => this.controller?.selectTool('highlighter'),
+            callback: () => this.controller?.tools.selectTool('highlighter'),
         });
 
         this.addCommand({
@@ -1339,7 +1339,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                 onToggleStraighten: (enabled: boolean) => {
                     this.settings.straightenLines = enabled;
                     void this.saveSettings();
-                    this.controller?.setStraightenLines(enabled);
+                    this.controller?.tools.setStraightenLines(enabled);
                 },
                 onToolbarSlotChange: (slot: ToolbarSlot) => {
                     this.settings.toolbarSlot = slot;
@@ -1438,7 +1438,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             const current = this.controller;
             this.controller = null;
             try {
-                current.commitActiveStroke();
+                current.drawing.commitActiveStroke();
                 await current.flush();
             } catch (error) {
                 console.error('[ApoloCanvas] Final save failed:', error);
@@ -1460,7 +1460,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
         // 2. Update active controller if mounted
         if (this.controller) {
-            this.controller.updateDefaultBoxBgTheme(newTheme);
+            this.controller.boxes.updateDefaultBoxBgTheme(newTheme);
         }
 
         // 3. Immediately dispatch boxRegistryUpdateEffect to all open CM6 editor leaves
@@ -1502,7 +1502,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     setDefaultBoxAccentColor(accent: BoxAccentColor): void {
         this.settings.defaultBoxAccentColor = accent;
         if (this.controller) {
-            this.controller.setDefaultBoxAccentColor(accent);
+            this.controller.boxes.setDefaultBoxAccentColor(accent);
         }
     }
 
@@ -1531,7 +1531,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     async runLegacyBundleMigration(): Promise<void> {
         try {
-            this.controller?.commitActiveStroke();
+            this.controller?.drawing.commitActiveStroke();
             await this.persistence?.flush();
             const report = await migrateLegacyBundlesToV2(this.app.vault, this.settings.centralAssetsDir);
             this.apnoteWorkspace?.scheduleCloaking();
@@ -1547,7 +1547,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     async runOrphanAssetCleanup(): Promise<void> {
         try {
-            this.controller?.commitActiveStroke();
+            this.controller?.drawing.commitActiveStroke();
             await this.persistence?.flush();
             const report = await cleanOrphanAssets(this.app.vault, this.settings.centralAssetsDir);
             const total = report.removedSvgs.length + report.removedLocalFiles.length;

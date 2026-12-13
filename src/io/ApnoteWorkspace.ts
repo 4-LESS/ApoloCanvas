@@ -499,7 +499,7 @@ export class ApnoteWorkspaceCoordinator {
         const { baseName } = splitNotePath(mdPath);
 
         try {
-            controller?.commitActiveStroke();
+            controller?.drawing.commitActiveStroke();
             await persistence?.flush(mdPath);
             const zipBuffer = await exportAsPortableApnote(app.vault, mdPath, this.getAssetsDir());
 

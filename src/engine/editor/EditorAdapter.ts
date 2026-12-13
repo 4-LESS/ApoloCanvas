@@ -1,7 +1,10 @@
+import { sanitizeBoxId } from '../../io/ApnoteBundle.ts';
+import { Transaction } from '@codemirror/state';
 import type { App, Editor, TFile } from 'obsidian';
 import type { EditorView } from '@codemirror/view';
 import type { BoundingBox, CanvasElement } from '../../core/types.ts';
 import {
+    applySpaceMutationToMarkdown, escapeRegExp, htmlEscapeAttribute,
     findApoloSpaceBlockLineInMarkdown,
     normalizeBoxId,
     scanApoloSpaceLines,
@@ -14,7 +17,6 @@ import {
     type PreviewBlockInfo,
 } from '../anchoring/SmartAnchor.ts';
 import { isScreenPointForbidden } from '../anchoring/InkBoundary.ts';
-import { mapShapeElementPoints } from '../shapes/index.ts';
 
 export interface EditorAdapterHost {
     isDestroyed(): boolean;
@@ -32,7 +34,8 @@ export interface EditorAdapterHost {
     getFile(): TFile;
     getZoom(): number;
     getCurrentScroll(): { left: number; top: number };
-    getElements(): CanvasElement[];
+    getElements(): readonly CanvasElement[];
+    reanchorElement(element: CanvasElement, line: number, text?: string, deltaV?: number): void;
     getElementDocBounds(element: CanvasElement): BoundingBox;
     getDocumentContentBounds(): { contentTop: number };
     findSpaceElementById(spaceId: string): HTMLElement | null;
@@ -93,6 +96,122 @@ export class EditorAdapter {
             this.spacerDebounceTimer = null;
             onFlush();
         }, delayMs) as unknown as number;
+    }
+
+    async flushSpaceMutations(editor: Editor | undefined, app: App, file: TFile): Promise<void> {
+        if (this.spacerDebounceTimer !== null) clearTimeout(this.spacerDebounceTimer);
+        this.spacerDebounceTimer = null;
+        const mutations = this.drainSpaceMutations();
+        if (mutations.length === 0) return;
+
+        // If in Edit mode, update the active editor via CodeMirror transaction without
+        // polluting the editor's undo history (Transaction.addToHistory.of(false))!
+        if (editor) {
+            try {
+                const cm = (editor as any)?.cm as EditorView | undefined;
+                if (cm && cm.state && cm.state.doc) {
+                    const doc = cm.state.doc;
+                    const changes: { from: number; to: number; insert: string }[] = [];
+                    for (const mut of mutations) {
+                        const isDelete = !!mut.remove || mut.type === 'delete';
+                        const isInsert = !!mut.isNew || mut.type === 'insert';
+                        if (isInsert) continue;
+
+                        const height = mut.height ?? 240;
+                        const normalizedMutId = normalizeBoxId(mut.id);
+                        const safeMutId = escapeRegExp(normalizedMutId);
+                        const safeEscapedMutId = escapeRegExp(htmlEscapeAttribute(normalizedMutId));
+                        const mutPattern = safeEscapedMutId === safeMutId ? safeMutId : `(?:${safeEscapedMutId}|${safeMutId})`;
+                        const idRegex = new RegExp(`<div\\s+[^>]*data-apolo-space(?:-id)?=["']${mutPattern}["'][^>]*>`, 'i');
+
+                        for (let l = 1; l <= doc.lines; l++) {
+                            const line = doc.line(l);
+                            if (line.text.includes('data-apolo-space') && idRegex.test(line.text)) {
+                                if (isDelete) {
+                                    let endLineNum = l;
+                                    let probeLineNum = l + 1;
+                                    while (probeLineNum <= doc.lines && doc.line(probeLineNum).text.trim() === '') {
+                                        probeLineNum++;
+                                    }
+                                    if (probeLineNum <= doc.lines) {
+                                        const candidateLine = doc.line(probeLineNum);
+                                        const safeSvgId = escapeRegExp(sanitizeBoxId(normalizedMutId));
+                                        const rawSvgId = escapeRegExp(normalizedMutId);
+                                        const fallbackPattern = safeSvgId === rawSvgId ? safeSvgId : `(?:${safeSvgId}|${rawSvgId})`;
+                                        const fallbackRegex = new RegExp(`^\\s*!\\[\\[\\.?[^\\]\\r\\n]+\\.${fallbackPattern}\\.svg(?:\\|[^\\]]*)?\\]\\]\\s*$`, 'i');
+                                        if (fallbackRegex.test(candidateLine.text)) {
+                                            endLineNum = probeLineNum;
+                                        }
+                                    }
+                                    const from = line.from;
+                                    const to = endLineNum < doc.lines ? doc.line(endLineNum + 1).from : doc.line(endLineNum).to;
+                                    changes.push({ from, to, insert: '' });
+                                } else {
+                                    const match = line.text.match(idRegex);
+                                    if (match) {
+                                        const oldTag = match[0];
+                                        let newTag = oldTag;
+                                        if (/data-h=["']\d+["']/i.test(newTag)) {
+                                            newTag = newTag.replace(/data-h=["']\d+["']/i, `data-h="${height}"`);
+                                        } else {
+                                            newTag = newTag.replace(/>$/, ` data-h="${height}">`);
+                                        }
+                                        if (/height:\s*\d+px/i.test(newTag)) {
+                                            newTag = newTag.replace(/(height:\s*)\d+px/i, `$1${height}px`);
+                                        }
+                                        if (newTag !== oldTag) {
+                                            const newText = line.text.replace(oldTag, () => newTag);
+                                            changes.push({ from: line.from, to: line.to, insert: newText });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (changes.length > 0) {
+                        changes.sort((a, b) => a.from - b.from);
+                        cm.dispatch({
+                            changes,
+                            annotations: Transaction.addToHistory.of(false),
+                        });
+                        cm.requestMeasure();
+                    }
+
+                    // Fallback path ONLY for insert type mutations
+                    const insertMutations = mutations.filter(m => !!m.isNew || m.type === 'insert');
+                    if (insertMutations.length > 0) {
+                        const currentDoc = cm.state.doc;
+                        const docStr = currentDoc.toString();
+                        let updated = docStr;
+                        for (const mut of insertMutations) {
+                            updated = applySpaceMutationToMarkdown(updated, mut);
+                        }
+                        if (updated !== docStr) {
+                            cm.dispatch({
+                                changes: { from: 0, to: currentDoc.length, insert: updated },
+                                annotations: Transaction.addToHistory.of(false),
+                            });
+                            cm.requestMeasure();
+                        }
+                    }
+                    return;
+                }
+            } catch (err) {
+                console.error('[ApoloCanvas] Error updating space block via editor transaction:', err);
+            }
+        }
+
+        try {
+            await app.vault.process(file, (content) => {
+                let updated = content;
+                for (const mut of mutations) {
+                    updated = applySpaceMutationToMarkdown(updated, mut);
+                }
+                return updated;
+            });
+        } catch (err) {
+            console.error('[ApoloCanvas] Error updating space block via vault.process:', err);
+        }
     }
 
     drainSpaceMutations(): SpaceMutation[] {
@@ -423,6 +542,8 @@ export class EditorAdapter {
     }
 
     reanchor(host: EditorAdapterHost): void {
+        if (this.reanchorTimer !== null) clearTimeout(this.reanchorTimer);
+        this.reanchorTimer = null;
         if (host.isFocusMode() || host.isReadonly()) return;
         const editor = host.getEditor();
         const elements = host.getElements();
@@ -446,10 +567,7 @@ export class EditorAdapter {
                     const oldLine = parseInt(match[1], 10);
                     const best = findBestMatchingLine(allLines, element.anchorText, oldLine, 80);
                     if (best && best.line !== oldLine) {
-                        element.blockId = `line:${best.line}`;
-                        if (best.confidence > 0.8) {
-                            element.anchorText = allLines[best.line].trim();
-                        }
+                        host.reanchorElement(element, best.line, best.confidence > 0.8 ? allLines[best.line].trim() : undefined);
                         changed = true;
                     }
                 }
@@ -466,17 +584,7 @@ export class EditorAdapter {
                         const newLineTop = this.editorLineTop(cm, line.from, scrollerTop, host);
                         const deltaV = (cachedTop - newLineTop) / contentWidth;
 
-                        element.blockId = `line:${newLine}`;
-                        element.anchorText = line.text.trim();
-                        element.bounds.minY += deltaV;
-                        element.bounds.maxY += deltaV;
-                        if (element.type === 'stroke') {
-                            for (let i = 1; i < element.points.length; i += 4) {
-                                element.points[i] += deltaV;
-                            }
-                        } else {
-                            mapShapeElementPoints(element, (u, v) => ({ x: u, y: v + deltaV }));
-                        }
+                        host.reanchorElement(element, newLine, line.text.trim(), deltaV);
                         changed = true;
                     }
                 }
