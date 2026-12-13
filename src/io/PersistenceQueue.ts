@@ -292,6 +292,7 @@ interface SaveContext {
 interface PendingInk {
     profile?: OperationProfile;
     document: PageDocument;
+    boxRenderMetadata: Record<string, BoxMetadata>;
     file: TFile;
     context: SaveContext;
     checkpoint?: Promise<boolean>;
@@ -538,7 +539,13 @@ export class PersistenceQueue {
         this.stage(document, file, pageId);
     }
 
-    private stage(document: PageDocument, file: TFile, pageId: string, moved?: SaveContext): void {
+    private stage(
+        document: PageDocument,
+        file: TFile,
+        pageId: string,
+        moved?: SaveContext,
+        preservedBoxRenderMetadata?: Record<string, BoxMetadata>,
+    ): void {
         // Different views can use different pageIds for the same Markdown file.
         const path = normalizeVaultNotePath(file.path);
         const profile = this.activeProfile?.path === path ? this.activeProfile.profile : undefined;
@@ -548,7 +555,7 @@ export class PersistenceQueue {
         })) as PageDocument;
         profile?.finish('snapshot', start);
         copy.notePath = path;
-        this.snapshotBoxesForStage(copy, file, path);
+        const boxRenderMetadata = this.captureBoxRenderMetadata(copy, file, path, preservedBoxRenderMetadata);
         this.cacheByPageId.set(path, copy);
         const view = normalizeVaultNotePath(pageId);
         if (view && view !== path && !/\.md$/i.test(view)) this.viewPaths.set(view, path);
@@ -562,7 +569,7 @@ export class PersistenceQueue {
         // A concurrent reload must not change the baseline of a view still drawing.
         this.observed.set(document, context.guard.stamps);
         this.observed.set(copy, context.guard.stamps);
-        const value: PendingInk = { document: copy, file, context, profile };
+        const value: PendingInk = { document: copy, boxRenderMetadata, file, context, profile };
         const { revision } = this.saves.put(path, value, this.debounceMs);
         if (this.journal) {
             // Start the local checkpoint immediately, including the debounce window.
@@ -578,7 +585,7 @@ export class PersistenceQueue {
 
     private async writeRevision(save: SaveRevision<PendingInk>): Promise<void> {
         const { path, revision, value } = save;
-        const { record, context, document, file, profile } = value;
+        const { record, context, document, boxRenderMetadata, file, profile } = value;
         if (this.journal && record) {
             const ready = await value.checkpoint;
             if (this.saves.get(path)?.value.context !== context) return;
@@ -594,9 +601,9 @@ export class PersistenceQueue {
         }
         if (profile) {
             context.guard.profile = profile;
-            try { await profile.wait('persist', () => this.persist(document, file, path, context)); }
+            try { await profile.wait('persist', () => this.persist(document, file, path, context, boxRenderMetadata)); }
             finally { context.guard.profile = undefined; }
-        } else await this.persist(document, file, path, context);
+        } else await this.persist(document, file, path, context, boxRenderMetadata);
         if (this.saves.get(path)?.value.context !== context) return;
         if (record && this.saves.get(path) === save) {
             if (profile) await profile.wait('idbConfirm', () => this.journal!.confirm(record.id, revision));
@@ -866,7 +873,13 @@ export class PersistenceQueue {
         if (pending && !this.hasPendingFor(newMd)) {
             const file = (this.app.vault.getAbstractFileByPath?.(newMd) as TFile | null)
                 ?? (typeof newFileOrPath === 'string' ? { path: newMd } as TFile : newFileOrPath);
-            this.stage({ ...pending.value.document, notePath: newMd, id: newMd }, file, newMd, pending.value.context);
+            this.stage(
+                { ...pending.value.document, notePath: newMd, id: newMd },
+                file,
+                newMd,
+                pending.value.context,
+                pending.value.boxRenderMetadata,
+            );
         }
         await move;
         await this.flush(newMd);
@@ -897,7 +910,13 @@ export class PersistenceQueue {
         });
     }
 
-    private async persist(document: PageDocument, file: TFile, path: string, context: SaveContext): Promise<void> {
+    private async persist(
+        document: PageDocument,
+        file: TFile,
+        path: string,
+        context: SaveContext,
+        boxRenderMetadata: Record<string, BoxMetadata>,
+    ): Promise<void> {
         const adapter = this.app.vault.adapter;
         const split = splitNotePath(path);
 
@@ -909,7 +928,7 @@ export class PersistenceQueue {
         const { guard } = context;
         const rawManifest = await guard.read(v2ManifestPath);
         if (rawManifest === null && (await guard.read(split.apnotePath)) !== null) {
-            await this.persistLegacyV1(document, file, split, guard);
+            await this.persistLegacyV1(document, file, split, guard, boxRenderMetadata);
             return;
         }
 
@@ -1021,7 +1040,7 @@ export class PersistenceQueue {
         // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg ONLY if inputs or SVG changed
         const darkTheme = resolveDomDarkTheme();
         for (const [boxId, elements] of activeBoxes.entries()) {
-            const renderMeta = this.buildBoxRenderMeta(document, boxId);
+            const renderMeta = this.buildBoxRenderMeta(document, boxId, boxRenderMetadata);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
             const inputStamp = guard.stamp(JSON.stringify({ elements, renderMeta, darkTheme }));
             if (inputStamp && guard.stamps[boxSvgPath] && this.cachedBoxInputStamp.get(boxSvgPath) === inputStamp) {
@@ -1153,45 +1172,68 @@ export class PersistenceQueue {
         return { freehandElements, activeBoxes, activeSafeIds };
     }
 
-    private snapshotBoxesForStage(copy: PageDocument, file: TFile, path: string): void {
+    /**
+     * Captures a point-in-time snapshot of visual render metadata for all boxes known to the
+     * document or its live BoxRegistry WITHOUT adding synthetic keys to `copy.boxes`
+     * (preserving structural box membership so orphan `space:*` strokes never trigger false conflicts,
+     * while empty boxes configured in BoxRegistry retain their styling).
+     */
+    private captureBoxRenderMetadata(
+        copy: PageDocument,
+        file: TFile,
+        path: string,
+        preserved?: Record<string, BoxMetadata>,
+    ): Record<string, BoxMetadata> {
         const reg = this.boxRegistries?.peek(file) ?? this.boxRegistries?.peek(path);
-        const boxIds = new Set<string>();
-        if (copy.boxes) {
-            for (const boxId of Object.keys(copy.boxes)) {
-                boxIds.add(boxId);
-            }
-        }
-        for (const el of copy.elements) {
-            if (typeof el.blockId === 'string' && el.blockId.startsWith('space:')) {
-                const normalized = normalizeBoxId(el.blockId.slice('space:'.length));
-                if (normalized) boxIds.add(normalized);
-            }
-        }
-        if (boxIds.size === 0) return;
+        const regAll = reg ? reg.exportAllBoxMetadata() : {};
+        const renderMeta: Record<string, BoxMetadata> = {};
 
-        const nextBoxes: Record<string, BoxMetadata> = {};
-        for (const boxId of boxIds) {
-            const meta = copy.boxes?.[boxId];
-            nextBoxes[boxId] = {
-                height: meta?.height ?? reg?.getHeight(boxId) ?? 280,
-                ...(meta?.lastTop !== undefined ? { lastTop: meta.lastTop } : {}),
-                gridVisible: meta?.gridVisible ?? reg?.isGridVisible(boxId) ?? true,
-                gridStyle: meta?.gridStyle ?? reg?.getGridStyle(boxId) ?? 'dots',
-                gridDensity: meta?.gridDensity ?? reg?.getGridDensity(boxId) ?? 32,
-                snapToGrid: meta?.snapToGrid ?? reg?.isSnapActive(boxId) ?? false,
-                bgTheme: meta?.bgTheme ?? reg?.getBgTheme(boxId) ?? 'default',
-                ...(meta?.customBgColor !== undefined
-                    ? { customBgColor: meta.customBgColor }
-                    : (reg?.getCustomBgColor(boxId) !== undefined ? { customBgColor: reg.getCustomBgColor(boxId) } : {})),
-                accentColor: meta?.accentColor ?? reg?.getAccentColor(boxId) ?? 'purple',
-                borderOutline: meta?.borderOutline ?? reg?.isBorderOutline(boxId) ?? false,
-            };
+        // 1. Start from preserved metadata (on rename) and live registry metadata (covers empty boxes too)
+        if (preserved) {
+            for (const [boxId, meta] of Object.entries(preserved)) {
+                renderMeta[boxId] = { ...meta };
+            }
         }
-        copy.boxes = nextBoxes;
+        for (const [boxId, meta] of Object.entries(regAll)) {
+            if (!renderMeta[boxId]) {
+                renderMeta[boxId] = { ...meta };
+            }
+        }
+
+        // 2. Overlay explicit document.boxes entries (and complete their partial fields for journal fidelity)
+        if (copy.boxes) {
+            const completedDocBoxes: Record<string, BoxMetadata> = {};
+            for (const [boxId, meta] of Object.entries(copy.boxes)) {
+                const fallback = renderMeta[boxId];
+                const completed: BoxMetadata = {
+                    height: meta.height ?? fallback?.height ?? 280,
+                    ...(meta.lastTop !== undefined ? { lastTop: meta.lastTop } : (fallback?.lastTop !== undefined ? { lastTop: fallback.lastTop } : {})),
+                    gridVisible: meta.gridVisible ?? fallback?.gridVisible ?? true,
+                    gridStyle: meta.gridStyle ?? fallback?.gridStyle ?? 'dots',
+                    gridDensity: meta.gridDensity ?? fallback?.gridDensity ?? 32,
+                    snapToGrid: meta.snapToGrid ?? fallback?.snapToGrid ?? false,
+                    bgTheme: meta.bgTheme ?? fallback?.bgTheme ?? 'default',
+                    ...(meta.customBgColor !== undefined
+                        ? { customBgColor: meta.customBgColor }
+                        : (fallback?.customBgColor !== undefined ? { customBgColor: fallback.customBgColor } : {})),
+                    accentColor: meta.accentColor ?? fallback?.accentColor ?? 'purple',
+                    borderOutline: meta.borderOutline ?? fallback?.borderOutline ?? false,
+                };
+                completedDocBoxes[boxId] = completed;
+                renderMeta[boxId] = completed;
+            }
+            copy.boxes = completedDocBoxes;
+        }
+
+        return renderMeta;
     }
 
-    private buildBoxRenderMeta(document: PageDocument, boxId: string): BoxSvgRenderMeta {
-        const meta = document.boxes?.[boxId];
+    private buildBoxRenderMeta(
+        document: PageDocument,
+        boxId: string,
+        boxRenderMetadata?: Record<string, BoxMetadata>,
+    ): BoxSvgRenderMeta {
+        const meta = boxRenderMetadata?.[boxId] ?? document.boxes?.[boxId];
         return {
             height: meta?.height ?? 280,
             lastTop: meta?.lastTop,
@@ -1213,6 +1255,7 @@ export class PersistenceQueue {
         file: TFile,
         split: ReturnType<typeof splitNotePath>,
         guard: InkWriteGuard,
+        boxRenderMetadata: Record<string, BoxMetadata>,
     ): Promise<void> {
         const adapter = this.app.vault.adapter;
         await ensureNoMediaFile(this.app.vault, split.dir);
@@ -1251,7 +1294,7 @@ export class PersistenceQueue {
         await guard.write(legacyGlobal, data);
 
         for (const [boxId, elements] of activeBoxes.entries()) {
-            const renderMeta = this.buildBoxRenderMeta(document, boxId);
+            const renderMeta = this.buildBoxRenderMeta(document, boxId, boxRenderMetadata);
             const boxSvgPath = getBoxSvgPath(split.mdPath, boxId);
             const svgStart = guard.profile ? performance.now() : 0;
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta, this.strokeSvgCache);

@@ -529,4 +529,130 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
         lease.release();
         freshLease.release();
     });
+
+    it('3D.12: preserves legacy orphan space:* strokes without blocking save, while still detecting conflicts on real removed boxes', async () => {
+        const orphanGlobal = JSON.stringify({
+            notePath: 'OrphanNote.md',
+            updatedAt: Date.now(),
+            elements: [{
+                id: 'legacy-orphan-1',
+                type: 'stroke',
+                timestamp: Date.now(),
+                zIndex: 1,
+                blockId: 'space:legacy',
+                points: [0.1, 0.1, 0.5, 0, 0.2, 0.2, 0.5, 16],
+                style: { color: '#333333', width: 2, opacity: 1, pattern: 'solid' },
+                bounds: { minX: 0.1, maxX: 0.2, minY: 0.1, maxY: 0.2 },
+            }],
+        });
+        const { vault } = createMockVault({
+            'OrphanNote.md': '# Note without any space blocks\nJust text.',
+            '.apolo/OrphanNote.global.json': orphanGlobal,
+        });
+        const app = { vault } as unknown as App;
+        const file = { path: 'OrphanNote.md', basename: 'OrphanNote', extension: 'md', parent: { path: '' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        const queue = new PersistenceQueue(app, 20);
+        queue.setBoxRegistries(manager);
+        const lease = manager.acquire(file);
+
+        const loaded = await queue.loadDocumentForNote(file);
+        assert.equal(loaded.elements.length, 1);
+
+        // Add new freehand stroke and flush — must NOT throw InkConflictError for the legacy orphan
+        loaded.elements.push({
+            id: 'freehand-new-1',
+            type: 'stroke',
+            timestamp: Date.now(),
+            zIndex: 2,
+            blockId: 'line:0',
+            points: [0.3, 0.3, 0.5, 0, 0.4, 0.4, 0.5, 16],
+            style: { color: '#1F4FD8', width: 3, opacity: 1, pattern: 'solid' },
+            bounds: { minX: 0.3, maxX: 0.4, minY: 0.3, maxY: 0.4 },
+        });
+        queue.enqueue(loaded, file, file.path);
+        await queue.flush(file.path);
+
+        // Reload cold and verify both strokes survive
+        const coldQueue = new PersistenceQueue(app, 20);
+        const reloaded = await coldQueue.loadDocumentForNote(file);
+        assert.equal(reloaded.elements.length, 2);
+        assert.ok(reloaded.elements.some((e) => e.id === 'legacy-orphan-1'));
+        assert.ok(reloaded.elements.some((e) => e.id === 'freehand-new-1'));
+
+        // Conversely, a real box in document.boxes whose Markdown marker is missing MUST still trigger conflict error
+        const errors: unknown[] = [];
+        const conflictQueue = new PersistenceQueue(app, 20, (err) => errors.push(err));
+        conflictQueue.setBoxRegistries(manager);
+        const docWithRealRemovedBox = {
+            ...reloaded,
+            boxes: { 'real-box': { height: 280 } },
+            elements: [{
+                id: 'real-box-stroke',
+                type: 'stroke' as const,
+                timestamp: Date.now(),
+                zIndex: 3,
+                blockId: 'space:real-box',
+                points: [0.1, 0.1, 0.5, 0, 0.2, 0.2, 0.5, 16],
+                style: { color: '#ff0000', width: 2, opacity: 1, pattern: 'solid' as const },
+                bounds: { minX: 0.1, maxX: 0.2, minY: 0.1, maxY: 0.2 },
+            }],
+        };
+        conflictQueue.enqueue(docWithRealRemovedBox, file, file.path);
+        await assert.rejects(() => conflictQueue.flush(file.path), /real-box/);
+        assert.equal(errors.length, 1);
+        assert.match(String((errors[0] as Error)?.message ?? errors[0]), /real-box/);
+
+        lease.release();
+    });
+
+    it('3D.12: preserves BoxRegistry metadata for empty boxes present in Markdown even when document.boxes is empty and registry is disposed before flush', async () => {
+        const { vault } = createMockVault({
+            'EmptyBox.md': '<div class="apolo-space" data-apolo-space="box-empty" style="height:200px;"></div>',
+        });
+        const app = { vault } as unknown as App;
+        const file = { path: 'EmptyBox.md', basename: 'EmptyBox', extension: 'md', parent: { path: '' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        const queue = new PersistenceQueue(app, 50);
+        queue.setBoxRegistries(manager);
+
+        const lease = manager.acquire(file);
+        lease.registry.setHeight('box-empty', 360);
+        lease.registry.setBgTheme('box-empty', 'pitch-black');
+        lease.registry.setGridStyle('box-empty', 'ruled');
+
+        const emptyDoc = {
+            schemaVersion: 1 as const,
+            version: 1,
+            id: file.path,
+            notePath: file.path,
+            elements: [],
+            boxes: {},
+            createdAt: 1,
+            updatedAt: 1,
+        };
+        queue.enqueue(emptyDoc, file, file.path);
+
+        // Mutate & destroy registry before flush
+        lease.registry.setBgTheme('box-empty', 'graphite');
+        lease.release();
+
+        await queue.flush(file.path);
+
+        const freshManager = new BoxRegistryManager();
+        const freshQueue = new PersistenceQueue(app, 20);
+        freshQueue.setBoxRegistries(freshManager);
+        const freshLease = freshManager.acquire(file);
+        const reloaded = await freshQueue.loadDocumentForNote(file);
+
+        assert.equal(reloaded.boxes?.['box-empty']?.height, 360);
+        assert.equal(reloaded.boxes?.['box-empty']?.bgTheme, 'pitch-black');
+        assert.equal(reloaded.boxes?.['box-empty']?.gridStyle, 'ruled');
+        assert.equal(freshLease.registry.getHeight('box-empty'), 360);
+        assert.equal(freshLease.registry.getBgTheme('box-empty'), 'pitch-black');
+
+        freshLease.release();
+    });
 });

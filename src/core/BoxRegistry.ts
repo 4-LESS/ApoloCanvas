@@ -240,6 +240,26 @@ export class BoxRegistry {
         };
     }
 
+    /** Exports complete visual metadata for every box currently tracked in this document's registry. */
+    exportAllBoxMetadata(): Record<string, BoxMetadata> {
+        const ids = new Set<string>([
+            ...this.heights.keys(),
+            ...this.gridVisible.keys(),
+            ...this.snapActive.keys(),
+            ...this.gridStyles.keys(),
+            ...this.bgThemes.keys(),
+            ...this.accentColors.keys(),
+            ...this.gridDensities.keys(),
+            ...this.borderOutlines.keys(),
+            ...this.customBgColors.keys(),
+        ]);
+        const out: Record<string, BoxMetadata> = {};
+        for (const boxId of ids) {
+            out[boxId] = this.exportBoxMetadata(boxId);
+        }
+        return out;
+    }
+
     clear(): void {
         this.defaultBgTheme = 'default';
         this.heights.clear();
