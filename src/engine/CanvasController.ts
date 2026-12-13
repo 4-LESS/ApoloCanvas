@@ -84,6 +84,7 @@ import { SpatialGrid } from './spatial/SpatialGrid.ts';
 import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
 import { CameraController } from './camera/CameraController.ts';
+import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } from './focus/FocusSession.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -281,18 +282,26 @@ export class CanvasController {
     private estuche: ToolEstuche | null = null;
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
-    private focusView: FocusView | null = null;
-    private focusInitialBottom = 0;
-    private readonly focusBookmarks = new Map<string, FocusBookmark>();
+    private _focus?: FocusSession;
+    private get focus(): FocusSession { return this._focus ??= new FocusSession(); }
+    private get focusView(): FocusView | null { return this.focus.view; }
+    private set focusView(v: FocusView | null) { this.focus.view = v; }
+    private get focusInitialBottom(): number { return this.focus.initialBottom; }
+    private set focusInitialBottom(v: number) { this.focus.initialBottom = v; }
+    private get focusBookmarks() { return this.focus.bookmarks; }
     private readonly historyManager = new HistoryManager(30);
     private get history(): unknown[] { return (this.historyManager as any).undoStack; }
     private liveSync: LiveSyncSession | null = null;
     private activeLiveStrokeId = '';
     private liveSyncBeforeElements: CanvasElement[] | null = null;
-    private focusWasPenEnabled = true;
-    private focusScroll = { top: 0, left: 0 };
-    private focusedBoxId: string | null = null;
-    private focusCamera = { zoom: 1, panX: 0, panY: 0 };
+    private get focusWasPenEnabled(): boolean { return this.focus.wasPenEnabled; }
+    private set focusWasPenEnabled(v: boolean) { this.focus.wasPenEnabled = v; }
+    private get focusScroll(): { top: number; left: number } { return this.focus.scroll; }
+    private set focusScroll(v: { top: number; left: number }) { this.focus.scroll = v; }
+    private get focusedBoxId(): string | null { return this.focus.boxId; }
+    private set focusedBoxId(v: string | null) { this.focus.boxId = v; }
+    private get focusCamera(): FocusCameraState { return this.focus.camera; }
+    private set focusCamera(v: FocusCameraState) { this.focus.camera = v; }
     private focusGestureStart = { ...this.focusCamera };
     private toast: Toast | null = null;
     private boxMenu: BoxMenu | null = null;
@@ -449,7 +458,10 @@ export class CanvasController {
     private straightenLines = false;
 
     // Zoom & Viewport State (Single Source of Truth: {zoom, scrollLeft, scrollTop})
-    private readonly camera = new CameraController();
+    private _camera?: CameraController;
+    private get camera(): CameraController { return this._camera ??= new CameraController(); }
+    private get zoomAnimRaf(): number { return (this.camera as any).zoomAnimRaf; }
+    private set zoomAnimRaf(v: number) { (this.camera as any).zoomAnimRaf = v; }
     private get noteZoom(): number { return this.camera.zoom; }
     private set noteZoom(v: number) { this.camera.zoom = v; }
     private get lastAppliedZoom(): number { return this.camera.lastAppliedZoom; }
@@ -461,8 +473,9 @@ export class CanvasController {
     private get viewport(): HTMLElement { return this.focusView?.viewport ?? this.scroller; }
     private lastAppliedZoomTarget = -1; // retired
     private gestureDistance = 0;
-    private zoomAnimRaf = 0;
-    private focusZoomTarget: number | null = null;
+    private zoomAnimRafRetired = 0; // moved to CameraController
+    private get focusZoomTarget(): number | null { return this.focus.zoomTarget; }
+    private set focusZoomTarget(v: number | null) { this.focus.zoomTarget = v; }
     private wheelCommitTimer = 0;
     private flingRaf = 0;
     private panSample = { t: 0, vx: 0, vy: 0 };
@@ -1721,8 +1734,10 @@ export class CanvasController {
         this.refreshMetrics();
     }
 
-    private transitionBytes = 0;
-    private backgroundBytes = 0;
+    private get transitionBytes(): number { return this.focus.transitionBytes; }
+    private set transitionBytes(v: number) { this.focus.transitionBytes = v; }
+    private get backgroundBytes(): number { return this.focus.backgroundBytes; }
+    private set backgroundBytes(v: number) { this.focus.backgroundBytes = v; }
 
     private layerCopyBytes(): number {
         return 4 * (this.dryCanvas.width * this.dryCanvas.height +
@@ -4847,16 +4862,10 @@ export class CanvasController {
         return hit;
     }
 
-    private noteInkPreview: HTMLElement | null = null;
-    private focusBackgroundState: {
-        updatedAt: number;
-        zoom: number;
-        scrollTop: number;
-        scrollLeft: number;
-        width: number;
-        height: number;
-        dark: boolean;
-    } | null = null;
+    private get noteInkPreview(): HTMLElement | null { return this.focus.noteInkPreview; }
+    private set noteInkPreview(v: HTMLElement | null) { this.focus.noteInkPreview = v; }
+    private get focusBackgroundState(): FocusBackgroundSnapshot | null { return this.focus.backgroundState; }
+    private set focusBackgroundState(v: FocusBackgroundSnapshot | null) { this.focus.backgroundState = v; }
 
     /** Keep committed ink visible while the interactive canvases change parent and size. */
     private freezeInk(parent: HTMLElement): HTMLElement {
@@ -5073,18 +5082,16 @@ export class CanvasController {
     }
 
     private canReuseFocusBackground(): boolean {
-        const s = this.focusBackgroundState;
-        if (!s || !this.noteInkPreview) return false;
         const dark = typeof globalThis.document !== 'undefined' ? isDarkTheme() : false;
-        return (
-            (this.document.updatedAt ?? 0) === s.updatedAt &&
-            this.zoom === s.zoom &&
-            this.focusScroll.top === s.scrollTop &&
-            this.focusScroll.left === s.scrollLeft &&
-            this.scroller.clientWidth === s.width &&
-            this.scroller.clientHeight === s.height &&
-            dark === s.dark
-        );
+        return this.focus.canReuseBackground({
+            updatedAt: this.document.updatedAt ?? 0,
+            zoom: this.zoom,
+            scrollTop: this.focusScroll.top,
+            scrollLeft: this.focusScroll.left,
+            width: this.scroller.clientWidth,
+            height: this.scroller.clientHeight,
+            dark,
+        });
     }
 
     private restoreFrozenInk(preview: HTMLElement): boolean {
