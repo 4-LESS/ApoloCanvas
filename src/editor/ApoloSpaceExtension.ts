@@ -1,12 +1,17 @@
 import { type Extension, Prec, StateField } from '@codemirror/state';
-import { BoxRegistry } from '../core/BoxRegistry.ts';
+import { BoxRegistry, BoxRegistryManager } from '../core/BoxRegistry.ts';
 import { normalizeBoxId } from './space/SpaceMarkup.ts';
-import { apoloSpaceField, configureLivePreviewField } from './space/SpaceDecorations.ts';
+import {
+    apoloSpaceField,
+    configureBoxRegistryResolver,
+    configureLivePreviewField,
+    type BoxRegistryResolver,
+} from './space/SpaceDecorations.ts';
 import { apoloSpaceGuardFilter, apoloSpaceNavigationKeymap } from './space/SpaceNavigation.ts';
 import { apoloSpaceSyncPlugin } from './space/SpaceSyncController.ts';
 
 export * from './space/SpaceMarkup.ts';
-export { BoxRegistry };
+export { BoxRegistry, BoxRegistryManager };
 export * from './space/SpaceWidget.ts';
 export * from './space/SpaceDecorations.ts';
 export * from './space/SpaceNavigation.ts';
@@ -19,9 +24,15 @@ export const apoloSpaceExtension: Extension = [
     apoloSpaceSyncPlugin,
 ];
 
-export function createApoloSpaceExtension(livePreviewField?: StateField<boolean> | null): Extension {
+export function createApoloSpaceExtension(
+    livePreviewField?: StateField<boolean> | null,
+    boxRegistryResolver?: BoxRegistryResolver | null,
+): Extension {
     if (livePreviewField !== undefined) {
         configureLivePreviewField(livePreviewField);
+    }
+    if (boxRegistryResolver !== undefined) {
+        configureBoxRegistryResolver(boxRegistryResolver);
     }
     return apoloSpaceExtension;
 }

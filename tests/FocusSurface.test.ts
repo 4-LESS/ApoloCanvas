@@ -54,7 +54,7 @@ test('extra paper stays temporary when navigating or undoing a low stroke', () =
         assert.equal(c.editorAdapter.pendingSpaceMutations.length, 0);
         c.undo();
         c.focus.close(false, c.getFocusHost());
-        assert.equal(BoxRegistry.getHeight('undo-height'), 150);
+        assert.equal(c.boxRegistry.getHeight('undo-height'), 150);
         assert.equal(c.editorAdapter.pendingSpaceMutations.length, 0);
     } finally { finish(); }
 });
@@ -105,7 +105,7 @@ test('reserve paper without a camera jump and save just the ink extent on exit',
         const expected = Math.ceil(c.boxes.getBoxInkBottom('grow-height') + 24);
         assert.ok(expected < c.focus.view.height);
         c.focus.close(false, c.getFocusHost());
-        assert.equal(BoxRegistry.getHeight('grow-height'), expected);
+        assert.equal(c.boxRegistry.getHeight('grow-height'), expected);
         assert.equal(c.editorAdapter.pendingSpaceMutations.length, 1);
     } finally { finish(); }
 });

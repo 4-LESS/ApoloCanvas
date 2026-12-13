@@ -1,4 +1,5 @@
 import type { App } from 'obsidian';
+import type { BoxRegistry } from '../core/BoxRegistry.ts';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, ToolbarSlot, WorkspaceToolState } from '../core/types.ts';
 import { EngineEventBus } from '../core/events.ts';
 import { type ToolFavoritePreset } from '../ui/favorites/FavoritesStore.ts';
@@ -20,6 +21,8 @@ export interface CanvasControllerOptions {
     defaultBoxBgTheme?: BoxBgTheme;
     defaultBoxAccentColor?: BoxAccentColor;
     defaultBoxCustomBgColor?: string;
+    boxRegistry?: BoxRegistry;
+    releaseBoxRegistry?: () => void;
     eventBus?: EngineEventBus;
     app: App;
     viewContainer?: HTMLElement;

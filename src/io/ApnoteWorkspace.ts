@@ -36,6 +36,7 @@ export interface ApnoteWorkspaceHost {
     setMountedFilePath: (path: string) => void;
     getCentralAssetsDir?: () => string;
     onExternalNoteChanged?: (mdPath: string) => void;
+    onNoteRenamed?: (oldPath: string, newPath: string, file?: TFile) => void;
     destroyController: () => Promise<void>;
     mountActiveEditor: () => Promise<void>;
     onLayoutReadyMount: () => void;
@@ -289,6 +290,7 @@ export class ApnoteWorkspaceCoordinator {
                 this.host.setMountedFilePath(newPath);
             }
             if (file instanceof TFile) {
+                this.host.onNoteRenamed?.(oldPath, newPath, file);
                 controller?.onFileRenamed(file, oldPath);
             }
             this.scheduleCloaking();
@@ -324,11 +326,12 @@ export class ApnoteWorkspaceCoordinator {
             // Obsidian may already have changed TFile.path. Reserve the move before
             // any controller can enqueue a write to the new destination.
             const move = persistence?.onFileRenamed(oldPath, newMdPath);
+            const movedFile = app.vault.getAbstractFileByPath(newMdPath);
+            this.host.onNoteRenamed?.(oldMdPath, newMdPath, movedFile instanceof TFile ? movedFile : file);
             const mounted = this.host.getMountedFilePath();
             if (mounted === oldMdPath || mounted === oldPath || mounted === file.path) {
                 this.host.setMountedFilePath(newMdPath);
-                const moved = app.vault.getAbstractFileByPath(newMdPath);
-                controller?.onFileRenamed(moved instanceof TFile ? moved : file, oldMdPath);
+                controller?.onFileRenamed(movedFile instanceof TFile ? movedFile : file, oldMdPath);
             }
             await move;
         } catch (err) {

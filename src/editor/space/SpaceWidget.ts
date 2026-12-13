@@ -18,32 +18,34 @@ export interface BoxWidgetSnapshot {
 export class ApoloSpaceWidget extends WidgetType {
     readonly height: number;
     readonly id: string;
+    readonly registry: BoxRegistry;
     readonly snapshot: BoxWidgetSnapshot;
 
-    constructor(height: number, id: string, snapshot?: BoxWidgetSnapshot) {
+    constructor(height: number, id: string, registry?: BoxRegistry, snapshot?: BoxWidgetSnapshot) {
         super();
         this.height = height;
         this.id = id;
-        const sidecarHeight = BoxRegistry.getHeight(id);
+        this.registry = registry ?? new BoxRegistry();
+        const sidecarHeight = this.registry.getHeight(id);
         this.snapshot = snapshot ?? {
             height: Math.max(120, sidecarHeight ?? height),
-            gridVisible: BoxRegistry.isGridVisible(id),
-            gridStyle: BoxRegistry.getGridStyle(id),
-            bgTheme: BoxRegistry.getBgTheme(id),
-            customBgColor: BoxRegistry.getCustomBgColor(id),
-            accentColor: BoxRegistry.getAccentColor(id),
-            gridDensity: BoxRegistry.getGridDensity(id),
-            borderOutline: BoxRegistry.isBorderOutline(id),
-            snapActive: BoxRegistry.isSnapActive(id),
+            gridVisible: this.registry.isGridVisible(id),
+            gridStyle: this.registry.getGridStyle(id),
+            bgTheme: this.registry.getBgTheme(id),
+            customBgColor: this.registry.getCustomBgColor(id),
+            accentColor: this.registry.getAccentColor(id),
+            gridDensity: this.registry.getGridDensity(id),
+            borderOutline: this.registry.isBorderOutline(id),
+            snapActive: this.registry.isSnapActive(id),
         };
     }
 
     get estimatedHeight(): number {
-        return Math.max(120, BoxRegistry.getHeight(this.id) ?? this.snapshot.height);
+        return Math.max(120, this.registry.getHeight(this.id) ?? this.snapshot.height);
     }
 
     toDOM(): HTMLElement {
-        const sidecarHeight = BoxRegistry.getHeight(this.id);
+        const sidecarHeight = this.registry.getHeight(this.id);
         const effectiveHeight = Math.max(120, sidecarHeight ?? this.snapshot.height);
 
         const div = document.createElement('div');
@@ -51,14 +53,14 @@ export class ApoloSpaceWidget extends WidgetType {
         div.dataset.apoloSpaceId = this.id;
         div.dataset.apoloSpace = this.id;
         div.dataset.apoloHeight = String(effectiveHeight);
-        div.dataset.apoloGrid = (BoxRegistry.isGridVisible(this.id) ?? this.snapshot.gridVisible) ? 'true' : 'false';
-        div.dataset.apoloGridStyle = BoxRegistry.getGridStyle(this.id) ?? this.snapshot.gridStyle;
-        const effectiveBgTheme = BoxRegistry.getBgTheme(this.id) ?? this.snapshot.bgTheme;
+        div.dataset.apoloGrid = (this.registry.isGridVisible(this.id) ?? this.snapshot.gridVisible) ? 'true' : 'false';
+        div.dataset.apoloGridStyle = this.registry.getGridStyle(this.id) ?? this.snapshot.gridStyle;
+        const effectiveBgTheme = this.registry.getBgTheme(this.id) ?? this.snapshot.bgTheme;
         div.dataset.apoloBgTheme = effectiveBgTheme;
-        div.dataset.apoloAccent = BoxRegistry.getAccentColor(this.id) ?? this.snapshot.accentColor;
-        div.dataset.apoloBorder = (BoxRegistry.isBorderOutline(this.id) ?? this.snapshot.borderOutline) ? 'true' : 'false';
-        div.dataset.apoloSnap = (BoxRegistry.isSnapActive(this.id) ?? this.snapshot.snapActive) ? 'true' : 'false';
-        const density = BoxRegistry.getGridDensity(this.id) ?? this.snapshot.gridDensity ?? 32;
+        div.dataset.apoloAccent = this.registry.getAccentColor(this.id) ?? this.snapshot.accentColor;
+        div.dataset.apoloBorder = (this.registry.isBorderOutline(this.id) ?? this.snapshot.borderOutline) ? 'true' : 'false';
+        div.dataset.apoloSnap = (this.registry.isSnapActive(this.id) ?? this.snapshot.snapActive) ? 'true' : 'false';
+        const density = this.registry.getGridDensity(this.id) ?? this.snapshot.gridDensity ?? 32;
         div.dataset.apoloGridDensity = String(density);
         const effectiveWidth = div.clientWidth || div.offsetWidth || 800;
         const stepPx = Math.round((effectiveWidth / density) * 100) / 100;
@@ -74,7 +76,7 @@ export class ApoloSpaceWidget extends WidgetType {
             });
         }
 
-        const customBg = BoxRegistry.getCustomBgColor(this.id) ?? this.snapshot.customBgColor;
+        const customBg = this.registry.getCustomBgColor(this.id) ?? this.snapshot.customBgColor;
         if (customBg) {
             div.style.setProperty('background-color', customBg, 'important');
         } else if (effectiveBgTheme === 'pitch-black') {
@@ -123,12 +125,12 @@ export class ApoloSpaceWidget extends WidgetType {
         dom.style.setProperty('min-height', `${effectiveHeight}px`, 'important');
         dom.dataset.apoloHeight = String(effectiveHeight);
         dom.dataset.apoloGrid = this.snapshot.gridVisible ? 'true' : 'false';
-        const effectiveBgTheme = (this.snapshot.bgTheme as BoxBgTheme) || BoxRegistry.getBgTheme(this.id);
+        const effectiveBgTheme = (this.snapshot.bgTheme as BoxBgTheme) || this.registry.getBgTheme(this.id);
         dom.dataset.apoloBgTheme = effectiveBgTheme;
         dom.dataset.apoloAccent = this.snapshot.accentColor;
         dom.dataset.apoloBorder = this.snapshot.borderOutline ? 'true' : 'false';
         dom.dataset.apoloSnap = this.snapshot.snapActive ? 'true' : 'false';
-        const density = this.snapshot.gridDensity ?? BoxRegistry.getGridDensity(this.id) ?? 32;
+        const density = this.snapshot.gridDensity ?? this.registry.getGridDensity(this.id) ?? 32;
         dom.dataset.apoloGridDensity = String(density);
         const effectiveWidth = dom.clientWidth || dom.offsetWidth || 800;
         const stepPx = Math.round((effectiveWidth / density) * 100) / 100;
@@ -144,7 +146,7 @@ export class ApoloSpaceWidget extends WidgetType {
             });
         }
 
-        const customBg = this.snapshot.customBgColor ?? BoxRegistry.getCustomBgColor(this.id);
+        const customBg = this.snapshot.customBgColor ?? this.registry.getCustomBgColor(this.id);
         if (customBg) {
             dom.style.setProperty('background-color', customBg, 'important');
         } else if (effectiveBgTheme === 'pitch-black') {
@@ -166,6 +168,7 @@ export class ApoloSpaceWidget extends WidgetType {
     eq(other: ApoloSpaceWidget): boolean {
         return (
             this.id === other.id &&
+            this.registry === other.registry &&
             this.snapshot.height === other.snapshot.height &&
             this.snapshot.gridVisible === other.snapshot.gridVisible &&
             this.snapshot.gridStyle === other.snapshot.gridStyle &&

@@ -35,6 +35,7 @@ export class CanvasController {
     private readonly gestureInput = new InputController();
     private readonly renderer = new InkRenderer();
     private readonly editorAdapter = new EditorAdapter();
+    readonly boxRegistry: BoxRegistry;
     readonly tools: ToolController;
     readonly ui: CanvasUI;
     readonly boxes: BoxController;
@@ -129,6 +130,7 @@ export class CanvasController {
         this.file = file;
         this.persistence = persistence;
         this.options = options;
+        this.boxRegistry = options.boxRegistry ?? new BoxRegistry(options.defaultBoxBgTheme ?? 'default');
         this.docSession = new DocumentSession(documentModel);
         // Resolve peers created later through getters. Constructors must not invoke ports.
         // All event handlers are bound once, before input or UI is enabled.
@@ -168,6 +170,7 @@ export class CanvasController {
         });
         this.boxes = new BoxController({
             scroller: this.scroller,
+            boxRegistry: this.boxRegistry,
             getEditorHost: this.getEditorHost.bind(this),
             getDocHost: this.getDocHost.bind(this),
             options: this.options,
@@ -195,6 +198,7 @@ export class CanvasController {
         });
         this.drawing = new DrawingSession({
             isEventInUiControl: this.isEventInUiControl.bind(this),
+            boxRegistry: this.boxRegistry,
             updateDebugHud: this.updateDebugHud.bind(this),
             isPenBarrelEvent: this.isPenBarrelEvent.bind(this),
             getDocHost: this.getDocHost.bind(this),
@@ -604,8 +608,8 @@ export class CanvasController {
             getDocumentUpdatedAt: () => this.docSession.document.updatedAt ?? 0,
             isDarkTheme: () => typeof globalThis.document !== 'undefined' ? isDarkTheme() : false,
             findSpaceElementById: (boxId) => this.boxes.findSpaceElementById(boxId),
-            getInitialBoxHeight: (boxId, source) => BoxRegistry.getHeight(boxId) ?? source.offsetHeight,
-            getStoredBoxHeight: (boxId) => BoxRegistry.getHeight(boxId) ?? this.docSession.document.boxes?.[boxId]?.height ?? 120,
+            getInitialBoxHeight: (boxId, source) => this.boxRegistry.getHeight(boxId) ?? source.offsetHeight,
+            getStoredBoxHeight: (boxId) => this.boxRegistry.getHeight(boxId) ?? this.docSession.document.boxes?.[boxId]?.height ?? 120,
             getBoxInkBottom: (boxId) => this.boxes.getBoxInkBottom(boxId),
             getToolbarSlot: () => this.ui.toolbar?.getSlot() ?? this.ui.toolbarSlot,
             getPenEnabled: () => this.tools.penEnabled,
@@ -799,7 +803,7 @@ export class CanvasController {
             paint: () => this.renderer.paint(this.getRendererHost()),
             paintRemoteElementIncremental: (el) => this.renderer.paintRemoteElementIncremental(el, this.getRendererHost()),
             applyBoxHeight: (boxId, height, emitLive = true) => this.boxes.applyBoxHeight(boxId, height, emitLive),
-            getCurrentBoxHeight: (boxId) => BoxRegistry.getHeight(boxId),
+            getCurrentBoxHeight: (boxId) => this.boxRegistry.getHeight(boxId),
             queueSpaceHeightUpdate: (boxId, height) => this.boxes.queueSpaceMutation({ type: 'update', id: boxId, height }),
             getBlockPositionCacheEntries: () => this.editorAdapter.blockPositionCache.entries(),
             getBlockPositionTop: (key) => this.editorAdapter.blockPositionCache.get(key),
@@ -839,6 +843,7 @@ export class CanvasController {
         this.drawing.clearPenDwell();
         this.gestureInput.destroy();
         this.docSession.destroy();
+        this.options.releaseBoxRegistry?.();
         this.input?.destroy();
         if (this.scrollHandler) {
             this.scroller.removeEventListener('scroll', this.scrollHandler);
@@ -1078,7 +1083,7 @@ export class CanvasController {
         const scrollerRect = this.scroller.getBoundingClientRect();
         if (blockId.startsWith('space:')) {
             const spaceId = blockId.slice(6);
-            const boxH = BoxRegistry.getHeight(spaceId) ?? 280;
+            const boxH = this.boxRegistry.getHeight(spaceId) ?? 280;
             const spaceEl = this.boxes.findSpaceElementById(spaceId);
             if (spaceEl) {
                 const rect = spaceEl.getBoundingClientRect();

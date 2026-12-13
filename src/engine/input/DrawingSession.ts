@@ -21,7 +21,7 @@ import { ShapeRecognizer, type RecognizedShape } from '../../tools/ShapeRecogniz
 import { Predictor } from '../input/Predictor.ts';
 import { isStylusHoverBarrel } from '../input/StylusCapabilities.ts';
 import { smoothPressure } from '../input/PressureCurve.ts';
-import { BoxRegistry } from '../../core/BoxRegistry.ts';
+import type { BoxRegistry } from '../../core/BoxRegistry.ts';
 import {
     type DocumentContentBounds,
     isInkAllowedAt,
@@ -40,6 +40,7 @@ import type { CanvasNavigation } from '../camera/CanvasNavigation.ts';
 
 interface DrawingSessionPorts {
     isEventInUiControl(event: Event): boolean;
+    readonly boxRegistry: BoxRegistry;
     updateDebugHud(e: PointerEvent | MouseEvent, context?: string): void;
     isPenBarrelEvent(e: PointerEvent | MouseEvent): boolean;
     getDocHost(): DocumentSessionHost;
@@ -644,9 +645,9 @@ export class DrawingSession {
         let boxHeightChanged = false;
         if (!isBarrelErasing && this.deps.tools.tool !== 'eraser' && this.activeAnchor?.blockId.startsWith('space:')) {
             const spaceId = this.activeAnchor.blockId.slice(6);
-            const prevHeight = BoxRegistry.getHeight(spaceId);
+            const prevHeight = this.deps.boxRegistry.getHeight(spaceId);
             this.deps.boxes.checkAutoGrowth([rawPoint]);
-            const finalHeight = BoxRegistry.getHeight(spaceId);
+            const finalHeight = this.deps.boxRegistry.getHeight(spaceId);
             boxHeightChanged = finalHeight !== undefined && finalHeight !== prevHeight;
             if (finalHeight && !this.deps.focus.view) {
                 this.deps.boxes.queueSpaceMutation({ type: 'update', id: spaceId, height: finalHeight });
@@ -809,7 +810,7 @@ export class DrawingSession {
         const geom = this.deps.getElementAnchorGeometry(anchor.blockId, anchor.text);
         const isBoxStroke = geom.isBox;
         const spaceId = anchor.blockId.startsWith('space:') ? anchor.blockId.slice(6) : '';
-        const isBoxSnap = spaceId ? (BoxRegistry.isSnapActive(spaceId) || !!this.deps.docSession.document.boxes?.[spaceId]?.snapToGrid) : false;
+        const isBoxSnap = spaceId ? (this.deps.boxRegistry.isSnapActive(spaceId) || !!this.deps.docSession.document.boxes?.[spaceId]?.snapToGrid) : false;
         const boxGridDensity = (spaceId && this.deps.docSession.document.boxes?.[spaceId]?.gridDensity) || this.deps.tools.gridDensity || 32;
 
         const flat = new Array<number>(validPoints.length * 4);
@@ -947,7 +948,7 @@ export class DrawingSession {
         const geom = this.deps.getElementAnchorGeometry(anchor.blockId, anchor.text);
         const isBoxStroke = geom.isBox;
         const spaceId = anchor.blockId.startsWith('space:') ? anchor.blockId.slice(6) : '';
-        const isBoxSnap = spaceId ? (BoxRegistry.isSnapActive(spaceId) || !!this.deps.docSession.document.boxes?.[spaceId]?.snapToGrid) : false;
+        const isBoxSnap = spaceId ? (this.deps.boxRegistry.isSnapActive(spaceId) || !!this.deps.docSession.document.boxes?.[spaceId]?.snapToGrid) : false;
         const boxGridDensity = (spaceId && this.deps.docSession.document.boxes?.[spaceId]?.gridDensity) || this.deps.tools.gridDensity || 32;
 
         // Port positions win over 45° snapping and grid snapping

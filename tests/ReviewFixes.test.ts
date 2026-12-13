@@ -7,6 +7,7 @@ import {
     BoxRegistry,
     apoloSpaceField,
     boxRegistryUpdateEffect,
+    configureBoxRegistryResolver,
     configureLivePreviewField,
     getConfiguredLivePreviewField,
     isLivePreviewState,
@@ -64,21 +65,21 @@ describe('Code Review Fixes Verification', () => {
         });
 
         test('ApoloSpaceWidget captures immutable snapshot and detects differences in eq()', () => {
-            BoxRegistry.clear();
-            BoxRegistry.setHeight('box-eq-1', 200);
-            BoxRegistry.setGridStyle('box-eq-1', 'dots');
+            const reg = new BoxRegistry();
+            reg.setHeight('box-eq-1', 200);
+            reg.setGridStyle('box-eq-1', 'dots');
 
-            const widget1 = new ApoloSpaceWidget(200, 'box-eq-1');
+            const widget1 = new ApoloSpaceWidget(200, 'box-eq-1', reg);
             assert.strictEqual(widget1.snapshot.height, 200);
             assert.strictEqual(widget1.snapshot.gridStyle, 'dots');
 
             // Widget with identical properties returns eq === true
-            const widget1Copy = new ApoloSpaceWidget(200, 'box-eq-1');
+            const widget1Copy = new ApoloSpaceWidget(200, 'box-eq-1', reg);
             assert.strictEqual(widget1.eq(widget1Copy), true);
 
             // Mutate BoxRegistry
-            BoxRegistry.setHeight('box-eq-1', 350);
-            const widget2 = new ApoloSpaceWidget(200, 'box-eq-1');
+            reg.setHeight('box-eq-1', 350);
+            const widget2 = new ApoloSpaceWidget(200, 'box-eq-1', reg);
             assert.strictEqual(widget2.snapshot.height, 350);
 
             // eq() must return false between widget1 (snapshot 200) and widget2 (snapshot 350)
@@ -86,28 +87,33 @@ describe('Code Review Fixes Verification', () => {
         });
 
         test('apoloSpaceField rebuilds decorations when boxRegistryUpdateEffect is dispatched', () => {
-            BoxRegistry.clear();
-            const docText = '<div class="apolo-space" data-apolo-space="box-effect-1" style="height:200px;"></div>';
-            let state = EditorState.create({
-                doc: docText,
-                extensions: [apoloSpaceField],
-            });
+            const reg = new BoxRegistry();
+            configureBoxRegistryResolver(() => reg);
+            try {
+                const docText = '<div class="apolo-space" data-apolo-space="box-effect-1" style="height:200px;"></div>';
+                let state = EditorState.create({
+                    doc: docText,
+                    extensions: [apoloSpaceField],
+                });
 
-            const decos1 = state.field(apoloSpaceField);
-            assert.ok(decos1);
-            let iter = decos1.iter();
-            assert.strictEqual((iter.value?.spec as any)?.widget?.snapshot?.height, 200);
+                const decos1 = state.field(apoloSpaceField);
+                assert.ok(decos1);
+                let iter = decos1.iter();
+                assert.strictEqual((iter.value?.spec as any)?.widget?.snapshot?.height, 200);
 
-            // Change BoxRegistry height and dispatch boxRegistryUpdateEffect
-            BoxRegistry.setHeight('box-effect-1', 400);
-            const tr = state.update({
-                effects: boxRegistryUpdateEffect.of(),
-            });
-            state = tr.state;
+                // Change BoxRegistry height and dispatch boxRegistryUpdateEffect
+                reg.setHeight('box-effect-1', 400);
+                const tr = state.update({
+                    effects: boxRegistryUpdateEffect.of(),
+                });
+                state = tr.state;
 
-            const decos2 = state.field(apoloSpaceField);
-            iter = decos2.iter();
-            assert.strictEqual((iter.value?.spec as any)?.widget?.snapshot?.height, 400, 'Decoration widget snapshot must reflect updated height after effect');
+                const decos2 = state.field(apoloSpaceField);
+                iter = decos2.iter();
+                assert.strictEqual((iter.value?.spec as any)?.widget?.snapshot?.height, 400, 'Decoration widget snapshot must reflect updated height after effect');
+            } finally {
+                configureBoxRegistryResolver(null);
+            }
         });
     });
 
@@ -831,12 +837,12 @@ describe('Code Review Fixes Verification', () => {
             };
 
             try {
-                BoxRegistry.clear();
-                BoxRegistry.setHeight('box-dense-1', 250);
-                BoxRegistry.setGridDensity('box-dense-1', 40); // 800 / 40 = 20px step
-                BoxRegistry.setBgTheme('box-dense-1', 'pitch-black');
+                const reg = new BoxRegistry();
+                reg.setHeight('box-dense-1', 250);
+                reg.setGridDensity('box-dense-1', 40); // 800 / 40 = 20px step
+                reg.setBgTheme('box-dense-1', 'pitch-black');
 
-                const widget = new ApoloSpaceWidget(250, 'box-dense-1');
+                const widget = new ApoloSpaceWidget(250, 'box-dense-1', reg);
                 const dom = widget.toDOM();
 
                 assert.strictEqual(dom.dataset.apoloGridDensity, '40');
@@ -844,8 +850,8 @@ describe('Code Review Fixes Verification', () => {
                 assert.strictEqual(dom.dataset.apoloBgTheme, 'pitch-black');
 
                 // Update DOM with normal density (32 -> 800 / 32 = 25px)
-                BoxRegistry.setGridDensity('box-dense-1', 32);
-                const updatedWidget = new ApoloSpaceWidget(250, 'box-dense-1');
+                reg.setGridDensity('box-dense-1', 32);
+                const updatedWidget = new ApoloSpaceWidget(250, 'box-dense-1', reg);
                 updatedWidget.updateDOM(dom);
 
                 assert.strictEqual(dom.dataset.apoloGridDensity, '32');
@@ -926,23 +932,23 @@ describe('Code Review Fixes Verification', () => {
             };
 
             try {
-                BoxRegistry.clear();
+                const reg = new BoxRegistry();
                 // box-default has default theme
-                BoxRegistry.setHeight('box-lp-1', 220);
-                assert.strictEqual(BoxRegistry.getBgTheme('box-lp-1'), 'default');
+                reg.setHeight('box-lp-1', 220);
+                assert.strictEqual(reg.getBgTheme('box-lp-1'), 'default');
 
-                const widgetDefault = new ApoloSpaceWidget(220, 'box-lp-1');
+                const widgetDefault = new ApoloSpaceWidget(220, 'box-lp-1', reg);
                 const dom = widgetDefault.toDOM();
 
                 assert.strictEqual(dom.dataset.apoloBgTheme, 'default');
                 assert.strictEqual(dom.style.getPropertyValue('background-color'), '', 'Default theme without custom color leaves inline background empty for CSS theme');
 
                 // User changes default theme to pitch-black in settings
-                BoxRegistry.updateAllBgThemes('pitch-black');
-                assert.strictEqual(BoxRegistry.getBgTheme('box-lp-1'), 'pitch-black');
+                reg.updateAllBgThemes('pitch-black');
+                assert.strictEqual(reg.getBgTheme('box-lp-1'), 'pitch-black');
 
                 // New decoration rebuild creates widget with pitch-black snapshot
-                const widgetPitchBlack = new ApoloSpaceWidget(220, 'box-lp-1');
+                const widgetPitchBlack = new ApoloSpaceWidget(220, 'box-lp-1', reg);
                 assert.strictEqual(widgetDefault.eq(widgetPitchBlack), false, 'Widget equality must fail when bgTheme changes so CM6 updates DOM');
 
                 widgetPitchBlack.updateDOM(dom);
@@ -950,15 +956,15 @@ describe('Code Review Fixes Verification', () => {
                 assert.strictEqual(dom.style.getPropertyValue('background-color'), '#000000', 'Live Preview DOM element must have #000000 inline');
 
                 // User changes default theme to graphite
-                BoxRegistry.updateAllBgThemes('graphite');
-                const widgetGraphite = new ApoloSpaceWidget(220, 'box-lp-1');
+                reg.updateAllBgThemes('graphite');
+                const widgetGraphite = new ApoloSpaceWidget(220, 'box-lp-1', reg);
                 widgetGraphite.updateDOM(dom);
                 assert.strictEqual(dom.dataset.apoloBgTheme, 'graphite');
                 assert.strictEqual(dom.style.getPropertyValue('background-color'), '#27272a', 'Live Preview DOM element must have #27272a inline');
 
                 // User changes default theme to transparent
-                BoxRegistry.updateAllBgThemes('transparent');
-                const widgetTrans = new ApoloSpaceWidget(220, 'box-lp-1');
+                reg.updateAllBgThemes('transparent');
+                const widgetTrans = new ApoloSpaceWidget(220, 'box-lp-1', reg);
                 widgetTrans.updateDOM(dom);
                 assert.strictEqual(dom.dataset.apoloBgTheme, 'transparent');
                 assert.strictEqual(dom.style.getPropertyValue('background-color'), 'transparent', 'Live Preview DOM element must have transparent inline');
@@ -1117,42 +1123,48 @@ describe('Code Review Fixes Verification', () => {
         });
 
         test('Stress test: 200 rapid BoxRegistry mutations coalesce into <= 1 effect dispatch per frame and cancel on destroy', async () => {
-            BoxRegistry.clear();
-            let dispatchCount = 0;
+            const reg = new BoxRegistry();
+            configureBoxRegistryResolver(() => reg);
+            try {
+                let dispatchCount = 0;
 
-            const mockView = {
-                dom: { isConnected: true },
-                viewport: { from: 0, to: 500 },
-                dispatch: (tr: any) => {
-                    if (tr?.effects) {
-                        dispatchCount++;
-                    }
-                },
-            } as any;
+                const mockView = {
+                    dom: { isConnected: true },
+                    state: {},
+                    viewport: { from: 0, to: 500 },
+                    dispatch: (tr: any) => {
+                        if (tr?.effects) {
+                            dispatchCount++;
+                        }
+                    },
+                } as any;
 
-            const syncController = new ApoloSpaceSyncController(mockView);
+                const syncController = new ApoloSpaceSyncController(mockView);
 
-            // Fire 200 rapid BoxRegistry changes in a burst (simulating continuous resize drag)
-            for (let i = 1; i <= 200; i++) {
-                BoxRegistry.setHeight('stress-box-1', 200 + i);
+                // Fire 200 rapid BoxRegistry changes in a burst (simulating continuous resize drag)
+                for (let i = 1; i <= 200; i++) {
+                    reg.setHeight('stress-box-1', 200 + i);
+                }
+
+                // Before the frame fires, 0 dispatches have occurred
+                assert.strictEqual(dispatchCount, 0, 'Dispatches must be coalesced until animation frame fires');
+
+                // Wait for 1 frame window (~25ms)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+
+                assert.strictEqual(dispatchCount, 1, '200 rapid BoxRegistry mutations must coalesce into exactly 1 dispatch per frame');
+
+                // Fire another 50 mutations and immediately destroy before frame fires
+                for (let i = 1; i <= 50; i++) {
+                    reg.setHeight('stress-box-1', 500 + i);
+                }
+                syncController.destroy();
+
+                await new Promise((resolve) => setTimeout(resolve, 25));
+                assert.strictEqual(dispatchCount, 1, 'Pending frame dispatch must be cancelled when controller is destroyed');
+            } finally {
+                configureBoxRegistryResolver(null);
             }
-
-            // Before the frame fires, 0 dispatches have occurred
-            assert.strictEqual(dispatchCount, 0, 'Dispatches must be coalesced until animation frame fires');
-
-            // Wait for 1 frame window (~25ms)
-            await new Promise((resolve) => setTimeout(resolve, 25));
-
-            assert.strictEqual(dispatchCount, 1, '200 rapid BoxRegistry mutations must coalesce into exactly 1 dispatch per frame');
-
-            // Fire another 50 mutations and immediately destroy before frame fires
-            for (let i = 1; i <= 50; i++) {
-                BoxRegistry.setHeight('stress-box-1', 500 + i);
-            }
-            syncController.destroy();
-
-            await new Promise((resolve) => setTimeout(resolve, 25));
-            assert.strictEqual(dispatchCount, 1, 'Pending frame dispatch must be cancelled when controller is destroyed');
         });
 
         test('Non-drawing pointer handling only routes allowed non-drawing pointers without synthesizing DOM clicks', async () => {

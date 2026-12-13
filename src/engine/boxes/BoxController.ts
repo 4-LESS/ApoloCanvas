@@ -11,7 +11,7 @@ import { isConfirmedBarrelPress, isStylusBarrelButton, hasDeliberateStylusMoveme
 import { type BoxMenuState } from '../../ui/BoxMenu.ts';
 import { createSvgIcon } from '../../ui/kit/index.ts';
 import { createDotsIcon } from '../../ui/theme.ts';
-import { BoxRegistry } from '../../core/BoxRegistry.ts';
+import type { BoxRegistry } from '../../core/BoxRegistry.ts';
 import { normalizeBoxId, type SpaceMutation } from '../../editor/space/SpaceMarkup.ts';
 import { insertCanvasIntoMarkdown } from '../../editor/CanvasInsertion.ts';
 import type { CanvasControllerOptions } from '../CanvasOptions.ts';
@@ -21,6 +21,7 @@ import type { DrawingSession } from '../input/DrawingSession.ts';
 
 interface BoxControllerPorts {
     readonly scroller: HTMLElement;
+    readonly boxRegistry: BoxRegistry;
     getEditorHost(): EditorAdapterHost;
     getDocHost(): DocumentSessionHost;
     readonly options: CanvasControllerOptions;
@@ -98,19 +99,19 @@ export class BoxController {
     }
 
     updateBoxProperty<K extends keyof BoxMetadata>(boxId: string, key: K, value: BoxMetadata[K]): void {
-        this.deps.docSession.updateBoxProperty(boxId, key, value, BoxRegistry.getHeight(boxId) ?? 120);
+        this.deps.docSession.updateBoxProperty(boxId, key, value, this.deps.boxRegistry.getHeight(boxId) ?? 120);
 
         if (key === 'gridStyle') {
-            BoxRegistry.setGridStyle(boxId, value as BoxGridStyle);
+            this.deps.boxRegistry.setGridStyle(boxId, value as BoxGridStyle);
 
         } else if (key === 'bgTheme') {
-            BoxRegistry.setBgTheme(boxId, value as BoxBgTheme);
+            this.deps.boxRegistry.setBgTheme(boxId, value as BoxBgTheme);
         } else if (key === 'accentColor') {
-            BoxRegistry.setAccentColor(boxId, value as BoxAccentColor);
+            this.deps.boxRegistry.setAccentColor(boxId, value as BoxAccentColor);
         } else if (key === 'gridDensity') {
-            BoxRegistry.setGridDensity(boxId, value as number);
+            this.deps.boxRegistry.setGridDensity(boxId, value as number);
         } else if (key === 'borderOutline') {
-            BoxRegistry.setBorderOutline(boxId, !!value);
+            this.deps.boxRegistry.setBorderOutline(boxId, !!value);
         }
 
         const surfaces = this.findSpaceElementsById(boxId);
@@ -121,7 +122,7 @@ export class BoxController {
                 el.dataset.apoloGrid = value !== 'none' ? 'true' : 'false';
             } else if (key === 'bgTheme') {
                 el.dataset.apoloBgTheme = String(value);
-                const customBg = BoxRegistry.getCustomBgColor(boxId);
+                const customBg = this.deps.boxRegistry.getCustomBgColor(boxId);
                 if (customBg) {
                     el.style.setProperty('background-color', customBg, 'important');
                 } else if (value === 'pitch-black') {
@@ -210,12 +211,12 @@ export class BoxController {
         const meta = this.deps.docSession.document.boxes?.[boxId];
         const state: BoxMenuState = {
             focused: this.deps.focus.boxId === boxId,
-            gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
-            bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
-            customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
-            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
-            gridDensity: meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId),
-            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
+            gridStyle: meta?.gridStyle ?? this.deps.boxRegistry.getGridStyle(boxId),
+            bgTheme: meta?.bgTheme ?? this.deps.boxRegistry.getBgTheme(boxId),
+            customBgColor: meta?.customBgColor ?? this.deps.boxRegistry.getCustomBgColor(boxId),
+            accentColor: meta?.accentColor ?? this.deps.boxRegistry.getAccentColor(boxId),
+            gridDensity: meta?.gridDensity ?? this.deps.boxRegistry.getGridDensity(boxId),
+            borderOutline: meta?.borderOutline ?? this.deps.boxRegistry.isBorderOutline(boxId),
         };
         this.deps.ui.boxMenu?.show(boxId, anchorRect, state);
     }
@@ -263,8 +264,8 @@ export class BoxController {
 
     applyBoxHeight(boxId: string, newHeight: number, emitLive = true): void {
         const clampedHeight = Math.max(120, Math.min(3000, newHeight));
-        const previousHeight = BoxRegistry.getHeight(boxId);
-        BoxRegistry.setHeight(boxId, clampedHeight);
+        const previousHeight = this.deps.boxRegistry.getHeight(boxId);
+        this.deps.boxRegistry.setHeight(boxId, clampedHeight);
         const changed = this.deps.docSession.updateBoxHeight(boxId, clampedHeight, previousHeight, emitLive);
 
         for (const el of this.findSpaceElementsById(boxId)) {
@@ -520,7 +521,7 @@ export class BoxController {
         }
 
         handleEl.classList.add('is-dragging');
-        const currentHeight = BoxRegistry.getHeight(boxId)
+        const currentHeight = this.deps.boxRegistry.getHeight(boxId)
             ?? (handleEl.parentElement ? handleEl.parentElement.offsetHeight : 120);
 
         const minAllowedHeight = this.getBoxMinimumHeight(boxId);
@@ -573,7 +574,7 @@ export class BoxController {
 
         if (drag.hasMoved) {
             // Drag completed: commit mutation and persist
-            const finalHeight = BoxRegistry.getHeight(drag.boxId) ?? drag.initialHeight;
+            const finalHeight = this.deps.boxRegistry.getHeight(drag.boxId) ?? drag.initialHeight;
             this.queueSpaceMutation({ type: 'update', id: drag.boxId, height: finalHeight });
             this.deps.docSession.persistSoon(this.deps.getDocHost());
         }
@@ -613,7 +614,7 @@ export class BoxController {
         const boxTop = this.deps.drawing.activeBlockTop > 0
             ? this.deps.drawing.activeBlockTop
             : (boxEl.getBoundingClientRect().top - scrollerRect.top + this.deps.currentScrollTop) / this.deps.zoom;
-        const currentHeight = BoxRegistry.getHeight(spaceId) ?? boxEl.offsetHeight;
+        const currentHeight = this.deps.boxRegistry.getHeight(spaceId) ?? boxEl.offsetHeight;
 
         let maxDocY = 0;
         for (let i = 0; i < rawPoints.length; i++) {
@@ -649,13 +650,13 @@ export class BoxController {
                 if (seenIds.has(id)) {
                     // Duplicate box ID found in editor! Generate clean unique ID
                     const newId = 'c_' + Math.random().toString(36).slice(2, 8);
-                    const prevH = BoxRegistry.getHeight(id) ?? 280;
-                    BoxRegistry.setHeight(newId, prevH);
-                    BoxRegistry.setGridStyle(newId, BoxRegistry.getGridStyle(id));
-                    BoxRegistry.setBgTheme(newId, BoxRegistry.getBgTheme(id));
-                    BoxRegistry.setAccentColor(newId, BoxRegistry.getAccentColor(id));
-                    BoxRegistry.setGridDensity(newId, BoxRegistry.getGridDensity(id));
-                    BoxRegistry.setBorderOutline(newId, BoxRegistry.isBorderOutline(id));
+                    const prevH = this.deps.boxRegistry.getHeight(id) ?? 280;
+                    this.deps.boxRegistry.setHeight(newId, prevH);
+                    this.deps.boxRegistry.setGridStyle(newId, this.deps.boxRegistry.getGridStyle(id));
+                    this.deps.boxRegistry.setBgTheme(newId, this.deps.boxRegistry.getBgTheme(id));
+                    this.deps.boxRegistry.setAccentColor(newId, this.deps.boxRegistry.getAccentColor(id));
+                    this.deps.boxRegistry.setGridDensity(newId, this.deps.boxRegistry.getGridDensity(id));
+                    this.deps.boxRegistry.setBorderOutline(newId, this.deps.boxRegistry.isBorderOutline(id));
 
                     const newLineText = line.text.replace(match[0], `data-apolo-space="${newId}"`);
                     changes.push({ from: line.from, to: line.to, insert: newLineText });
@@ -687,11 +688,11 @@ export class BoxController {
             const id = el.dataset.apoloSpace || el.dataset.apoloSpaceId || el.getAttribute('data-apolo-space') || el.getAttribute('data-apolo-space-id');
             if (!id) continue;
 
-            const sidecarH = BoxRegistry.getHeight(id);
+            const sidecarH = this.deps.boxRegistry.getHeight(id);
             const dataH = el.dataset.h ? parseInt(el.dataset.h, 10) : undefined;
             const h = Math.max(120, sidecarH ?? dataH ?? 120);
-            if (BoxRegistry.getHeight(id) === undefined) {
-                BoxRegistry.setHeight(id, h);
+            if (this.deps.boxRegistry.getHeight(id) === undefined) {
+                this.deps.boxRegistry.setHeight(id, h);
             }
 
             el.style.setProperty('height', `${h}px`, 'important');
@@ -701,13 +702,13 @@ export class BoxController {
             el.dataset.apoloHeight = String(h);
             el.dataset.apoloSpace = id;
             el.dataset.apoloSpaceId = id;
-            el.dataset.apoloGrid = BoxRegistry.isGridVisible(id) ? 'true' : 'false';
-            el.dataset.apoloGridStyle = BoxRegistry.getGridStyle(id);
-            el.dataset.apoloBgTheme = BoxRegistry.getBgTheme(id);
-            el.dataset.apoloAccent = BoxRegistry.getAccentColor(id);
-            el.dataset.apoloBorder = BoxRegistry.isBorderOutline(id) ? 'true' : 'false';
-            el.dataset.apoloSnap = (BoxRegistry.isSnapActive(id) || this.deps.tools.snapGrid) ? 'true' : 'false';
-            const density = BoxRegistry.getGridDensity(id) || this.deps.docSession.document.boxes?.[id]?.gridDensity || this.deps.tools.gridDensity || 32;
+            el.dataset.apoloGrid = this.deps.boxRegistry.isGridVisible(id) ? 'true' : 'false';
+            el.dataset.apoloGridStyle = this.deps.boxRegistry.getGridStyle(id);
+            el.dataset.apoloBgTheme = this.deps.boxRegistry.getBgTheme(id);
+            el.dataset.apoloAccent = this.deps.boxRegistry.getAccentColor(id);
+            el.dataset.apoloBorder = this.deps.boxRegistry.isBorderOutline(id) ? 'true' : 'false';
+            el.dataset.apoloSnap = (this.deps.boxRegistry.isSnapActive(id) || this.deps.tools.snapGrid) ? 'true' : 'false';
+            const density = this.deps.boxRegistry.getGridDensity(id) || this.deps.docSession.document.boxes?.[id]?.gridDensity || this.deps.tools.gridDensity || 32;
             el.dataset.apoloGridDensity = String(density);
             const { width: contentWidth } = this.deps.editorAdapter.getContentGeometry(this.deps.getEditorHost());
             const boxWidth = el.clientWidth || el.offsetWidth || contentWidth || 800;
@@ -716,9 +717,9 @@ export class BoxController {
                 el.style.setProperty('--apolo-grid-step', `${stepPx}px`);
             }
 
-            const effectiveBgTheme = BoxRegistry.getBgTheme(id);
+            const effectiveBgTheme = this.deps.boxRegistry.getBgTheme(id);
             el.dataset.apoloBgTheme = effectiveBgTheme;
-            const customBg = BoxRegistry.getCustomBgColor(id);
+            const customBg = this.deps.boxRegistry.getCustomBgColor(id);
             if (customBg) {
                 el.style.setProperty('background-color', customBg, 'important');
             } else if (effectiveBgTheme === 'pitch-black') {
@@ -820,14 +821,14 @@ export class BoxController {
             gridDensity: defGridDensity,
             borderOutline: defBorder,
         });
-        BoxRegistry.setHeight(boxId, defHeight);
-        BoxRegistry.setGridVisible(boxId, defGridStyle !== 'none');
-        BoxRegistry.setGridStyle(boxId, defGridStyle);
-        BoxRegistry.setBgTheme(boxId, defBgTheme);
-        if (defCustomBg) BoxRegistry.setCustomBgColor(boxId, defCustomBg);
-        BoxRegistry.setAccentColor(boxId, defAccent);
-        BoxRegistry.setGridDensity(boxId, defGridDensity);
-        BoxRegistry.setBorderOutline(boxId, defBorder);
+        this.deps.boxRegistry.setHeight(boxId, defHeight);
+        this.deps.boxRegistry.setGridVisible(boxId, defGridStyle !== 'none');
+        this.deps.boxRegistry.setGridStyle(boxId, defGridStyle);
+        this.deps.boxRegistry.setBgTheme(boxId, defBgTheme);
+        if (defCustomBg) this.deps.boxRegistry.setCustomBgColor(boxId, defCustomBg);
+        this.deps.boxRegistry.setAccentColor(boxId, defAccent);
+        this.deps.boxRegistry.setGridDensity(boxId, defGridDensity);
+        this.deps.boxRegistry.setBorderOutline(boxId, defBorder);
 
         // 2. Insert into Markdown (clearing any existing freehand ink above/at end of note)
         if (this.deps.editor) {
@@ -891,15 +892,15 @@ export class BoxController {
     restoreRegistry(): void {
         if (this.deps.docSession.document.boxes) {
             for (const [id, meta] of Object.entries(this.deps.docSession.document.boxes)) {
-                BoxRegistry.setHeight(id, meta.height);
-                if (meta.gridVisible !== undefined) BoxRegistry.setGridVisible(id, meta.gridVisible);
-                if (meta.gridStyle !== undefined) BoxRegistry.setGridStyle(id, meta.gridStyle);
-                if (meta.bgTheme !== undefined) BoxRegistry.setBgTheme(id, meta.bgTheme);
-                if (meta.customBgColor !== undefined) BoxRegistry.setCustomBgColor(id, meta.customBgColor);
-                if (meta.accentColor !== undefined) BoxRegistry.setAccentColor(id, meta.accentColor);
-                if (meta.gridDensity !== undefined) BoxRegistry.setGridDensity(id, meta.gridDensity);
-                if (meta.borderOutline !== undefined) BoxRegistry.setBorderOutline(id, meta.borderOutline);
-                if (meta.snapToGrid !== undefined) BoxRegistry.setSnapActive(id, meta.snapToGrid);
+                this.deps.boxRegistry.setHeight(id, meta.height);
+                if (meta.gridVisible !== undefined) this.deps.boxRegistry.setGridVisible(id, meta.gridVisible);
+                if (meta.gridStyle !== undefined) this.deps.boxRegistry.setGridStyle(id, meta.gridStyle);
+                if (meta.bgTheme !== undefined) this.deps.boxRegistry.setBgTheme(id, meta.bgTheme);
+                if (meta.customBgColor !== undefined) this.deps.boxRegistry.setCustomBgColor(id, meta.customBgColor);
+                if (meta.accentColor !== undefined) this.deps.boxRegistry.setAccentColor(id, meta.accentColor);
+                if (meta.gridDensity !== undefined) this.deps.boxRegistry.setGridDensity(id, meta.gridDensity);
+                if (meta.borderOutline !== undefined) this.deps.boxRegistry.setBorderOutline(id, meta.borderOutline);
+                if (meta.snapToGrid !== undefined) this.deps.boxRegistry.setSnapActive(id, meta.snapToGrid);
             }
         }
     }

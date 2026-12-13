@@ -2,7 +2,7 @@ import { LiveSyncCoordinator } from './sync/LiveSyncCoordinator.ts';
 import { registerPluginCommands } from './plugin/PluginCommands.ts';
 import { FavoriteOperations } from './plugin/FavoriteOperations.ts';
 
-import { App, editorLivePreviewField, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
+import { App, editorInfoField, editorLivePreviewField, MarkdownView, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
 import { EngineEventBus } from './core/events.ts';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
 import { DEFAULT_WORKSPACE_TOOL_STATE, cloneWorkspaceToolState, mergeWorkspaceToolState } from './core/types.ts';
@@ -20,7 +20,7 @@ import { createMarkdownLiveSyncExtension, type MarkdownLiveSync } from './sync/M
 import { ApnoteWorkspaceCoordinator } from './io/ApnoteWorkspace.ts';
 import { createDotsIcon, DEFAULT_FAVORITES } from './ui/theme.ts';
 import { openLocalGraph } from './ui/LinkSuggestModal.ts';
-import { BoxRegistry, boxRegistryUpdateEffect, createApoloSpaceExtension, isDuplicatePreviewSpaceElement, normalizeBoxId } from './editor/ApoloSpaceExtension.ts';
+import { BoxRegistry, BoxRegistryManager, boxRegistryUpdateEffect, createApoloSpaceExtension, isDuplicatePreviewSpaceElement, normalizeBoxId } from './editor/ApoloSpaceExtension.ts';
 import { ColorPaletteManager } from './ui/settings/ColorPaletteManager.ts';
 
 export interface ApoloCanvasSettings {
@@ -104,6 +104,7 @@ export default class ApoloCanvasPlugin extends Plugin {
         debouncedSaveSettings: () => this.debouncedSaveSettings(),
     });
     readonly eventBus = new EngineEventBus();
+    readonly boxRegistries = new BoxRegistryManager();
     private persistence!: PersistenceQueue;
     private controller: CanvasController | null = null;
     private mountedScroller: HTMLElement | null = null;
@@ -163,7 +164,7 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
         this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
         this.persistence.setOnPersistComplete(() => this.apnoteWorkspace?.scheduleCloaking());
-        BoxRegistry.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
+        this.boxRegistries.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
 
         this.apnoteWorkspace = new ApnoteWorkspaceCoordinator({
             plugin: this,
@@ -177,6 +178,9 @@ export default class ApoloCanvasPlugin extends Plugin {
             onExternalNoteChanged: (mdPath) => {
                 void this.handleExternalNoteChange(mdPath);
             },
+            onNoteRenamed: (oldPath, newPath, renamedFile) => {
+                this.boxRegistries.rename(oldPath, newPath, renamedFile);
+            },
             destroyController: () => this.destroyController(),
             mountActiveEditor: () => this.mountActiveEditor(),
             onLayoutReadyMount: () => {
@@ -188,7 +192,14 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.apnoteWorkspace.register();
 
         // Register CM6 Live Preview widget extension for apolo-space blocks
-        this.registerEditorExtension(createApoloSpaceExtension(editorLivePreviewField));
+        this.registerEditorExtension(createApoloSpaceExtension(
+            editorLivePreviewField,
+            (state) => {
+                const info = state.field(editorInfoField, false);
+                const file = info?.file;
+                return file ? this.boxRegistries.getOrCreate(file) : null;
+            },
+        ));
 
         // Register Reading mode codeblock processor for apolo-space blocks
         this.registerMarkdownCodeBlockProcessor('apolo-space', (source, el) => {
@@ -314,6 +325,15 @@ export default class ApoloCanvasPlugin extends Plugin {
             }
 
             const isPreview = !!el.closest('.markdown-preview-view');
+            const sourcePath = ctx.sourcePath || '';
+            const registry = sourcePath
+                ? this.boxRegistries.getOrCreate(sourcePath)
+                : new BoxRegistry(this.boxRegistries.getDefaultBgTheme());
+            const sourceDoc = sourcePath
+                ? (this.mountedFilePath === sourcePath
+                    ? (this.controller?.getDocument() ?? this.persistence?.getDocument(sourcePath) ?? null)
+                    : (this.persistence?.getDocument(sourcePath) ?? null))
+                : null;
             for (const s of spaceCandidates) {
                 const rawId = s.dataset.apoloSpace || s.dataset.apoloSpaceId;
                 const id = rawId ? normalizeBoxId(rawId) : undefined;
@@ -329,7 +349,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                     s.dataset.apoloSpaceId = id;
                     s.dataset.apoloSpace = id;
                 }
-                const sidecarH = id ? BoxRegistry.getHeight(id) : undefined;
+                const sidecarH = id ? registry.getHeight(id) : undefined;
                 const dataH = s.dataset.h ? parseInt(s.dataset.h, 10) : undefined;
                 const hMatch = s.style.height || s.getAttribute('style')?.match(/height:\s*(\d+)px/i)?.[1];
                 const h = Math.max(120, sidecarH ?? dataH ?? (hMatch ? parseInt(hMatch, 10) : 280));
@@ -344,28 +364,28 @@ export default class ApoloCanvasPlugin extends Plugin {
                     embedParent.style.setProperty('min-height', `${h}px`, 'important');
                 }
 
-                // Sincronizar BoxRegistry para que Live Preview y el motor de dibujo lo conozcan
+                // Sincronizar BoxRegistry del documento para que Live Preview y el motor de dibujo lo conozcan
                 if (id) {
-                    if (BoxRegistry.getHeight(id) === undefined) {
-                        BoxRegistry.setHeight(id, h);
+                    if (registry.getHeight(id) === undefined) {
+                        registry.setHeight(id, h);
                     }
                     if (s.dataset.apoloGridDensity) {
-                        BoxRegistry.setGridDensity(id, parseInt(s.dataset.apoloGridDensity, 10));
+                        registry.setGridDensity(id, parseInt(s.dataset.apoloGridDensity, 10));
                     }
                     if (s.dataset.apoloGridStyle) {
-                        BoxRegistry.setGridStyle(id, s.dataset.apoloGridStyle as BoxGridStyle);
+                        registry.setGridStyle(id, s.dataset.apoloGridStyle as BoxGridStyle);
                     }
                     if (s.dataset.apoloBgTheme && s.dataset.apoloBgTheme !== 'default') {
-                        BoxRegistry.setBgTheme(id, s.dataset.apoloBgTheme as BoxBgTheme);
+                        registry.setBgTheme(id, s.dataset.apoloBgTheme as BoxBgTheme);
                     }
                     if (s.dataset.apoloAccent) {
-                        BoxRegistry.setAccentColor(id, s.dataset.apoloAccent as BoxAccentColor);
+                        registry.setAccentColor(id, s.dataset.apoloAccent as BoxAccentColor);
                     }
-                    s.dataset.apoloGrid = BoxRegistry.isGridVisible(id) ? 'true' : 'false';
-                    s.dataset.apoloGridStyle = BoxRegistry.getGridStyle(id);
-                    const effectiveBgTheme = BoxRegistry.getBgTheme(id);
+                    s.dataset.apoloGrid = registry.isGridVisible(id) ? 'true' : 'false';
+                    s.dataset.apoloGridStyle = registry.getGridStyle(id);
+                    const effectiveBgTheme = registry.getBgTheme(id);
                     s.dataset.apoloBgTheme = effectiveBgTheme;
-                    const density = BoxRegistry.getGridDensity(id);
+                    const density = registry.getGridDensity(id);
                     s.dataset.apoloGridDensity = String(density);
                     const updateGridStep = () => {
                         const parentW = s.parentElement?.clientWidth || s.closest('.markdown-rendered, .markdown-preview-view, .cm-content')?.clientWidth;
@@ -377,10 +397,10 @@ export default class ApoloCanvasPlugin extends Plugin {
                     if (!s.clientWidth && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
                         window.requestAnimationFrame(() => updateGridStep());
                     }
-                    s.dataset.apoloAccent = BoxRegistry.getAccentColor(id);
-                    s.dataset.apoloBorder = BoxRegistry.isBorderOutline(id) ? 'true' : 'false';
-                    s.dataset.apoloSnap = BoxRegistry.isSnapActive(id) ? 'true' : 'false';
-                    const customBg = BoxRegistry.getCustomBgColor(id);
+                    s.dataset.apoloAccent = registry.getAccentColor(id);
+                    s.dataset.apoloBorder = registry.isBorderOutline(id) ? 'true' : 'false';
+                    s.dataset.apoloSnap = registry.isSnapActive(id) ? 'true' : 'false';
+                    const customBg = registry.getCustomBgColor(id);
                     if (customBg) {
                         s.style.setProperty('background-color', customBg, 'important');
                     } else if (effectiveBgTheme === 'pitch-black') {
@@ -403,10 +423,9 @@ export default class ApoloCanvasPlugin extends Plugin {
 
                     // Render companion SVG faithfully synchronized with text
                     if (id) {
-                        const doc = this.controller?.getDocument() ?? (this.mountedFilePath ? this.persistence?.getDocument(this.mountedFilePath) : null);
-                        const boxElements = doc?.elements.filter(e => e.blockId === `space:${id}`) || [];
+                        const boxElements = sourceDoc?.elements.filter(e => e.blockId === `space:${id}`) || [];
                         const boxW = Math.round(s.clientWidth || s.offsetWidth || 800);
-                        syncBoxPreviewSvg(s, id, boxElements, boxW, h, doc?.boxes?.[id]);
+                        syncBoxPreviewSvg(s, id, boxElements, boxW, h, sourceDoc?.boxes?.[id]);
                     }
                 } else if (id) {
                     if (!existingOptions) {
@@ -588,6 +607,7 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.recoveryModal?.close();
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
+        this.boxRegistries.clear();
         void this.flushAndDestroy();
         console.log('[ApoloCanvas] Unloaded.');
     }
@@ -844,6 +864,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             return;
         }
 
+        const boxLease = this.boxRegistries.acquire(file);
         this.controller = new CanvasController(
             scroller,
             view.editor,
@@ -852,6 +873,8 @@ export default class ApoloCanvasPlugin extends Plugin {
             pageId,
             this.persistence,
             {
+                boxRegistry: boxLease.registry,
+                releaseBoxRegistry: boxLease.release,
                 palmRejectionCooldownMs: this.settings.palmRejectionCooldownMs,
                 autoSaveDebounceMs: this.settings.autoSaveDebounceMs,
                 defaultPenColor: this.settings.defaultPenColor,
@@ -998,8 +1021,8 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.settings.defaultBoxBgTheme = newTheme;
         await this.saveSettings();
 
-        // 1. Update BoxRegistry and trigger Live Preview update
-        BoxRegistry.updateAllBgThemes(newTheme);
+        // 1. Update BoxRegistryManager and trigger Live Preview update
+        this.boxRegistries.updateAllBgThemes(newTheme);
 
         // 2. Update active controller if mounted
         if (this.controller) {
@@ -1021,24 +1044,34 @@ export default class ApoloCanvasPlugin extends Plugin {
         }
 
         // 4. Update all DOM elements in workspace (Reading mode, CM views)
-        const spaceEls = document.querySelectorAll<HTMLElement>(
-            '.apolo-space, .apolo-space-block, .apolo-space-widget, [data-apolo-space], [data-apolo-space-id]'
-        );
-        for (const el of Array.from(spaceEls)) {
-            el.dataset.apoloBgTheme = newTheme;
-            const boxId = el.dataset.apoloSpaceId || el.dataset.apoloSpace;
-            const customBg = boxId ? BoxRegistry.getCustomBgColor(boxId) : null;
-            if (customBg) {
-                el.style.setProperty('background-color', customBg, 'important');
-            } else if (newTheme === 'pitch-black') {
-                el.style.setProperty('background-color', '#000000', 'important');
-            } else if (newTheme === 'graphite') {
-                el.style.setProperty('background-color', '#27272a', 'important');
-            } else if (newTheme === 'transparent') {
-                el.style.setProperty('background-color', 'transparent', 'important');
-            } else {
-                el.style.removeProperty('background-color');
-            }
+        try {
+            this.app.workspace.iterateAllLeaves(leaf => {
+                const leafFile = (leaf.view as any)?.file as TFile | undefined;
+                const leafRegistry = leafFile ? this.boxRegistries.peek(leafFile) : undefined;
+                const container = (leaf.view as any)?.containerEl as HTMLElement | undefined;
+                if (!container) return;
+                const spaceEls = container.querySelectorAll<HTMLElement>(
+                    '.apolo-space, .apolo-space-block, .apolo-space-widget, [data-apolo-space], [data-apolo-space-id]',
+                );
+                for (const el of Array.from(spaceEls)) {
+                    el.dataset.apoloBgTheme = newTheme;
+                    const boxId = el.dataset.apoloSpaceId || el.dataset.apoloSpace;
+                    const customBg = boxId ? leafRegistry?.getCustomBgColor(boxId) : null;
+                    if (customBg) {
+                        el.style.setProperty('background-color', customBg, 'important');
+                    } else if (newTheme === 'pitch-black') {
+                        el.style.setProperty('background-color', '#000000', 'important');
+                    } else if (newTheme === 'graphite') {
+                        el.style.setProperty('background-color', '#27272a', 'important');
+                    } else if (newTheme === 'transparent') {
+                        el.style.setProperty('background-color', 'transparent', 'important');
+                    } else {
+                        el.style.removeProperty('background-color');
+                    }
+                }
+            });
+        } catch {
+            // ignore
         }
     }
 

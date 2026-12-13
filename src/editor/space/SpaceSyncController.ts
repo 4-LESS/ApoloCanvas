@@ -2,10 +2,11 @@ import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { BoxRegistry } from '../../core/BoxRegistry.ts';
 import { sanitizeBoxId } from '../../io/ApnoteBundle.ts';
 import { normalizeBoxId } from './SpaceMarkup.ts';
-import { boxRegistryUpdateEffect } from './SpaceDecorations.ts';
+import { boxRegistryUpdateEffect, resolveBoxRegistryForState } from './SpaceDecorations.ts';
 
 export class ApoloSpaceSyncController {
     private view: EditorView;
+    private activeRegistry: BoxRegistry | null = null;
     private unsubscribe: (() => void) | null = null;
     private lastViewportFrom = -1;
     private lastViewportTo = -1;
@@ -14,13 +15,27 @@ export class ApoloSpaceSyncController {
 
     constructor(view: EditorView) {
         this.view = view;
-        this.unsubscribe = BoxRegistry.onChange(() => {
-            this.requestSync();
-        });
+        this.bindRegistry();
         this.hideFallbackEmbedDomNodes();
     }
 
+    private bindRegistry(): void {
+        const nextRegistry = resolveBoxRegistryForState(this.view.state);
+        if (nextRegistry === this.activeRegistry) return;
+        if (this.unsubscribe) {
+            this.unsubscribe();
+            this.unsubscribe = null;
+        }
+        this.activeRegistry = nextRegistry;
+        if (nextRegistry) {
+            this.unsubscribe = nextRegistry.onChange(() => {
+                this.requestSync();
+            });
+        }
+    }
+
     update(update: ViewUpdate): void {
+        this.bindRegistry();
         if (update.viewportChanged) {
             const vp = update.view.viewport;
             if (vp.from !== this.lastViewportFrom || vp.to !== this.lastViewportTo) {

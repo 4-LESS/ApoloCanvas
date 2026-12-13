@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { EditorState, StateField } from '@codemirror/state';
 import { BoxRegistry, BoxRegistryManager } from '../src/core/BoxRegistry.ts';
+import {
+    ApoloSpaceSyncController,
+    apoloSpaceField,
+    configureBoxRegistryResolver,
+} from '../src/editor/ApoloSpaceExtension.ts';
 
 describe('BoxRegistry Isolation (Phase 3D.1)', () => {
     it('isolates all attributes and listeners across notes with identical filename in different folders', () => {
@@ -133,5 +139,67 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
             accentColor: 'amber',
             borderOutline: true,
         });
+    });
+
+    it('isolates CM6 decorations and ApoloSpaceSyncController notifications between two open notes with the same boxId', async () => {
+        const manager = new BoxRegistryManager();
+        const leaseA = manager.acquire('folderA/Note.md');
+        const leaseB = manager.acquire('folderB/Note.md');
+        leaseA.registry.setHeight('shared-box', 450);
+        leaseB.registry.setHeight('shared-box', 180);
+
+        const notePathField = StateField.define<string>({
+            create: () => '',
+            update: (val) => val,
+        });
+
+        configureBoxRegistryResolver((state) => {
+            const p = state.field(notePathField, false);
+            return p ? manager.peek(p) : null;
+        });
+
+        try {
+            const docText = '<div class="apolo-space" data-apolo-space="shared-box" style="height:200px;"></div>';
+            const stateA = EditorState.create({
+                doc: docText,
+                extensions: [notePathField.init(() => 'folderA/Note.md'), apoloSpaceField],
+            });
+            const stateB = EditorState.create({
+                doc: docText,
+                extensions: [notePathField.init(() => 'folderB/Note.md'), apoloSpaceField],
+            });
+
+            const widgetA = (stateA.field(apoloSpaceField).iter().value?.spec as any)?.widget;
+            const widgetB = (stateB.field(apoloSpaceField).iter().value?.spec as any)?.widget;
+            assert.equal(widgetA.snapshot.height, 450);
+            assert.equal(widgetB.snapshot.height, 180);
+
+            let dispatchesA = 0;
+            let dispatchesB = 0;
+            const syncA = new ApoloSpaceSyncController({
+                dom: { isConnected: true },
+                state: stateA,
+                viewport: { from: 0, to: 100 },
+                dispatch: () => { dispatchesA++; },
+            } as any);
+            const syncB = new ApoloSpaceSyncController({
+                dom: { isConnected: true },
+                state: stateB,
+                viewport: { from: 0, to: 100 },
+                dispatch: () => { dispatchesB++; },
+            } as any);
+
+            leaseA.registry.setHeight('shared-box', 520);
+            await new Promise((r) => setTimeout(r, 30));
+            assert.equal(dispatchesA, 1);
+            assert.equal(dispatchesB, 0);
+
+            syncA.destroy();
+            syncB.destroy();
+        } finally {
+            configureBoxRegistryResolver(null);
+            leaseA.release();
+            leaseB.release();
+        }
     });
 });

@@ -7,7 +7,10 @@ import { ApoloSpaceWidget } from './SpaceWidget.ts';
 
 export const boxRegistryUpdateEffect = StateEffect.define<void>();
 
+export type BoxRegistryResolver = (state: EditorState) => BoxRegistry | null | undefined;
+
 let configuredLivePreviewField: StateField<boolean> | null = null;
+let configuredBoxRegistryResolver: BoxRegistryResolver | null = null;
 
 /**
  * Configures the Obsidian `editorLivePreviewField` StateField via explicit import
@@ -20,6 +23,18 @@ export function configureLivePreviewField(field: StateField<boolean> | null): vo
 
 export function getConfiguredLivePreviewField(): StateField<boolean> | null {
     return configuredLivePreviewField;
+}
+
+export function configureBoxRegistryResolver(resolver: BoxRegistryResolver | null): void {
+    configuredBoxRegistryResolver = resolver;
+}
+
+export function resolveBoxRegistryForState(state: EditorState): BoxRegistry | null {
+    try {
+        return configuredBoxRegistryResolver?.(state) ?? null;
+    } catch {
+        return null;
+    }
 }
 
 interface SpaceDecorationItem {
@@ -85,6 +100,7 @@ function buildApoloSpaceDecorations(state: EditorState): DecorationSet {
     }
 
     const builder = new RangeSetBuilder<Decoration>();
+    const registry = resolveBoxRegistryForState(state) ?? new BoxRegistry();
     const doc = state.doc;
     const text = doc.toString();
     const items: SpaceDecorationItem[] = [];
@@ -98,16 +114,16 @@ function buildApoloSpaceDecorations(state: EditorState): DecorationSet {
         if (parsed && parsed.id && !seenIds.has(parsed.id)) {
             seenIds.add(parsed.id);
             if (parsed.gridDensity !== undefined) {
-                BoxRegistry.setGridDensity(parsed.id, parsed.gridDensity);
+                registry.setGridDensity(parsed.id, parsed.gridDensity);
             }
             if (parsed.gridStyle !== undefined) {
-                BoxRegistry.setGridStyle(parsed.id, parsed.gridStyle);
+                registry.setGridStyle(parsed.id, parsed.gridStyle);
             }
             if (parsed.bgTheme !== undefined && parsed.bgTheme !== 'default') {
-                BoxRegistry.setBgTheme(parsed.id, parsed.bgTheme);
+                registry.setBgTheme(parsed.id, parsed.bgTheme);
             }
             if (parsed.accentColor !== undefined) {
-                BoxRegistry.setAccentColor(parsed.id, parsed.accentColor);
+                registry.setAccentColor(parsed.id, parsed.accentColor);
             }
             const line = doc.lineAt(match.index);
             items.push({
@@ -126,16 +142,16 @@ function buildApoloSpaceDecorations(state: EditorState): DecorationSet {
         if (parsed && parsed.id && !seenIds.has(parsed.id)) {
             seenIds.add(parsed.id);
             if (parsed.gridDensity !== undefined) {
-                BoxRegistry.setGridDensity(parsed.id, parsed.gridDensity);
+                registry.setGridDensity(parsed.id, parsed.gridDensity);
             }
             if (parsed.gridStyle !== undefined) {
-                BoxRegistry.setGridStyle(parsed.id, parsed.gridStyle);
+                registry.setGridStyle(parsed.id, parsed.gridStyle);
             }
             if (parsed.bgTheme !== undefined && parsed.bgTheme !== 'default') {
-                BoxRegistry.setBgTheme(parsed.id, parsed.bgTheme);
+                registry.setBgTheme(parsed.id, parsed.bgTheme);
             }
             if (parsed.accentColor !== undefined) {
-                BoxRegistry.setAccentColor(parsed.id, parsed.accentColor);
+                registry.setAccentColor(parsed.id, parsed.accentColor);
             }
             const startLine = doc.lineAt(match.index);
             const endLine = doc.lineAt(match.index + match[0].length);
@@ -190,7 +206,7 @@ function buildApoloSpaceDecorations(state: EditorState): DecorationSet {
                     item.from,
                     item.to,
                     Decoration.replace({
-                        widget: new ApoloSpaceWidget(item.height, item.id),
+                        widget: new ApoloSpaceWidget(item.height, item.id, registry),
                         block: true,
                     }),
                 );
