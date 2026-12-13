@@ -21,7 +21,7 @@ import { ShapeRecognizer, type RecognizedShape } from '../../tools/ShapeRecogniz
 import { Predictor } from '../input/Predictor.ts';
 import { isStylusHoverBarrel } from '../input/StylusCapabilities.ts';
 import { smoothPressure } from '../input/PressureCurve.ts';
-import { BoxRegistry } from '../../editor/ApoloSpaceExtension.ts';
+import { BoxRegistry } from '../../core/BoxRegistry.ts';
 import {
     type DocumentContentBounds,
     isInkAllowedAt,

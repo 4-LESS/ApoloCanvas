@@ -9,7 +9,7 @@ import {
     normalizeBoxId,
     scanApoloSpaceLines,
     type SpaceMutation,
-} from '../../editor/ApoloSpaceExtension.ts';
+} from '../../editor/space/SpaceMarkup.ts';
 import { findCanvasInsertionLine } from '../../editor/CanvasInsertion.ts';
 import {
     findBestMatchingLine,

@@ -4,7 +4,7 @@ import {
     applySpaceMutationToMarkdown,
     type SpaceMutation,
     parseApoloSpaceHtml,
-} from '../src/editor/ApoloSpaceExtension.ts';
+} from '../src/editor/space/SpaceMarkup.ts';
 
 describe('SpaceBlock Logic and Markdown Mutations', () => {
     test('parseApoloSpaceHtml correctly extracts id and height', () => {
@@ -101,4 +101,11 @@ describe('SpaceBlock Logic and Markdown Mutations', () => {
             'Stroke world Y must remain exact when reanchoring from deleted space block'
         );
     });
+});
+
+test('escaped box IDs survive CRLF text and unrelated mutations', () => {
+    const tag = '<div data-apolo-space="a&amp;b" data-h="200"></div>';
+    const source = ['intro', tag, 'tail'].join('\r\n');
+    assert.equal(parseApoloSpaceHtml(tag)?.id, 'a&b');
+    assert.equal(applySpaceMutationToMarkdown(source, { type: 'delete', id: 'missing' }), source);
 });

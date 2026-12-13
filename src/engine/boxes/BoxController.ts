@@ -11,7 +11,8 @@ import { isConfirmedBarrelPress, isStylusBarrelButton, hasDeliberateStylusMoveme
 import { type BoxMenuState } from '../../ui/BoxMenu.ts';
 import { createSvgIcon } from '../../ui/kit/index.ts';
 import { createDotsIcon } from '../../ui/theme.ts';
-import { BoxRegistry, normalizeBoxId, type SpaceMutation } from '../../editor/ApoloSpaceExtension.ts';
+import { BoxRegistry } from '../../core/BoxRegistry.ts';
+import { normalizeBoxId, type SpaceMutation } from '../../editor/space/SpaceMarkup.ts';
 import { insertCanvasIntoMarkdown } from '../../editor/CanvasInsertion.ts';
 import type { CanvasControllerOptions } from '../CanvasOptions.ts';
 import type { ToolController } from '../tools/ToolController.ts';

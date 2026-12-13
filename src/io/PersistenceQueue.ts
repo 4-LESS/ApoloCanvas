@@ -16,7 +16,7 @@ import type {
     StrokeElement,
 } from '../core/types.ts';
 import { BoxRegistry } from '../core/BoxRegistry.ts';
-import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml, scanApoloSpaceLines } from '../editor/ApoloSpaceExtension.ts';
+import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml, scanApoloSpaceLines } from '../editor/space/SpaceMarkup.ts';
 import { getPenPlugin, type PenSvgOutput } from '../engine/pens/index.ts';
 import {
     clearDanglingBindings,

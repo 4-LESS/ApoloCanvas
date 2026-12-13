@@ -7,7 +7,7 @@ import {
     findApoloSpaceBlockLineInMarkdown,
     htmlEscapeAttribute,
     normalizeBoxId,
-} from './ApoloSpaceExtension.ts';
+} from './space/SpaceMarkup.ts';
 
 export function formatCanvasDivTag(boxId: string, height: number): string {
     const cleanId = htmlEscapeAttribute(normalizeBoxId(boxId));

@@ -33,7 +33,7 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
-| [ ] 3C.4 · `refactor(phase-3c.4): isolate space markup` | Extraer de [ApoloSpaceExtension](../../src/editor/ApoloSpaceExtension.ts) el escape, normalización, análisis HTML y de bloques, escaneo y mutaciones a un módulo de texto. Migrar consumidores de texto y usar [BoxRegistry](../../src/core/BoxRegistry.ts) directamente. | Ejecutar SpaceBlockLogic y DuplicateSpaceGuardrails. Añadir ejemplos con CRLF, IDs escapados y repetidos, bloques heredados y SVG adyacentes. Importar el módulo sin DOM ni CM6 y comprobar que se conserva el texto ajeno al bloque. |
+| [x] 3C.4 · `refactor(phase-3c.4): isolate space markup` | Extraer de [ApoloSpaceExtension](../../src/editor/ApoloSpaceExtension.ts) el escape, normalización, análisis HTML y de bloques, escaneo y mutaciones a un módulo de texto. Migrar consumidores de texto y usar [BoxRegistry](../../src/core/BoxRegistry.ts) directamente. | Ejecutar SpaceBlockLogic y DuplicateSpaceGuardrails. Añadir ejemplos con CRLF, IDs escapados y repetidos, bloques heredados y SVG adyacentes. Importar el módulo sin DOM ni CM6 y comprobar que se conserva el texto ajeno al bloque. |
 | [ ] 3C.5 · `refactor(phase-3c.5): separate space widgets and decorations` | Separar widget, construcción de decoraciones y sincronización de la vista. Conservar el orden de extensiones, una instancia de cada efecto y campo, la API de creación y el comportamiento del keymap. | Alternar Live Preview, modo fuente y lectura. Verificar navegación vertical, selección, edición protegida, altura, destrucción y ausencia de widgets duplicados. |
 
 ### C · Contener la coordinación de main.ts
@@ -71,3 +71,4 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | 3C.1 | 2026-12-13 · tras e8acd92 | 597 aprobadas · 7d93c11011c1 | Grado CC 93 · 0 ciclos | Prueba física pendiente |
 | 3C.2 | 2026-12-13 · tras 74d04cf | 597 aprobadas · 6e83b69e3c03 | Grado CC 93 · 0 ciclos · 663.8 ms | Prueba física pendiente |
 | 3C.3 | 2026-12-13 · tras 571dcd6 | 597 aprobadas · 26d82a4ccb4c | Grado CC 93 · 0 ciclos · 658.4 ms | Prueba física pendiente |
+| 3C.4 | 2026-12-13 · tras 0c66beb | 598 aprobadas · 55f7e65237e7 | Grado CC 93 · 0 ciclos | Prueba física pendiente |

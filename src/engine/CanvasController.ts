@@ -15,7 +15,7 @@ import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSes
 import { PersistenceQueue } from '../io/PersistenceQueue.ts';
 import { isConfirmedBarrelPress, isStylusBarrelButton } from './input/StylusCapabilities.ts';
 import { isDarkTheme } from '../ui/theme.ts';
-import { BoxRegistry } from '../editor/ApoloSpaceExtension.ts';
+import { BoxRegistry } from '../core/BoxRegistry.ts';
 import { type DocumentContentBounds, isScreenPointForbidden, type SpaceBlockRegion } from './anchoring/InkBoundary.ts';
 import type { CanvasControllerOptions, Anchor } from './CanvasOptions.ts';
 import { ToolController } from './tools/ToolController.ts';
