@@ -85,7 +85,7 @@ import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
 import { CameraController } from './camera/CameraController.ts';
 import { FocusSession, type FocusCameraState, type FocusSessionHost } from './focus/FocusSession.ts';
-import { InputController } from './input/InputController.ts';
+import { InputController, type InputControllerHost } from './input/InputController.ts';
 import { InkRenderer } from './render/InkRenderer.ts';
 import { DocumentSession } from './document/DocumentSession.ts';
 import { EditorAdapter } from './editor/EditorAdapter.ts';
@@ -94,8 +94,6 @@ import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSes
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from '../io/PersistenceQueue.ts';
 import {
-    HOLD_TO_SNAP_DWELL_MS,
-    HOLD_TO_SNAP_MOVE_TOLERANCE_PX,
     ShapeRecognizer,
     type RecognizedShape,
 } from '../tools/ShapeRecognizer.ts';
@@ -324,17 +322,13 @@ export class CanvasController {
     private readonly recognizer = new ShapeRecognizer();
     private readonly predictor = new Predictor(12, 0.72, 5);
     private _gestureInput?: InputController;
+    private inputHost?: InputControllerHost;
     private get gestureInput(): InputController { return this._gestureInput ??= new InputController(); }
-    private touches = new Map<number, TouchPoint>();
+    private get touches(): Map<number, TouchPoint> { return this.gestureInput.touches; }
+    private set touches(v: Map<number, TouchPoint>) { this.gestureInput.touches = v; }
     private _renderer?: InkRenderer;
     private get renderer(): InkRenderer { return this._renderer ??= new InkRenderer(); }
     private get strokeCache(): StrokeCache { return this.renderer.strokeCache; }
-    private singleTouchStartCoords: { x: number; y: number; time: number } | null = null;
-    private lastSingleTouch: { x: number; y: number } | null = null;
-    private singleTouchPanned = false;
-    private palmRejectedSingleTouch = false;
-    private lastTouchEndTime = 0;
-    private lastTouchEndPos = { x: 0, y: 0 };
 
     // Scroller properties
     private readonly originalScrollerPosition: string;
@@ -374,14 +368,6 @@ export class CanvasController {
     private strokeStartTime = 0;
     private isShiftDown = false;
     private isCtrlDown = false;
-    private touchSlideState: {
-        pointerId: number;
-        elementId: string;
-        segIdx: number;
-        startGeom: ShapeRenderGeometry;
-        snapshot: HistorySnapshot;
-        changed: boolean;
-    } | null = null;
     private penDwellTimer: number | null = null;
     private metrics?: TabletMetrics;
     private metricLabel = '';
@@ -418,9 +404,8 @@ export class CanvasController {
     private moveSelectionCurrentDx = 0;
     private moveSelectionCurrentDy = 0;
     // Hold-to-snap: dwell detection at the end of a freehand stroke
-    private dwellTimer: ReturnType<typeof setTimeout> | null = null;
-    private dwellAnchor: { x: number; y: number } | null = null;
-    private snapPreview: RecognizedShape | null = null;
+    private get snapPreview(): RecognizedShape | null { return this.gestureInput.snapPreview; }
+    private set snapPreview(v: RecognizedShape | null) { this.gestureInput.snapPreview = v; }
     private hoverSnapPort: SnapPortHit | null = null;
     private lastShapeStyleEdit = { at: 0, key: '' };
     private suppressSelectionStyleSync = false;
@@ -477,7 +462,6 @@ export class CanvasController {
     private get viewport(): HTMLElement { return this.focusView?.viewport ?? this.scroller; }
     private get focusZoomTarget(): number | null { return this.focus.zoomTarget; }
     private set focusZoomTarget(v: number | null) { this.focus.zoomTarget = v; }
-    private panSample = { t: 0, vx: 0, vy: 0 };
 
     private spacerDebounceTimer: number | null = null;
     private previewReanchorTimer: number | null = null;
@@ -3190,20 +3174,10 @@ export class CanvasController {
     }
 
     cancelSingleFingerTouch(): void {
-        if (this.focusView && this.touches.size > 0) {
-            // A palm resting beside the pen must not become a two-finger pinch.
-            this.touches.clear();
-            this.camera.resetGesture();
-            this.lastSingleTouch = this.singleTouchStartCoords = null;
-            this.singleTouchPanned = false;
-            return;
-        }
-        if (this.touches.size === 1) {
-            this.palmRejectedSingleTouch = true;
-            this.singleTouchStartCoords = null;
-            this.lastSingleTouch = null;
-            this.singleTouchPanned = false;
-        }
+        this.gestureInput.cancelSingleFingerTouch({
+            isFocusMode: () => Boolean(this.focusView),
+            resetCameraGesture: () => this.camera.resetGesture(),
+        });
     }
 
     commitActiveStroke(): void {
@@ -3379,7 +3353,7 @@ export class CanvasController {
         this.metrics = undefined;
         this.destroyed = true;
 
-        this.clearHoldToSnap();
+        this.gestureInput.destroy();
         this.strokeCache.clear();
         this.input?.destroy();
         if (this.scrollHandler) {
@@ -3914,7 +3888,7 @@ export class CanvasController {
             : '';
 
         this.pushWorldPoint(rawPoint);
-        this.clearHoldToSnap();
+        this.gestureInput.destroy();
         if (this.isHoldToSnapActive()) {
             this.trackHoldToSnap();
         }
@@ -3959,7 +3933,7 @@ export class CanvasController {
             this.recordHistory();
             this.barrelEraseSession = true;
             this.points.clear();
-            this.clearHoldToSnap();
+            this.gestureInput.destroy();
             this.resetLiveBake();
             this.movingSelection = false;
             this.moveSelectionSnapshot = null;
@@ -4188,7 +4162,7 @@ export class CanvasController {
         }
 
         this.cancelActiveLiveStroke();
-        this.clearHoldToSnap();
+        this.gestureInput.destroy();
         this.points.clear();
         this.predictor.reset();
         this.resetLiveBake();
@@ -4237,7 +4211,7 @@ export class CanvasController {
         if (this.handleDrag) {
             this.revertHandleDrag();
         }
-        this.clearHoldToSnap();
+        this.gestureInput.destroy();
         this.points.clear();
         this.predictor.reset();
         this.resetLiveBake();
@@ -4439,39 +4413,26 @@ export class CanvasController {
     private trackHoldToSnap(): void {
         if (this.points.size === 0) return;
         const last = { x: this.points.getX(this.points.size - 1), y: this.points.getY(this.points.size - 1) };
-        const tolerance = HOLD_TO_SNAP_MOVE_TOLERANCE_PX / this.zoom;
-        const anchor = this.dwellAnchor;
-        if (anchor && Math.hypot(last.x - anchor.x, last.y - anchor.y) <= tolerance) return;
-
-        this.dwellAnchor = last;
-        if (this.snapPreview) {
-            // Drawing resumed: drop the preview and keep inking freehand
-            this.snapPreview = null;
-            this.schedulePaint();
-        }
-        if (this.dwellTimer !== null) clearTimeout(this.dwellTimer);
-        this.dwellTimer = setTimeout(() => this.onHoldToSnapDwell(), HOLD_TO_SNAP_DWELL_MS);
+        this.gestureInput.trackHoldToSnap(
+            last,
+            this.zoom,
+            () => this.onHoldToSnapDwell(),
+            () => this.schedulePaint(),
+        );
     }
 
     private onHoldToSnapDwell(): void {
-        this.dwellTimer = null;
-        if (this.destroyed || !this.activeStart || !this.isHoldToSnapActive()) return;
-        const recognized = this.recognizer.classify(this.readActivePoints());
-        if (!recognized) return;
-        this.snapPreview = recognized;
-        try {
-            (navigator as Navigator | undefined)?.vibrate?.(12);
-        } catch { /* haptics are best effort */ }
-        this.schedulePaint();
+        this.gestureInput.onHoldToSnapDwell({
+            isDestroyed: () => this.destroyed,
+            hasActiveStroke: () => Boolean(this.activeStart),
+            isHoldToSnapActive: () => this.isHoldToSnapActive(),
+            classifyActivePoints: () => this.recognizer.classify(this.readActivePoints()),
+            schedulePaint: () => this.schedulePaint(),
+        });
     }
 
     private clearHoldToSnap(): void {
-        if (this.dwellTimer !== null) {
-            clearTimeout(this.dwellTimer);
-            this.dwellTimer = null;
-        }
-        this.dwellAnchor = null;
-        this.snapPreview = null;
+        this.gestureInput.clearHoldToSnap();
     }
 
     /** Wet-canvas preview of the recognized shape (with a faint accent halo) while the stylus is held. */
@@ -4853,12 +4814,8 @@ export class CanvasController {
         this.cancel();
         this.selection = [];
         this.lassoMenu?.hide();
-        for (const id of this.touches.keys()) {
-            if (this.canvas.hasPointerCapture?.(id)) this.canvas.releasePointerCapture(id);
-        }
-        this.touches.clear();
+        this.gestureInput.releaseAllTouches(this.canvas);
         this.camera.resetGesture();
-        this.lastSingleTouch = this.touchSlideState = null;
         // Stroke sprites validate their own scale and style across surfaces.
     }
 
@@ -7192,267 +7149,95 @@ export class CanvasController {
         );
     }
 
-    // Touch gesture handling (Pinch-to-zoom & 2-finger navigation scroll with 1-finger palm rejection)
-    private readonly onTouchDown = (event: PointerEvent): void => {
-        if (event.pointerType !== 'touch') return;
-        if (this.focusView && (this.activeStart || this.input?.shouldRejectTouch()
-            || this.input?.isPointerRejected(event.pointerId) || Math.min(event.width, event.height) >= 42)) {
-            if (this.metrics) this.metrics.rejected++;
-            event.preventDefault();
-            return;
-        }
-        const isPenGated = this.input ? this.input.shouldRejectTouch() : false;
-        if (isPenGated && this.metrics) this.metrics.rejected++;
-        this.touches.set(event.pointerId, this.localTouch(event));
-        this.cancelMotion();
-
-        if (this.touches.size === 1) {
-            this.panSample = { t: performance.now(), vx: 0, vy: 0 };
-            const timeSinceLast = Date.now() - this.lastTouchEndTime;
-            const distSinceLast = Math.hypot(
-                event.clientX - this.lastTouchEndPos.x,
-                event.clientY - this.lastTouchEndPos.y
-            );
-            if (this.penEnabled && timeSinceLast < 350 && distSinceLast < 32) {
-                // Double tap in drawing mode: suppress browser double-tap zoom/selection/focus
-                event.preventDefault();
-                event.stopPropagation();
-            }
-
-            if (isPenGated) {
-                // S-Pen is hovering or active: cancel single-finger touch immediately to prevent accidental screen jumping or ghost taps
-                event.preventDefault();
-                event.stopPropagation();
-                this.palmRejectedSingleTouch = true;
-                this.singleTouchStartCoords = null;
-                this.lastSingleTouch = null;
-                this.singleTouchPanned = false;
-            } else if (this.focusView) {
-                // In the dedicated view fingers always navigate, even on top of a connector.
-                this.palmRejectedSingleTouch = false;
-                this.singleTouchStartCoords = { x: event.clientX, y: event.clientY, time: Date.now() };
-                this.lastSingleTouch = { x: event.clientX, y: event.clientY };
-                this.singleTouchPanned = false;
-            } else {
-                // Finger input for orthogonal segment sliding: touching a segment directly slides it
-                const rect = this.canvas.getBoundingClientRect();
-                const docX = (event.clientX - rect.left + this.currentScrollLeft) / this.zoom;
-                const docY = (event.clientY - rect.top + this.currentScrollTop) / this.zoom;
-                let targetShape = this.getSelectedShape();
-                if (!targetShape || (targetShape.shapeType !== 'line' && targetShape.shapeType !== 'arrow')) {
-                    const hit = this.findShapeAtDocPoint({ x: docX, y: docY }, 24 / this.zoom);
-                    if (hit && (hit.shapeType === 'line' || hit.shapeType === 'arrow')) {
-                        this.selection = [hit];
-                        this.emitSelection();
-                        targetShape = hit;
-                    }
-                }
-
-                if (targetShape && (targetShape.shapeType === 'line' || targetShape.shapeType === 'arrow')) {
-                    const geom = this.getShapeDocGeometry(targetShape);
-                    if (linearPathHit(geom, { x: docX, y: docY }, Math.max(18, 28 / this.zoom))) {
-                        const segIdx = findClosestLinearSegment(geom, { x: docX, y: docY });
-                        this.touchSlideState = {
-                            pointerId: event.pointerId,
-                            elementId: targetShape.id,
-                            segIdx,
-                            startGeom: geom,
-                            snapshot: this.createHistorySnapshot(),
-                            changed: false,
-                        };
-                        try { navigator.vibrate?.(20); } catch {}
-                        event.preventDefault();
-                        event.stopPropagation();
-                        try { this.canvas.setPointerCapture(event.pointerId); } catch {}
-                        this.schedulePaint();
-                        return;
-                    }
-                }
-
-                this.palmRejectedSingleTouch = false;
-                this.singleTouchStartCoords = { x: event.clientX, y: event.clientY, time: Date.now() };
-                this.lastSingleTouch = { x: event.clientX, y: event.clientY };
-                this.singleTouchPanned = false;
-            }
-        } else if (this.touches.size === 2) {
-            // Two fingers down: navigation gesture (scroll and pinch-to-zoom) is always permitted
-            event.preventDefault();
-            this.palmRejectedSingleTouch = false;
-            this.singleTouchStartCoords = null;
-            this.lastSingleTouch = null;
-            this.singleTouchPanned = false;
-            try { this.canvas.setPointerCapture(event.pointerId); } catch { /* best effort */ }
-            this.startGesture();
-        }
-    };
-
-    private readonly onTouchMove = (event: PointerEvent): void => {
-        if (event.pointerType !== 'touch' || !this.touches.has(event.pointerId)) return;
-        this.touches.set(event.pointerId, this.localTouch(event));
-
-        if (this.touchSlideState && event.pointerId === this.touchSlideState.pointerId) {
-            const rect = this.canvas.getBoundingClientRect();
-            const docX = (event.clientX - rect.left + this.currentScrollLeft) / this.zoom;
-            const docY = (event.clientY - rect.top + this.currentScrollTop) / this.zoom;
-            const shape = this.document.elements.find(el => el.id === this.touchSlideState!.elementId) as ShapeElement | undefined;
-            if (shape) {
-                const nextGeom = slideLinearSegment(this.touchSlideState.startGeom, this.touchSlideState.segIdx, { x: docX, y: docY });
+    private getInputHost(): InputControllerHost {
+        return this.inputHost ??= {
+            isFocusMode: () => Boolean(this.focusView),
+            getFocusedBoxId: () => this.focusedBoxId,
+            hasActiveStroke: () => Boolean(this.activeStart),
+            isPenEnabled: () => this.penEnabled,
+            shouldRejectTouch: () => this.input ? this.input.shouldRejectTouch() : false,
+            isPointerRejected: (pointerId) => this.input ? this.input.isPointerRejected(pointerId) : false,
+            onTouchRejected: () => { if (this.metrics) this.metrics.rejected++; },
+            getViewport: () => this.viewport,
+            getScroller: () => this.scroller,
+            getCanvas: () => this.canvas,
+            getZoom: () => this.zoom,
+            getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
+            cancelMotion: () => this.cancelMotion(),
+            resetCameraGesture: () => this.camera.resetGesture(),
+            getSelectedShape: () => this.getSelectedShape(),
+            findShapeAtDocPoint: (pt, tolerance) => this.findShapeAtDocPoint(pt, tolerance),
+            selectShape: (shape) => {
+                this.selection = [shape];
+                this.emitSelection();
+            },
+            getShapeDocGeometry: (shape) => this.getShapeDocGeometry(shape),
+            createHistorySnapshot: () => this.createHistorySnapshot(),
+            applyLinearSlide: (elementId, startGeom, segIdx, docPt) => {
+                const shape = this.document.elements.find(el => el.id === elementId) as ShapeElement | undefined;
+                if (!shape) return false;
+                const nextGeom = slideLinearSegment(startGeom, segIdx, docPt);
                 const anchor = this.getElementAnchorGeometry(shape.blockId, shape.anchorText);
                 applyGeometryToShapeElement(shape, nextGeom, anchor.originX, anchor.originY, anchor.scaleWidth);
-                this.touchSlideState.changed = true;
                 this.strokeCache.delete(shape.id);
                 this.rebuildIndex();
                 this.renderDirty = true;
                 this.schedulePaint();
-            }
-            event.preventDefault();
-            return;
-        }
-
-        if (this.touches.size === 1) {
-            if (this.palmRejectedSingleTouch) {
-                event.preventDefault();
-                event.stopPropagation();
-                return;
-            }
-
-            if (this.lastSingleTouch) {
-                const dx = event.clientX - this.lastSingleTouch.x;
-                const dy = event.clientY - this.lastSingleTouch.y;
-                this.lastSingleTouch = { x: event.clientX, y: event.clientY };
-
-                if (!this.singleTouchPanned) {
-                    const totalDx = Math.abs(event.clientX - (this.singleTouchStartCoords?.x ?? event.clientX));
-                    const totalDy = Math.abs(event.clientY - (this.singleTouchStartCoords?.y ?? event.clientY));
-                    if (totalDx > 6 || totalDy > 6) {
-                        this.singleTouchPanned = true;
-                    }
-                }
-
-                if (this.singleTouchPanned) {
-                    event.preventDefault();
-                    if (this.focusedBoxId) {
-                        this.focusCamera.panX += dx;
-                        this.focusCamera.panY += dy;
-                        this.applyFocusedBoxCamera();
-                        return;
-                    }
-                    // Native-like: scroller clamps itself; no integer rounding; track velocity for fling.
-                    this.scroller.scrollLeft -= dx;
-                    this.scroller.scrollTop -= dy;
-                    const now = performance.now();
-                    const dt = Math.max(1, now - this.panSample.t);
-                    this.panSample = {
-                        t: now,
-                        vx: 0.6 * (-dx / dt) + 0.4 * this.panSample.vx,
-                        vy: 0.6 * (-dy / dt) + 0.4 * this.panSample.vy,
-                    };
-                }
-            }
-        } else if (this.touches.size >= 2) {
-            event.preventDefault();
-            this.singleTouchStartCoords = null;
-            this.lastSingleTouch = null;
-            this.updateGesture();
-        }
-    };
-
-    private readonly onTouchEnd = (event: PointerEvent): void => {
-        if (event.pointerType !== 'touch') return;
-        if (this.focusView && !this.touches.has(event.pointerId)) return;
-        if (this.touchSlideState && event.pointerId === this.touchSlideState.pointerId) {
-            if (this.touchSlideState.changed) {
+                return true;
+            },
+            commitLinearSlide: () => {
                 this.recordHistory();
                 this.persistSoon();
                 this.options.eventBus?.emit('canvas:dirty', this.pageId);
-            }
-            this.touchSlideState = null;
-            this.touches.delete(event.pointerId);
-            event.preventDefault();
-            return;
-        }
-        this.lastTouchEndTime = Date.now();
-        this.lastTouchEndPos = { x: event.clientX, y: event.clientY };
-
-        const start = this.singleTouchStartCoords;
-        const wasPanned = this.singleTouchPanned;
-        const wasPalmRejected = this.palmRejectedSingleTouch || (this.input ? this.input.shouldRejectTouch() : false);
-        this.singleTouchStartCoords = null;
-        this.lastSingleTouch = null;
-        this.singleTouchPanned = false;
-        this.touches.delete(event.pointerId);
-
-        if (this.touches.size === 0) {
-            this.palmRejectedSingleTouch = false;
-        }
-
-        if (this.touches.size < 2) {
-            const tapCenter = this.camera.consumeTwoFingerTap(wasPalmRejected);
-            if (tapCenter) {
-                if (this.focusedBoxId) {
-                    this.resetView();
-                } else {
-                    this.twoFingerTapToggle(tapCenter.x, tapCenter.y);
+            },
+            panFocusCamera: (dx, dy) => {
+                this.focusCamera.panX += dx;
+                this.focusCamera.panY += dy;
+                this.applyFocusedBoxCamera();
+            },
+            startGesture: () => this.startGesture(),
+            updateGesture: () => this.updateGesture(),
+            consumeTwoFingerTap: (wasPalmRejected) => this.camera.consumeTwoFingerTap(wasPalmRejected),
+            resetView: () => this.resetView(),
+            twoFingerTapToggle: (x, y) => this.twoFingerTapToggle(x, y),
+            isGestureDirty: () => this.gestureDirty,
+            commitZoom: () => this.commitZoom(),
+            markRenderDirtyAndSchedulePaint: () => {
+                this.renderDirty = true;
+                this.schedulePaint();
+            },
+            startFling: (vx, vy) => this.startFling(vx, vy),
+            dismissMenusOnDrawTap: () => {
+                if (this.lassoMenu?.isOpen()) {
+                    this.selection = [];
+                    this.lassoMenu.hide();
+                    this.emitSelection();
+                    this.schedulePaint();
                 }
-            } else {
-                // Single commit per gesture: crisp re-raster, caches, CodeMirror measure.
-                if (this.gestureDirty) this.commitZoom();
-                else { this.renderDirty = true; this.schedulePaint(); }
-            }
-        }
-
-        if (!this.focusedBoxId && wasPanned && this.touches.size === 0 && !wasPalmRejected) {
-            const age = performance.now() - this.panSample.t;
-            if (age < 80 && Math.hypot(this.panSample.vx, this.panSample.vy) > 0.05) {
-                this.startFling(this.panSample.vx, this.panSample.vy);
-            }
-        }
-        try { if (this.canvas.hasPointerCapture(event.pointerId)) this.canvas.releasePointerCapture(event.pointerId); } catch { /* best effort */ }
-
-        if (wasPalmRejected) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-
-        if (start && !wasPanned && this.touches.size === 0) {
-            const dx = Math.abs(event.clientX - start.x);
-            const dy = Math.abs(event.clientY - start.y);
-            const dt = Date.now() - start.time;
-            if (dx < 12 && dy < 12 && dt < 400) {
-                if (this.penEnabled) {
-                    // In drawing mode, tapping clears floating menus/selections but NEVER focuses editor or invokes virtual keyboard
-                    if (this.lassoMenu?.isOpen()) {
-                        this.selection = [];
-                        this.lassoMenu.hide();
-                        this.emitSelection();
-                        this.schedulePaint();
-                    }
-                    if (this.boxMenu?.isOpen()) {
-                        this.boxMenu.hide();
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    return;
+                if (this.boxMenu?.isOpen()) {
+                    this.boxMenu.hide();
                 }
-                const hits = typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function'
-                    ? document.elementsFromPoint(event.clientX, event.clientY)
-                    : [];
-                const hitBox = hits.some(el =>
-                    el.classList?.contains('apolo-space-block') ||
-                    el.classList?.contains('apolo-box-handle') ||
-                    el.closest?.('.apolo-space-block') !== null
-                );
-                if (!hitBox) {
-                    this.focusEditorAt(event.clientX, event.clientY);
-                }
-            }
-        }
+            },
+            focusEditorAt: (clientX, clientY) => this.focusEditorAt(clientX, clientY),
+            schedulePaint: () => this.schedulePaint(),
+        };
+    }
+
+    // Touch gesture handling (Pinch-to-zoom & 2-finger navigation scroll with 1-finger palm rejection)
+    private readonly onTouchDown = (event: PointerEvent): void => {
+        this.gestureInput.onTouchDown(event, this.getInputHost());
+    };
+
+    private readonly onTouchMove = (event: PointerEvent): void => {
+        this.gestureInput.onTouchMove(event, this.getInputHost());
+    };
+
+    private readonly onTouchEnd = (event: PointerEvent): void => {
+        this.gestureInput.onTouchEnd(event, this.getInputHost());
     };
 
     private localTouch(event: PointerEvent): TouchPoint {
-        const rect = this.viewport.getBoundingClientRect();
-        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+        return this.gestureInput.localTouch(event, this.viewport);
     }
 
     private startGesture(): void {
