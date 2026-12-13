@@ -332,7 +332,7 @@ export class CanvasController {
     private readonly predictor = new Predictor(12, 0.72, 5);
     private _gestureInput?: InputController;
     private get gestureInput(): InputController { return this._gestureInput ??= new InputController(); }
-    private get touches() { return this.gestureInput.touches; }
+    private touches = new Map<number, TouchPoint>();
     private _renderer?: InkRenderer;
     private get renderer(): InkRenderer { return this._renderer ??= new InkRenderer(); }
     private get strokeCache(): StrokeCache { return this.renderer.strokeCache; }
