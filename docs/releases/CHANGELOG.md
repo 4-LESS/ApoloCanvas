@@ -1,5 +1,11 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Fase 3D
+
+- **0.3.0 · Build `6a53995da68a` (Bloque A · 3D.1–3D.3)**. Aislamiento por documento de `BoxRegistry` mediante `BoxRegistryManager` con conteo de referencias, soporte de renombrado y cero colecciones estáticas mutables.
+- Editor CodeMirror (`editorInfoField`), modo lectura (`ctx.sourcePath`) y `PersistenceQueue` resuelven ahora el registro de cajas correspondiente a cada nota sin contaminar entre documentos con el mismo `boxId`.
+- 609 pruebas aprobadas y 0 ciclos estáticos de ejecución.
+
 ## Sin publicar · Fase 3C
 
 - **0.3.0 · Build `4467404ac803`**. [Fase 3C](../architecture/PHASE_3C_PLAN.md) con historial por vista, contratos del motor acotados y módulos separados para espacios, paneles, favoritos, comandos, migraciones y conexión de Live Sync.

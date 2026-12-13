@@ -101,6 +101,10 @@ Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completa
 
 El [Plan 3C](../architecture/PHASE_3C_PLAN.md) se completó hasta 3C.11 con 602 pruebas aprobadas, cero ciclos estáticos de ejecución y build reproducible `4467404ac803`. Queda la [validación en tablet](../releases/TABLET_TESTS.md).
 
+## Fase 3D · Aislamiento de cajas y persistencia SVG
+
+En ejecución según [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md). Bloque A (3D.1–3D.3) completado con 609 pruebas aprobadas, 0 colecciones estáticas en `BoxRegistry`, 0 ciclos estáticos y build `6a53995da68a`.
+
 ## Fase 4 · Preparación de versión estable
 
 - [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](../../README.md). Crear el [registro de cambios](../releases/CHANGELOG.md).

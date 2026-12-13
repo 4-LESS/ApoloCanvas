@@ -5,19 +5,20 @@ import { applySpaceMutationToMarkdown } from '../src/editor/ApoloSpaceExtension.
 import { sanitizeNormalizedPoint } from '../src/engine/anchoring/InkBoundary.ts';
 
 describe('Paso c2: Cajas de dibujo, Confinamiento, Crecimiento y Handle Menu', () => {
+    const boxRegistry = new BoxRegistry();
     it('BoxRegistry maintains heights and grid visibility across instances', () => {
-        BoxRegistry.clear();
-        assert.equal(BoxRegistry.getHeight('box-123'), undefined);
-        assert.equal(BoxRegistry.isGridVisible('box-123'), true); // default true
+        boxRegistry.clear();
+        assert.equal(boxRegistry.getHeight('box-123'), undefined);
+        assert.equal(boxRegistry.isGridVisible('box-123'), true); // default true
 
-        BoxRegistry.setHeight('box-123', 350);
-        BoxRegistry.setGridVisible('box-123', false);
+        boxRegistry.setHeight('box-123', 350);
+        boxRegistry.setGridVisible('box-123', false);
 
-        assert.equal(BoxRegistry.getHeight('box-123'), 350);
-        assert.equal(BoxRegistry.isGridVisible('box-123'), false);
+        assert.equal(boxRegistry.getHeight('box-123'), 350);
+        assert.equal(boxRegistry.isGridVisible('box-123'), false);
 
-        BoxRegistry.setGridVisible('box-123', true);
-        assert.equal(BoxRegistry.isGridVisible('box-123'), true);
+        boxRegistry.setGridVisible('box-123', true);
+        assert.equal(boxRegistry.isGridVisible('box-123'), true);
     });
 
     it('Local box coordinates map strictly to [0, 1] within box width and confine top edge', () => {
@@ -120,14 +121,14 @@ describe('Paso c2: Cajas de dibujo, Confinamiento, Crecimiento y Handle Menu', (
     });
 
     it('Paso c3: BoxRegistry manages snap state and grid step aligns with column width / density', () => {
-        BoxRegistry.clear();
-        assert.equal(BoxRegistry.isSnapActive('box-snap'), false); // default false
+        boxRegistry.clear();
+        assert.equal(boxRegistry.isSnapActive('box-snap'), false); // default false
 
-        BoxRegistry.setSnapActive('box-snap', true);
-        assert.equal(BoxRegistry.isSnapActive('box-snap'), true);
+        boxRegistry.setSnapActive('box-snap', true);
+        assert.equal(boxRegistry.isSnapActive('box-snap'), true);
 
-        BoxRegistry.setSnapActive('box-snap', false);
-        assert.equal(BoxRegistry.isSnapActive('box-snap'), false);
+        boxRegistry.setSnapActive('box-snap', false);
+        assert.equal(boxRegistry.isSnapActive('box-snap'), false);
 
         // Step calculation test: width / density
         const contentWidth = 768; // tablet viewport
@@ -137,33 +138,33 @@ describe('Paso c2: Cajas de dibujo, Confinamiento, Crecimiento y Handle Menu', (
     });
 
     it('Paso c3: BoxRegistry manages full box appearance (gridStyle, bgTheme, accentColor, gridDensity)', () => {
-        BoxRegistry.clear();
-        assert.equal(BoxRegistry.getGridStyle('box-app'), 'dots'); // default dots
-        assert.equal(BoxRegistry.getBgTheme('box-app'), 'default');
-        assert.equal(BoxRegistry.getAccentColor('box-app'), 'purple');
-        assert.equal(BoxRegistry.getGridDensity('box-app'), 32);
+        boxRegistry.clear();
+        assert.equal(boxRegistry.getGridStyle('box-app'), 'dots'); // default dots
+        assert.equal(boxRegistry.getBgTheme('box-app'), 'default');
+        assert.equal(boxRegistry.getAccentColor('box-app'), 'purple');
+        assert.equal(boxRegistry.getGridDensity('box-app'), 32);
 
         // Customize appearance
-        BoxRegistry.setGridStyle('box-app', 'grid');
-        BoxRegistry.setBgTheme('box-app', 'pitch-black');
-        BoxRegistry.setAccentColor('box-app', 'emerald');
-        BoxRegistry.setGridDensity('box-app', 40);
+        boxRegistry.setGridStyle('box-app', 'grid');
+        boxRegistry.setBgTheme('box-app', 'pitch-black');
+        boxRegistry.setAccentColor('box-app', 'emerald');
+        boxRegistry.setGridDensity('box-app', 40);
 
-        assert.equal(BoxRegistry.getGridStyle('box-app'), 'grid');
-        assert.equal(BoxRegistry.getBgTheme('box-app'), 'pitch-black');
-        assert.equal(BoxRegistry.getAccentColor('box-app'), 'emerald');
-        assert.equal(BoxRegistry.getGridDensity('box-app'), 40);
+        assert.equal(boxRegistry.getGridStyle('box-app'), 'grid');
+        assert.equal(boxRegistry.getBgTheme('box-app'), 'pitch-black');
+        assert.equal(boxRegistry.getAccentColor('box-app'), 'emerald');
+        assert.equal(boxRegistry.getGridDensity('box-app'), 40);
 
         // None grid style sets gridVisible to false
-        BoxRegistry.setGridStyle('box-app', 'none');
-        assert.equal(BoxRegistry.getGridStyle('box-app'), 'none');
-        assert.equal(BoxRegistry.isGridVisible('box-app'), false);
+        boxRegistry.setGridStyle('box-app', 'none');
+        assert.equal(boxRegistry.getGridStyle('box-app'), 'none');
+        assert.equal(boxRegistry.isGridVisible('box-app'), false);
     });
 
     it('Strict vertical clipping confines ink rect to box height rather than document void', () => {
-        BoxRegistry.clear();
-        BoxRegistry.setHeight('box-clip', 280);
-        const boxHeight = BoxRegistry.getHeight('box-clip');
+        boxRegistry.clear();
+        boxRegistry.setHeight('box-clip', 280);
+        const boxHeight = boxRegistry.getHeight('box-clip');
         assert.equal(boxHeight, 280);
 
         // Clip rect must use exact boxHeight, never infinite 100000px
@@ -210,25 +211,25 @@ describe('Paso c2: Cajas de dibujo, Confinamiento, Crecimiento y Handle Menu', (
     });
 
     it('BoxRegistry manages per-box isolation, borderOutline toggle, and customBgColor', () => {
-        BoxRegistry.clear();
-        assert.equal(BoxRegistry.isBorderOutline('box-1'), false);
-        assert.equal(BoxRegistry.isBorderOutline('box-2'), false);
+        boxRegistry.clear();
+        assert.equal(boxRegistry.isBorderOutline('box-1'), false);
+        assert.equal(boxRegistry.isBorderOutline('box-2'), false);
 
         // Turn on 1px outline for box-1 only
-        BoxRegistry.setBorderOutline('box-1', true);
-        assert.equal(BoxRegistry.isBorderOutline('box-1'), true);
-        assert.equal(BoxRegistry.isBorderOutline('box-2'), false); // box-2 remains off
+        boxRegistry.setBorderOutline('box-1', true);
+        assert.equal(boxRegistry.isBorderOutline('box-1'), true);
+        assert.equal(boxRegistry.isBorderOutline('box-2'), false); // box-2 remains off
 
         // Change accent color on box-1 only
-        BoxRegistry.setAccentColor('box-1', 'emerald');
-        BoxRegistry.setAccentColor('box-2', 'purple');
-        assert.equal(BoxRegistry.getAccentColor('box-1'), 'emerald');
-        assert.equal(BoxRegistry.getAccentColor('box-2'), 'purple');
+        boxRegistry.setAccentColor('box-1', 'emerald');
+        boxRegistry.setAccentColor('box-2', 'purple');
+        assert.equal(boxRegistry.getAccentColor('box-1'), 'emerald');
+        assert.equal(boxRegistry.getAccentColor('box-2'), 'purple');
 
         // Custom background color on box-1
-        BoxRegistry.setCustomBgColor('box-1', '#18181b');
-        assert.equal(BoxRegistry.getCustomBgColor('box-1'), '#18181b');
-        assert.equal(BoxRegistry.getCustomBgColor('box-2'), undefined);
+        boxRegistry.setCustomBgColor('box-1', '#18181b');
+        assert.equal(boxRegistry.getCustomBgColor('box-1'), '#18181b');
+        assert.equal(boxRegistry.getCustomBgColor('box-2'), undefined);
     });
 });
 

@@ -7,5 +7,5 @@
   "description": "Tinta y diagramas con S-Pen. Fase 3 · Arquitectura modular y Live Sync Tailscale.",
   "author": "Apolo Canvas contributors",
   "isDesktopOnly": false,
-  "build": "f386eef50f5b"
+  "build": "6a53995da68a"
 }

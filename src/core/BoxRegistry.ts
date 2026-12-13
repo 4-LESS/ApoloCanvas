@@ -266,36 +266,6 @@ export class BoxRegistry {
         this.customBgColors.clear();
         this.listeners.clear();
     }
-
-    // -------------------------------------------------------------------------
-    // Temporary static bridge for unmigrated callers (removed in 3D.3)
-    // -------------------------------------------------------------------------
-    private static readonly legacyDefault = new BoxRegistry();
-
-    static onChange(listener: () => void): () => void { return this.legacyDefault.onChange(listener); }
-    static setHeight(boxId: string, height: number): void { this.legacyDefault.setHeight(boxId, height); }
-    static getHeight(boxId: string): number | undefined { return this.legacyDefault.getHeight(boxId); }
-    static setGridVisible(boxId: string, visible: boolean): void { this.legacyDefault.setGridVisible(boxId, visible); }
-    static isGridVisible(boxId: string): boolean { return this.legacyDefault.isGridVisible(boxId); }
-    static setSnapActive(boxId: string, active: boolean): void { this.legacyDefault.setSnapActive(boxId, active); }
-    static isSnapActive(boxId: string): boolean { return this.legacyDefault.isSnapActive(boxId); }
-    static setGridStyle(boxId: string, style: BoxGridStyle): void { this.legacyDefault.setGridStyle(boxId, style); }
-    static getGridStyle(boxId: string): BoxGridStyle { return this.legacyDefault.getGridStyle(boxId); }
-    static setDefaultBgTheme(theme: BoxBgTheme): void { this.legacyDefault.setDefaultBgTheme(theme); }
-    static getDefaultBgTheme(): BoxBgTheme { return this.legacyDefault.getDefaultBgTheme(); }
-    static updateAllBgThemes(theme: BoxBgTheme): void { this.legacyDefault.updateAllBgThemes(theme); }
-    static getKnownBoxIds(): string[] { return this.legacyDefault.getKnownBoxIds(); }
-    static setBgTheme(boxId: string, theme: BoxBgTheme): void { this.legacyDefault.setBgTheme(boxId, theme); }
-    static getBgTheme(boxId: string): BoxBgTheme { return this.legacyDefault.getBgTheme(boxId); }
-    static setCustomBgColor(boxId: string, color: string): void { this.legacyDefault.setCustomBgColor(boxId, color); }
-    static getCustomBgColor(boxId: string): string | undefined { return this.legacyDefault.getCustomBgColor(boxId); }
-    static setAccentColor(boxId: string, accent: BoxAccentColor): void { this.legacyDefault.setAccentColor(boxId, accent); }
-    static getAccentColor(boxId: string): BoxAccentColor { return this.legacyDefault.getAccentColor(boxId); }
-    static setGridDensity(boxId: string, density: number): void { this.legacyDefault.setGridDensity(boxId, density); }
-    static getGridDensity(boxId: string): number { return this.legacyDefault.getGridDensity(boxId); }
-    static setBorderOutline(boxId: string, outline: boolean): void { this.legacyDefault.setBorderOutline(boxId, outline); }
-    static isBorderOutline(boxId: string): boolean { return this.legacyDefault.isBorderOutline(boxId); }
-    static clear(): void { this.legacyDefault.clear(); }
 }
 
 interface ManagedRegistryEntry {

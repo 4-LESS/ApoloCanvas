@@ -40,27 +40,27 @@ import type { PageDocument, Point, StrokeElement } from '../src/core/types.ts';
 describe('Code Review Fixes Verification', () => {
     describe('Issue 1 & 3: BoxRegistry Synchronization & Widget Snapshot Equality', () => {
         test('BoxRegistry.onChange fires listeners on height and style mutations', () => {
-            BoxRegistry.clear();
+            const reg = new BoxRegistry();
             let changeCount = 0;
-            const unsubscribe = BoxRegistry.onChange(() => {
+            const unsubscribe = reg.onChange(() => {
                 changeCount++;
             });
 
-            BoxRegistry.setHeight('box-sync-1', 250);
+            reg.setHeight('box-sync-1', 250);
             assert.strictEqual(changeCount, 1);
 
             // Same value does not redundantly fire listener
-            BoxRegistry.setHeight('box-sync-1', 250);
+            reg.setHeight('box-sync-1', 250);
             assert.strictEqual(changeCount, 1);
 
-            BoxRegistry.setGridStyle('box-sync-1', 'grid');
+            reg.setGridStyle('box-sync-1', 'grid');
             assert.strictEqual(changeCount, 2);
 
-            BoxRegistry.setBgTheme('box-sync-1', 'pitch-black');
+            reg.setBgTheme('box-sync-1', 'pitch-black');
             assert.strictEqual(changeCount, 3);
 
             unsubscribe();
-            BoxRegistry.setHeight('box-sync-1', 300);
+            reg.setHeight('box-sync-1', 300);
             assert.strictEqual(changeCount, 3, 'Unsubscribed listener must not be called');
         });
 
@@ -863,41 +863,41 @@ describe('Code Review Fixes Verification', () => {
         });
 
         test('Changing background theme retroactively updates all existing boxes in BoxRegistry, while accent color remains scoped', () => {
-            BoxRegistry.clear();
+            const reg = new BoxRegistry();
 
             // Set up two existing boxes with different accent colors
-            BoxRegistry.setHeight('box-1', 200);
-            BoxRegistry.setAccentColor('box-1', 'purple');
-            BoxRegistry.setBgTheme('box-1', 'default');
+            reg.setHeight('box-1', 200);
+            reg.setAccentColor('box-1', 'purple');
+            reg.setBgTheme('box-1', 'default');
 
-            BoxRegistry.setHeight('box-2', 200);
-            BoxRegistry.setAccentColor('box-2', 'amber');
-            BoxRegistry.setBgTheme('box-2', 'default');
+            reg.setHeight('box-2', 200);
+            reg.setAccentColor('box-2', 'amber');
+            reg.setBgTheme('box-2', 'default');
 
-            assert.strictEqual(BoxRegistry.getBgTheme('box-1'), 'default');
-            assert.strictEqual(BoxRegistry.getBgTheme('box-2'), 'default');
-            assert.strictEqual(BoxRegistry.getAccentColor('box-1'), 'purple');
-            assert.strictEqual(BoxRegistry.getAccentColor('box-2'), 'amber');
+            assert.strictEqual(reg.getBgTheme('box-1'), 'default');
+            assert.strictEqual(reg.getBgTheme('box-2'), 'default');
+            assert.strictEqual(reg.getAccentColor('box-1'), 'purple');
+            assert.strictEqual(reg.getAccentColor('box-2'), 'amber');
 
             // User changes plugin background theme to pitch-black (retroactive)
-            BoxRegistry.updateAllBgThemes('pitch-black');
+            reg.updateAllBgThemes('pitch-black');
 
             // Both existing boxes now reflect pitch-black retroactively
-            assert.strictEqual(BoxRegistry.getBgTheme('box-1'), 'pitch-black');
-            assert.strictEqual(BoxRegistry.getBgTheme('box-2'), 'pitch-black');
+            assert.strictEqual(reg.getBgTheme('box-1'), 'pitch-black');
+            assert.strictEqual(reg.getBgTheme('box-2'), 'pitch-black');
 
             // Accent colors of existing boxes are strictly preserved!
-            assert.strictEqual(BoxRegistry.getAccentColor('box-1'), 'purple', 'box-1 accent color must not change');
-            assert.strictEqual(BoxRegistry.getAccentColor('box-2'), 'amber', 'box-2 accent color must not change');
+            assert.strictEqual(reg.getAccentColor('box-1'), 'purple', 'box-1 accent color must not change');
+            assert.strictEqual(reg.getAccentColor('box-2'), 'amber', 'box-2 accent color must not change');
 
             // Newly created box can adopt new default accent color
             const defaultNewAccent = 'emerald';
-            BoxRegistry.setHeight('box-new', 200);
-            BoxRegistry.setAccentColor('box-new', defaultNewAccent);
+            reg.setHeight('box-new', 200);
+            reg.setAccentColor('box-new', defaultNewAccent);
 
-            assert.strictEqual(BoxRegistry.getAccentColor('box-new'), 'emerald');
-            assert.strictEqual(BoxRegistry.getAccentColor('box-1'), 'purple');
-            assert.strictEqual(BoxRegistry.getAccentColor('box-2'), 'amber');
+            assert.strictEqual(reg.getAccentColor('box-new'), 'emerald');
+            assert.strictEqual(reg.getAccentColor('box-1'), 'purple');
+            assert.strictEqual(reg.getAccentColor('box-2'), 'amber');
         });
 
         test('Live Preview ApoloSpaceWidget updates background styling when defaultBgTheme changes', () => {

@@ -7,6 +7,9 @@ import {
     apoloSpaceField,
     configureBoxRegistryResolver,
 } from '../src/editor/ApoloSpaceExtension.ts';
+import type { App, TFile } from 'obsidian';
+import { PersistenceQueue, renderBoxSvg } from '../src/io/PersistenceQueue.ts';
+import { createMockVault } from './helpers/mockVault.ts';
 
 describe('BoxRegistry Isolation (Phase 3D.1)', () => {
     it('isolates all attributes and listeners across notes with identical filename in different folders', () => {
@@ -201,5 +204,93 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
             leaseA.release();
             leaseB.release();
         }
+    });
+
+    it('isolates PersistenceQueue load/save box metadata between two notes with the same boxId', async () => {
+        const { vault } = createMockVault({
+            'folderA/Note.md': '<div class="apolo-space" data-apolo-space="same-box" style="height:200px;"></div>',
+            'folderB/Note.md': '<div class="apolo-space" data-apolo-space="same-box" style="height:200px;"></div>',
+        });
+        const app = { vault } as unknown as App;
+        const fileA = { path: 'folderA/Note.md', basename: 'Note', extension: 'md', parent: { path: 'folderA' } } as unknown as TFile;
+        const fileB = { path: 'folderB/Note.md', basename: 'Note', extension: 'md', parent: { path: 'folderB' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        const queue = new PersistenceQueue(app, 20);
+        queue.setBoxRegistries(manager);
+
+        const leaseA = manager.acquire(fileA);
+        const leaseB = manager.acquire(fileB);
+        leaseA.registry.setHeight('same-box', 480);
+        leaseA.registry.setBgTheme('same-box', 'pitch-black');
+        leaseB.registry.setHeight('same-box', 160);
+        leaseB.registry.setBgTheme('same-box', 'transparent');
+
+        const docA = {
+            schemaVersion: 1,
+            version: 1,
+            id: fileA.path,
+            notePath: fileA.path,
+            elements: [{
+                id: 'sA',
+                type: 'stroke' as const,
+                timestamp: 1,
+                zIndex: 1,
+                blockId: 'space:same-box',
+                points: [0.1, 0.1, 0.5, 0, 0.2, 0.2, 0.5, 10],
+                style: { color: '#ff0000', width: 2, opacity: 1, pattern: 'solid' as const },
+                bounds: { minX: 0.1, maxX: 0.2, minY: 0.1, maxY: 0.2 },
+            }],
+            boxes: { 'same-box': leaseA.registry.exportBoxMetadata('same-box') },
+            createdAt: 1,
+            updatedAt: 1,
+        };
+        const docB = {
+            schemaVersion: 1,
+            version: 1,
+            id: fileB.path,
+            notePath: fileB.path,
+            elements: [{
+                id: 'sB',
+                type: 'stroke' as const,
+                timestamp: 2,
+                zIndex: 1,
+                blockId: 'space:same-box',
+                points: [0.4, 0.4, 0.5, 0, 0.6, 0.6, 0.5, 10],
+                style: { color: '#0000ff', width: 2, opacity: 1, pattern: 'solid' as const },
+                bounds: { minX: 0.4, maxX: 0.6, minY: 0.4, maxY: 0.6 },
+            }],
+            boxes: { 'same-box': leaseB.registry.exportBoxMetadata('same-box') },
+            createdAt: 2,
+            updatedAt: 2,
+        };
+
+        queue.enqueue(docA, fileA, fileA.path);
+        queue.enqueue(docB, fileB, fileB.path);
+        await queue.flush(fileA.path);
+        await queue.flush(fileB.path);
+
+        // Reload into a fresh manager and confirm each note hydrates ONLY its own registry
+        const freshManager = new BoxRegistryManager();
+        const freshQueue = new PersistenceQueue(app, 20);
+        freshQueue.setBoxRegistries(freshManager);
+
+        await freshQueue.loadDocumentForNote(fileA);
+        await freshQueue.loadDocumentForNote(fileB);
+
+        assert.equal(freshManager.peek(fileA)?.getHeight('same-box'), 480);
+        assert.equal(freshManager.peek(fileA)?.getBgTheme('same-box'), 'pitch-black');
+        assert.equal(freshManager.peek(fileB)?.getHeight('same-box'), 160);
+        assert.equal(freshManager.peek(fileB)?.getBgTheme('same-box'), 'transparent');
+
+        // Pure renderBoxSvg uses explicit metadata without any global static state
+        const svg = renderBoxSvg('same-box', [], 800, 160, { bgTheme: 'graphite', gridStyle: 'ruled' });
+        assert.ok(svg.includes('#27272a'));
+
+        leaseA.release();
+        leaseB.release();
+        freshManager.clear();
+        assert.equal(manager.activeDocumentCount, 0);
+        assert.equal(freshManager.activeDocumentCount, 0);
     });
 });

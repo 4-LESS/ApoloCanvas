@@ -15,7 +15,7 @@ import type {
     Point,
     StrokeElement,
 } from '../core/types.ts';
-import { BoxRegistry } from '../core/BoxRegistry.ts';
+import type { BoxRegistryManager } from '../core/BoxRegistry.ts';
 import { normalizeBoxId, parseApoloSpaceBlock, parseApoloSpaceHtml, scanApoloSpaceLines } from '../editor/space/SpaceMarkup.ts';
 import { getPenPlugin, type PenSvgOutput } from '../engine/pens/index.ts';
 import {
@@ -331,6 +331,7 @@ export class PersistenceQueue {
     private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
     private readonly cachedBoxInputStamp = new Map<string, string>();
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
+    private boxRegistries?: BoxRegistryManager;
     private readonly app: App;
     private readonly cacheByPageId = new Map<string, PageDocument>();
     private readonly viewPaths = new Map<string, string>();
@@ -405,6 +406,7 @@ export class PersistenceQueue {
     getCentralAssetsDir(): string { return this.centralAssetsDir; }
     /** @deprecated Disabled in v2: notes always remain flat Markdown files to stay Make.md-compatible. */
     setAutoBundleNoteFolder(_enabled: boolean): void { /* no-op */ }
+    setBoxRegistries(manager: BoxRegistryManager): void { this.boxRegistries = manager; }
     setOnPersistComplete(cb?: (mdPath: string, manifestPath: string) => void): void { this.onPersistComplete = cb; }
     isInternalRename(oldPath: string, newPath?: string): boolean {
         return this.internalRenamePaths.has(oldPath) || (newPath ? this.internalRenamePaths.has(newPath) : false);
@@ -800,21 +802,15 @@ export class PersistenceQueue {
                         accentColor: boxData.accentColor,
                         borderOutline: boxData.borderOutline,
                     };
-                    BoxRegistry.setHeight(boxId, boxData.height);
-                    if (boxData.gridVisible !== undefined) BoxRegistry.setGridVisible(boxId, boxData.gridVisible);
-                    if (boxData.gridStyle) BoxRegistry.setGridStyle(boxId, boxData.gridStyle);
-                    if (boxData.gridDensity) BoxRegistry.setGridDensity(boxId, boxData.gridDensity);
-                    if (boxData.snapToGrid !== undefined) BoxRegistry.setSnapActive(boxId, boxData.snapToGrid);
-                    if (boxData.bgTheme) BoxRegistry.setBgTheme(boxId, boxData.bgTheme);
-                    if (boxData.customBgColor !== undefined) BoxRegistry.setCustomBgColor(boxId, boxData.customBgColor);
-                    if (boxData.accentColor) BoxRegistry.setAccentColor(boxId, boxData.accentColor);
-                    if (boxData.borderOutline !== undefined) BoxRegistry.setBorderOutline(boxId, boxData.borderOutline);
                     if (boxData.elements) {
                         boxElements.push(...boxData.elements);
                     }
                 } catch (err) {
                     console.error(`[ApoloCanvas] Could not read box SVG ${boxSvgFile}:`, err);
                 }
+            }
+            if (this.boxRegistries && Object.keys(boxesMeta).length > 0) {
+                this.boxRegistries.getOrCreate(file).hydrateFromMetadata(boxesMeta);
             }
         }
 
@@ -1164,18 +1160,19 @@ export class PersistenceQueue {
 
     private buildBoxRenderMeta(document: PageDocument, boxId: string): BoxSvgRenderMeta {
         const meta = document.boxes?.[boxId];
-        const boxH = meta?.height ?? BoxRegistry.getHeight(boxId) ?? 280;
+        const reg = document.notePath ? this.boxRegistries?.peek(document.notePath) : undefined;
+        const boxH = meta?.height ?? reg?.getHeight(boxId) ?? 280;
         return {
             height: boxH,
             lastTop: meta?.lastTop,
-            gridVisible: meta?.gridVisible ?? BoxRegistry.isGridVisible(boxId),
-            gridStyle: meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId),
-            gridDensity: meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId),
-            snapToGrid: meta?.snapToGrid ?? BoxRegistry.isSnapActive(boxId),
-            bgTheme: meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId),
-            customBgColor: meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId),
-            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
-            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
+            gridVisible: meta?.gridVisible ?? reg?.isGridVisible(boxId) ?? true,
+            gridStyle: meta?.gridStyle ?? reg?.getGridStyle(boxId) ?? 'dots',
+            gridDensity: meta?.gridDensity ?? reg?.getGridDensity(boxId) ?? 32,
+            snapToGrid: meta?.snapToGrid ?? reg?.isSnapActive(boxId) ?? false,
+            bgTheme: meta?.bgTheme ?? reg?.getBgTheme(boxId) ?? 'default',
+            customBgColor: meta?.customBgColor ?? reg?.getCustomBgColor(boxId),
+            accentColor: meta?.accentColor ?? reg?.getAccentColor(boxId) ?? 'purple',
+            borderOutline: meta?.borderOutline ?? reg?.isBorderOutline(boxId) ?? false,
         };
     }
 
@@ -1349,13 +1346,13 @@ export function renderBoxSvg(
 ): string {
     const scale = width;
     let gridDef = '';
-    const gridStyle = meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId);
-    const density = meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId) ?? 32;
+    const gridStyle = meta?.gridStyle ?? 'dots';
+    const density = meta?.gridDensity ?? 32;
     const step = Math.round((width / density) * 100) / 100;
     const safeBoxId = sanitizeBoxId(boxId);
 
-    const bgTheme = meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId);
-    const customBg = meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId);
+    const bgTheme = meta?.bgTheme ?? 'default';
+    const customBg = meta?.customBgColor;
     const isDark = resolveRenderBoxDarkTheme(meta);
     let bgFill = 'transparent';
     if (customBg) {
@@ -1386,14 +1383,14 @@ export function renderBoxSvg(
             boxId,
             height,
             ...(meta?.lastTop !== undefined ? { lastTop: meta.lastTop } : {}),
-            gridVisible: meta?.gridVisible ?? BoxRegistry.isGridVisible(boxId),
+            gridVisible: meta?.gridVisible ?? true,
             gridStyle,
             gridDensity: density,
-            snapToGrid: meta?.snapToGrid ?? BoxRegistry.isSnapActive(boxId),
+            snapToGrid: meta?.snapToGrid ?? false,
             bgTheme,
             ...(customBg ? { customBgColor: customBg } : {}),
-            accentColor: meta?.accentColor ?? BoxRegistry.getAccentColor(boxId),
-            borderOutline: meta?.borderOutline ?? BoxRegistry.isBorderOutline(boxId),
+            accentColor: meta?.accentColor ?? 'purple',
+            borderOutline: meta?.borderOutline ?? false,
             elements: stripTransientElementProps(elements),
         };
         recordAttr = ` data-apolo-box-record="${escapeXml(JSON.stringify(recordPayload))}"`;
@@ -1460,10 +1457,10 @@ export function computeBoxPreviewSvgHash(
     height: number,
     meta?: BoxSvgRenderMeta,
 ): string {
-    const gridStyle = meta?.gridStyle ?? BoxRegistry.getGridStyle(boxId);
-    const density = meta?.gridDensity ?? BoxRegistry.getGridDensity(boxId) ?? 32;
-    const bgTheme = meta?.bgTheme ?? BoxRegistry.getBgTheme(boxId);
-    const customBg = meta?.customBgColor ?? BoxRegistry.getCustomBgColor(boxId);
+    const gridStyle = meta?.gridStyle ?? 'dots';
+    const density = meta?.gridDensity ?? 32;
+    const bgTheme = meta?.bgTheme ?? 'default';
+    const customBg = meta?.customBgColor;
     const isDark = resolveRenderBoxDarkTheme(meta);
 
     let hash = 0x811c9dc5;

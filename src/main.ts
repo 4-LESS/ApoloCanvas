@@ -163,6 +163,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             this.eventBus.emit('save:status', count > 0, Date.now());
         });
         this.persistence.setCentralAssetsDir(this.settings.centralAssetsDir);
+        this.persistence.setBoxRegistries(this.boxRegistries);
         this.persistence.setOnPersistComplete(() => this.apnoteWorkspace?.scheduleCloaking());
         this.boxRegistries.setDefaultBgTheme(this.settings.defaultBoxBgTheme || 'default');
 

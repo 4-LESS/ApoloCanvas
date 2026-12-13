@@ -281,9 +281,6 @@ describe('(d) Exportador SVG companion por caja y (e) Modo lectura integral', ()
     });
 
     test('renderBoxSvg generates responsive SVG with grid pattern and strokes', () => {
-        BoxRegistry.setGridStyle('box-test-svg', 'grid');
-        BoxRegistry.setGridDensity('box-test-svg', 32);
-
         const stroke: StrokeElement = {
             id: 's-svg',
             type: 'stroke',
@@ -295,7 +292,7 @@ describe('(d) Exportador SVG companion por caja y (e) Modo lectura integral', ()
             bounds: { minX: 0.1, maxX: 0.5, minY: 0.1, maxY: 0.5 },
         };
 
-        const svg = renderBoxSvg('box-test-svg', [stroke], 800, 240);
+        const svg = renderBoxSvg('box-test-svg', [stroke], 800, 240, { gridStyle: 'grid', gridDensity: 32 });
         assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
         assert.ok(svg.includes('viewBox="0 0 800 240"'));
         assert.ok(svg.includes('pattern id="apolo-grid-box-test-svg"'));

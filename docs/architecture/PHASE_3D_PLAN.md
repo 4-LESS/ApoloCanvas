@@ -1,6 +1,6 @@
 # Fase 3D propuesta · Aislamiento de cajas y persistencia SVG
 
-**Estado** · Plan sin implementar. Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
+**Estado** · En ejecución (Bloque A completado: 3D.1–3D.3). Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
 
 ## Evidencia y alcance
 
@@ -16,7 +16,7 @@ El grafo ampliado de 3C registra 40 aristas para BoxRegistry y 66 para Persisten
 |---|---|---|
 | [x] 3D.1 | `refactor(boxes): scope registry state to documents` · Reproducir primero la colisión con dos notas de igual nombre en carpetas distintas y el mismo boxId. Introducir registros de instancia, suscripción y liberación por consumidor. Mantener la preferencia global separada de valores por caja. | 607/607 pruebas (`tests/BoxRegistryIsolation.test.ts`), build `eff94f258b94`, 0 ciclos estáticos (`BoxRegistry` instanciable + `BoxRegistryManager` con conteo de referencias y rename; puente estático temporal a retirar en 3D.3). |
 | [x] 3D.2 | `fix(boxes): resolve editor and reading state by source note` · Conectar CanvasController, BoxController, DrawingSession, Focus, SpaceDecorations, SpaceWidget y SpaceSyncController. En lectura resolver documento y registro desde ctx.sourcePath. Acotar selectores DOM a cada vista. | 608/608 pruebas, build `f386eef50f5b`, 0 ciclos estáticos (`editorInfoField` + `BoxRegistryManager` en CM6/lectura, aislamiento verificado entre dos notas CM6 con mismo `boxId`). |
-| [ ] 3D.3 | `fix(persistence): isolate pending box writes by document` · Hidratar el registro correcto al cargar. Capturar metadatos del documento al encolar y resolver destino de escrituras ante rename. Descartar respuestas obsoletas al cambiar de sesión. Retirar cualquier puente estático temporal. | Retrasar I/O y alternar A → B → A. Renombrar A con una escritura pendiente, cerrar y reabrir ambas. Comparar Markdown, SVG y metadatos persistidos. Probar descarga del plugin, Live Sync simulado y ausencia de listeners residuales. |
+| [x] 3D.3 | `fix(persistence): isolate pending box writes by document` · Hidratar el registro correcto al cargar. Capturar metadatos del documento al encolar y resolver destino de escrituras ante rename. Descartar respuestas obsoletas al cambiar de sesión. Retirar cualquier puente estático temporal. | 609/609 pruebas (`tests/BoxRegistryIsolation.test.ts` + suites de cajas/lazo/review migradas), build `6a53995da68a`, 0 colecciones estáticas en `BoxRegistry`, 0 ciclos estáticos. `PersistenceQueue` hidrata por nota y usa metadatos explícitos sin consultar estado global. |
 
 Migrar cada ruta de lectura junto con su escritura. Si un paso intermedio necesita dos fuentes de verdad, unirlo al siguiente en un commit funcional. El bloque A se puede entregar por sí solo.
 
