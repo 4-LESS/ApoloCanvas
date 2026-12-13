@@ -405,4 +405,128 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
         lease2.release();
         assert.equal(manager.size, 0);
     });
+
+    it('3D.9: snapshots complete box metadata at stage() so later registry mutations or disposal never alter a pending write', async () => {
+        const { vault } = createMockVault({
+            'StageTest.md': '<div class="apolo-space" data-apolo-space="box-stage" style="height:200px;"></div>',
+        });
+        const app = { vault } as unknown as App;
+        const file = { path: 'StageTest.md', basename: 'StageTest', extension: 'md', parent: { path: '' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        const queue = new PersistenceQueue(app, 50);
+        queue.setBoxRegistries(manager);
+
+        const lease = manager.acquire(file);
+        lease.registry.setHeight('box-stage', 360);
+        lease.registry.setBgTheme('box-stage', 'pitch-black');
+        lease.registry.setGridStyle('box-stage', 'grid');
+        lease.registry.setAccentColor('box-stage', 'emerald');
+
+        // Document has ONLY partial metadata (height only — bgTheme/gridStyle/accentColor come from live registry at enqueue time)
+        const partialDoc = {
+            schemaVersion: 1 as const,
+            version: 1,
+            id: file.path,
+            notePath: file.path,
+            elements: [{
+                id: 's1',
+                type: 'stroke' as const,
+                timestamp: 1,
+                zIndex: 1,
+                blockId: 'space:box-stage',
+                points: [0.1, 0.1, 0.5, 0, 0.3, 0.3, 0.5, 16],
+                style: { color: '#ffffff', width: 2, opacity: 1, pattern: 'solid' as const },
+                bounds: { minX: 0.1, maxX: 0.3, minY: 0.1, maxY: 0.3 },
+            }],
+            boxes: { 'box-stage': { height: 360 } },
+            createdAt: 1,
+            updatedAt: 1,
+        };
+
+        queue.enqueue(partialDoc, file, file.path);
+
+        // Mutate the live registry AFTER enqueue and then destroy it BEFORE flush
+        lease.registry.setBgTheme('box-stage', 'graphite');
+        lease.registry.setGridStyle('box-stage', 'ruled');
+        lease.release();
+        assert.equal(manager.peek(file), undefined);
+
+        // Pending write must still complete and persist the exact enqueue-time snapshot ('pitch-black', 'grid', 'emerald')
+        await queue.flush(file.path);
+
+        const freshManager = new BoxRegistryManager();
+        const freshQueue = new PersistenceQueue(app, 20);
+        freshQueue.setBoxRegistries(freshManager);
+        const freshLease = freshManager.acquire(file);
+        const loaded = await freshQueue.loadDocumentForNote(file);
+
+        assert.equal(loaded.boxes?.['box-stage']?.bgTheme, 'pitch-black');
+        assert.equal(loaded.boxes?.['box-stage']?.gridStyle, 'grid');
+        assert.equal(loaded.boxes?.['box-stage']?.accentColor, 'emerald');
+        assert.equal(freshLease.registry.getBgTheme('box-stage'), 'pitch-black');
+        assert.equal(freshLease.registry.getGridStyle('box-stage'), 'grid');
+
+        freshLease.release();
+    });
+
+    it('3D.9: renaming a note with a pending write preserves snapshotted metadata and writes to the renamed destination', async () => {
+        const { vault } = createMockVault({
+            'Original.md': '<div class="apolo-space" data-apolo-space="box-ren" style="height:200px;"></div>',
+        });
+        const app = { vault } as unknown as App;
+        const oldFile = { path: 'Original.md', basename: 'Original', extension: 'md', parent: { path: '' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        const queue = new PersistenceQueue(app, 50);
+        queue.setBoxRegistries(manager);
+
+        const lease = manager.acquire(oldFile);
+        lease.registry.setHeight('box-ren', 410);
+        lease.registry.setBgTheme('box-ren', 'pitch-black');
+
+        const doc = {
+            schemaVersion: 1 as const,
+            version: 1,
+            id: oldFile.path,
+            notePath: oldFile.path,
+            elements: [{
+                id: 's-ren',
+                type: 'stroke' as const,
+                timestamp: 1,
+                zIndex: 1,
+                blockId: 'space:box-ren',
+                points: [0.1, 0.1, 0.5, 0, 0.2, 0.2, 0.5, 16],
+                style: { color: '#ffaa00', width: 3, opacity: 1, pattern: 'solid' as const },
+                bounds: { minX: 0.1, maxX: 0.2, minY: 0.1, maxY: 0.2 },
+            }],
+            boxes: { 'box-ren': { height: 410 } },
+            createdAt: 1,
+            updatedAt: 1,
+        };
+
+        queue.enqueue(doc, oldFile, oldFile.path);
+
+        // Simulate vault rename while write is pending
+        const mdContent = await vault.adapter.read('Original.md');
+        await vault.adapter.remove('Original.md');
+        await vault.adapter.write('Renamed.md', mdContent);
+        (oldFile as any).path = 'Renamed.md';
+        (oldFile as any).basename = 'Renamed';
+        manager.rename('Original.md', 'Renamed.md', oldFile);
+        await queue.onFileRenamed('Original.md', oldFile);
+
+        const freshManager = new BoxRegistryManager();
+        const freshQueue = new PersistenceQueue(app, 20);
+        freshQueue.setBoxRegistries(freshManager);
+        const freshLease = freshManager.acquire(oldFile);
+        const reloaded = await freshQueue.loadDocumentForNote(oldFile);
+
+        assert.equal(reloaded.elements.length, 1);
+        assert.equal(reloaded.boxes?.['box-ren']?.bgTheme, 'pitch-black');
+        assert.equal(reloaded.boxes?.['box-ren']?.height, 410);
+
+        lease.release();
+        freshLease.release();
+    });
 });

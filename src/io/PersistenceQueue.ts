@@ -545,6 +545,7 @@ export class PersistenceQueue {
         })) as PageDocument;
         profile?.finish('snapshot', start);
         copy.notePath = path;
+        this.snapshotBoxesForStage(copy, file, path);
         this.cacheByPageId.set(path, copy);
         const view = normalizeVaultNotePath(pageId);
         if (view && view !== path && !/\.md$/i.test(view)) this.viewPaths.set(view, path);
@@ -1149,21 +1150,56 @@ export class PersistenceQueue {
         return { freehandElements, activeBoxes, activeSafeIds };
     }
 
+    private snapshotBoxesForStage(copy: PageDocument, file: TFile, path: string): void {
+        const reg = this.boxRegistries?.peek(file) ?? this.boxRegistries?.peek(path);
+        const boxIds = new Set<string>();
+        if (copy.boxes) {
+            for (const boxId of Object.keys(copy.boxes)) {
+                boxIds.add(boxId);
+            }
+        }
+        for (const el of copy.elements) {
+            if (typeof el.blockId === 'string' && el.blockId.startsWith('space:')) {
+                const normalized = normalizeBoxId(el.blockId.slice('space:'.length));
+                if (normalized) boxIds.add(normalized);
+            }
+        }
+        if (boxIds.size === 0) return;
+
+        const nextBoxes: Record<string, BoxMetadata> = {};
+        for (const boxId of boxIds) {
+            const meta = copy.boxes?.[boxId];
+            nextBoxes[boxId] = {
+                height: meta?.height ?? reg?.getHeight(boxId) ?? 280,
+                ...(meta?.lastTop !== undefined ? { lastTop: meta.lastTop } : {}),
+                gridVisible: meta?.gridVisible ?? reg?.isGridVisible(boxId) ?? true,
+                gridStyle: meta?.gridStyle ?? reg?.getGridStyle(boxId) ?? 'dots',
+                gridDensity: meta?.gridDensity ?? reg?.getGridDensity(boxId) ?? 32,
+                snapToGrid: meta?.snapToGrid ?? reg?.isSnapActive(boxId) ?? false,
+                bgTheme: meta?.bgTheme ?? reg?.getBgTheme(boxId) ?? 'default',
+                ...(meta?.customBgColor !== undefined
+                    ? { customBgColor: meta.customBgColor }
+                    : (reg?.getCustomBgColor(boxId) !== undefined ? { customBgColor: reg.getCustomBgColor(boxId) } : {})),
+                accentColor: meta?.accentColor ?? reg?.getAccentColor(boxId) ?? 'purple',
+                borderOutline: meta?.borderOutline ?? reg?.isBorderOutline(boxId) ?? false,
+            };
+        }
+        copy.boxes = nextBoxes;
+    }
+
     private buildBoxRenderMeta(document: PageDocument, boxId: string): BoxSvgRenderMeta {
         const meta = document.boxes?.[boxId];
-        const reg = document.notePath ? this.boxRegistries?.peek(document.notePath) : undefined;
-        const boxH = meta?.height ?? reg?.getHeight(boxId) ?? 280;
         return {
-            height: boxH,
+            height: meta?.height ?? 280,
             lastTop: meta?.lastTop,
-            gridVisible: meta?.gridVisible ?? reg?.isGridVisible(boxId) ?? true,
-            gridStyle: meta?.gridStyle ?? reg?.getGridStyle(boxId) ?? 'dots',
-            gridDensity: meta?.gridDensity ?? reg?.getGridDensity(boxId) ?? 32,
-            snapToGrid: meta?.snapToGrid ?? reg?.isSnapActive(boxId) ?? false,
-            bgTheme: meta?.bgTheme ?? reg?.getBgTheme(boxId) ?? 'default',
-            customBgColor: meta?.customBgColor ?? reg?.getCustomBgColor(boxId),
-            accentColor: meta?.accentColor ?? reg?.getAccentColor(boxId) ?? 'purple',
-            borderOutline: meta?.borderOutline ?? reg?.isBorderOutline(boxId) ?? false,
+            gridVisible: meta?.gridVisible ?? true,
+            gridStyle: meta?.gridStyle ?? 'dots',
+            gridDensity: meta?.gridDensity ?? 32,
+            snapToGrid: meta?.snapToGrid ?? false,
+            bgTheme: meta?.bgTheme ?? 'default',
+            customBgColor: meta?.customBgColor,
+            accentColor: meta?.accentColor ?? 'purple',
+            borderOutline: meta?.borderOutline ?? false,
             isDarkTheme: resolveDomDarkTheme(),
         };
     }
