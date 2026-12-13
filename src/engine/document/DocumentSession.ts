@@ -125,23 +125,41 @@ function contains(bounds: BoundingBox, x: number, y: number, padding: number): b
  * selection, clipboard, eraser, connector bindings, persistence metadata, and `LiveSyncSession` (Phase 3.5).
  */
 export class DocumentSession {
-    document: PageDocument;
-    readonly history = new HistoryManager(30);
+    private readonly shared: {
+        document: PageDocument;
+        history: HistoryManager;
+        liveSync: LiveSyncSession | null;
+        views: Set<DocumentSession>;
+    };
+    onSiblingChange?: () => void;
+    get document(): PageDocument { return this.shared.document; }
+    get history(): HistoryManager { return this.shared.history; }
+    get liveSync(): LiveSyncSession | null { return this.shared.liveSync; }
+    set liveSync(value: LiveSyncSession | null) { this.shared.liveSync = value; }
+
+    notifySiblings(): void {
+        for (const view of this.shared.views) {
+            if (view !== this) view.onSiblingChange?.();
+        }
+    }
     readonly index = new SpatialGrid();
     selection: CanvasElement[] = [];
     clipboard: CanvasElement[] = [];
-    liveSync: LiveSyncSession | null = null;
     activeLiveStrokeId = '';
     liveSyncBeforeElements: CanvasElement[] | null = null;
     lastShapeStyleEdit = { at: 0, key: '' };
 
-    constructor(document?: PageDocument) {
-        this.document = document ?? createEmptyDocument();
+    constructor(document?: PageDocument, sibling?: DocumentSession) {
+        this.shared = sibling?.shared ?? {
+            document: document ?? createEmptyDocument(), history: new HistoryManager(30),
+            liveSync: null, views: new Set<DocumentSession>(),
+        };
+        this.shared.views.add(this);
         this.document.elements ??= [];
     }
 
     replaceDocument(nextDoc: PageDocument): void {
-        this.document = nextDoc;
+        this.shared.document = nextDoc;
         this.document.elements ??= [];
         this.history.clear();
         this.selection = [];
@@ -932,6 +950,7 @@ export class DocumentSession {
             this.liveSync.emitLocalElementsDiff(before, this.document.elements);
         }
         this.document.updatedAt = Date.now();
+        this.notifySiblings();
         if (this.liveSync?.shouldSuppressVaultWrites) {
             return;
         }
@@ -999,15 +1018,20 @@ export class DocumentSession {
         if (needsFullRepaint) host.markRenderDirty(true);
         if (touchedSurface) host.schedulePaint();
         if (shouldPersist) this.persistSoon(host);
+        else if (touchedSurface) this.notifySiblings();
         host.publishHistory(this.canUndo(), this.canRedo());
     }
 
     destroy(): void {
-        this.history.clear();
+        this.shared.views.delete(this);
+        this.onSiblingChange = undefined;
+        if (!this.shared.views.size) {
+            this.history.clear();
+            this.liveSync = null;
+        }
         this.index.clear();
         this.selection = [];
         this.clipboard = [];
-        this.liveSync = null;
         this.activeLiveStrokeId = '';
         this.liveSyncBeforeElements = null;
     }

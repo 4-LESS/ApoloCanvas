@@ -907,7 +907,8 @@ export default class ApoloCanvasPlugin extends Plugin {
 
             const { view, file, mode, scroller } = target;
             const pageId = file.path;
-            const documentModel = inMemoryDocsByPath.get(file.path) ?? (await this.persistence.loadDocumentForNote(file));
+            const sibling = Array.from(this.leafControllers.values()).find(entry => entry.filePath === file.path)?.controller;
+            const documentModel = sibling?.getDocument() ?? inMemoryDocsByPath.get(file.path) ?? (await this.persistence.loadDocumentForNote(file));
             if (generation !== this.mountGeneration || !scroller.isConnected || view.getMode() !== mode || view.file?.path !== file.path) {
                 continue;
             }
@@ -997,6 +998,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                         void this.saveSettings();
                     },
                 },
+                sibling,
             );
 
             this.leafControllers.set(leaf, {

@@ -275,3 +275,28 @@ describe('DocumentSession mutation boundaries', () => {
         assert.equal(stroke.bounds.maxY, 1.05);
     });
 });
+
+it('two leaves persist both edits and release their local state independently', async () => {
+    const { createMockVault } = await import('./helpers/mockVault.ts');
+    const { PersistenceQueue } = await import('../src/io/PersistenceQueue.ts');
+    const { vault } = createMockVault({ 'n1.md': 'test' });
+    const file = { path: 'n1.md', basename: 'n1', extension: 'md', parent: { path: '' } } as any;
+    const q = new PersistenceQueue({ vault } as any, 5000);
+    const a = new DocumentSession(await q.loadDocumentForNote(file));
+    const b = new DocumentSession(await q.loadDocumentForNote(file), a);
+    let refresh = 0;
+    b.onSiblingChange = () => { refresh++; };
+    assert.notEqual(a.index, b.index);
+    assert.equal(a.history, b.history);
+    for (const [session, id] of [[a, 'a'], [b, 'b']] as const) {
+        session.document.elements.push(makeStroke(id));
+        session.persistSoon(createDocHost({enqueuePersistence: () => q.enqueue(session.document, file, file.path)}).host);
+    }
+    assert.equal(refresh, 1);
+    a.destroy();
+    assert.equal(b.document.elements.length, 2);
+    await q.flush();
+    const disk = await new PersistenceQueue({ vault } as any).loadDocumentForNote(file);
+    assert.deepEqual(disk.elements.map(e => e.id), ['a','b']);
+    b.destroy();
+});

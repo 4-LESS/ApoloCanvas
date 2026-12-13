@@ -124,6 +124,7 @@ export class CanvasController {
         pageId: string,
         persistence: PersistenceQueue,
         options: CanvasControllerOptions,
+        sibling?: CanvasController,
     ) {
         this.scroller = scroller;
         this.editor = editor;
@@ -131,7 +132,17 @@ export class CanvasController {
         this.persistence = persistence;
         this.options = options;
         this.boxRegistry = options.boxRegistry ?? new BoxRegistry(options.defaultBoxBgTheme ?? 'default');
-        this.docSession = new DocumentSession(documentModel);
+        this.docSession = new DocumentSession(documentModel, sibling?.docSession);
+        this.docSession.onSiblingChange = () => {
+            if (this.destroyed) return;
+            const session = this.docSession;
+            session.selection = session.selection.filter(el => session.document.elements.includes(el));
+            session.rebuildIndex(this.getDocHost());
+            this.renderer.strokeCache.clear();
+            this.renderer.renderDirty = true;
+            this.ui.toolbar?.setHistory(session.canUndo(), session.canRedo());
+            this.schedulePaint();
+        };
         // Resolve peers created later through getters. Constructors must not invoke ports.
         // All event handlers are bound once, before input or UI is enabled.
         const canvas = this;
@@ -831,7 +842,6 @@ export class CanvasController {
     }
 
     destroy(): void {
-        this.docSession.liveSync = null;
         if (this.destroyed) return;
         if (this.focus.boxId) this.focus.close(false, this.getFocusHost());
         this.focus.destroy();
@@ -1199,6 +1209,8 @@ export class CanvasController {
     }
 
     private queueSave(file: TFile): void {
+        this.docSession.notifySiblings();
+        if (this.docSession.liveSync?.shouldSuppressVaultWrites) return;
         this.persistence.enqueue(this.docSession.document, file, this.pageId);
     }
 
