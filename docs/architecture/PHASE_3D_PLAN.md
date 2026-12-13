@@ -1,0 +1,50 @@
+# Fase 3D propuesta · Aislamiento de cajas y persistencia SVG
+
+**Estado** · Plan sin implementar. Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
+
+## Evidencia y alcance
+
+En [BoxRegistry](../../src/core/BoxRegistry.ts) hay nueve Map estáticos indexados por boxId, un Set de listeners compartido y una preferencia de tema predeterminado. El [postprocesador de lectura](../../src/main.ts) recibe ctx.sourcePath pero puede elegir el documento del controlador activo. La [cola](../../src/io/PersistenceQueue.ts) carga metadatos en el registro y lo consulta al guardar, renderizar y calcular el hash. Es una ruta plausible de contaminación entre notas. Falta reproducirla de extremo a extremo.
+
+El grafo ampliado de 3C registra 40 aristas para BoxRegistry y 66 para PersistenceQueue. La cola tiene 1.764 líneas y [types.ts](../../src/core/types.ts) tiene 1.098. Las métricas sirven para comparar cambios bajo el mismo alcance. La corrección se decide con pruebas de comportamiento.
+
+## A · Prioridad funcional
+
+**Unidad de aislamiento** · Un registro por nota abierta, compartido por las vistas de esa nota. El plugin administra el ciclo de vida y entrega a DocumentSession, al editor y a lectura el registro de su documento. La identidad debe sobrevivir a un rename y distinguir rutas de carpetas distintas. Preferir la identidad del archivo cuando esté disponible. Resolver rutas completas en los límites de Obsidian y reservar una identidad local para documentos temporales. Conservar boxId, rutas de sidecars y formatos existentes.
+
+| Hito | Trabajo y commit previsto | Evidencia para cerrar |
+|---|---|---|
+| [ ] 3D.1 | `refactor(boxes): scope registry state to documents` · Reproducir primero la colisión con dos notas de igual nombre en carpetas distintas y el mismo boxId. Introducir registros de instancia, suscripción y liberación por consumidor. Mantener la preferencia global separada de valores por caja. | Probar todos los atributos, eventos y cierre. A y B son independientes. Dos vistas de A comparten cambios. Cerrar una conserva la otra. Incluir la prueba de regresión junto con su solución. |
+| [ ] 3D.2 | `fix(boxes): resolve editor and reading state by source note` · Conectar CanvasController, BoxController, DrawingSession, Focus, SpaceDecorations, SpaceWidget y SpaceSyncController. En lectura resolver documento y registro desde ctx.sourcePath. Acotar selectores DOM a cada vista. | Con A activa, renderizar B en lectura y en CM6. Sin origen fiable usar el contenido local sin escribir en A. Verificar cambio de tema, reuso de vista, listeners y actualización de dos vistas de A. |
+| [ ] 3D.3 | `fix(persistence): isolate pending box writes by document` · Hidratar el registro correcto al cargar. Capturar metadatos del documento al encolar y resolver destino de escrituras ante rename. Descartar respuestas obsoletas al cambiar de sesión. Retirar cualquier puente estático temporal. | Retrasar I/O y alternar A → B → A. Renombrar A con una escritura pendiente, cerrar y reabrir ambas. Comparar Markdown, SVG y metadatos persistidos. Probar descarga del plugin, Live Sync simulado y ausencia de listeners residuales. |
+
+Migrar cada ruta de lectura junto con su escritura. Si un paso intermedio necesita dos fuentes de verdad, unirlo al siguiente en un commit funcional. El bloque A se puede entregar por sí solo.
+
+## B · Serialización SVG
+
+| Hito | Trabajo y commit previsto | Evidencia para cerrar |
+|---|---|---|
+| [ ] 3D.4 | `test(svg): capture serialization and preview behavior` · Fijar casos de referencia para SVG de página y caja, XML escapado, tema claro y oscuro, fondo personalizado, cuadrícula, trazos, formas, resaltador y compatibilidad con archivos anteriores. | Comparar salida estable, lectura de metadatos, hash de vista previa y ausencia de mutaciones de entrada. Incluir dos trazos con igual ID y geometría diferente en notas distintas. |
+| [ ] 3D.5 | `refactor(svg): separate serialization from persistence and preview` · Extraer renderizado y lectura a src/io/svg. Resolver tema y metadatos antes de llamar. Separar syncBoxPreviewSvg en un adaptador DOM. Aislar la caché de trazos por operación o documento y validar su invalidación. Conservar las exportaciones usadas por consumidores actuales. | Ejecutar sin DOM ni Obsidian. Mismos datos generan el mismo SVG y hash independientemente de la nota activa y la caché. Comprobar conflicto, recuperación, rename y cola de guardado. Medir tiempos con caché fría y caliente. |
+
+La cola conserva la decisión de cuándo y dónde escribir. La construcción del SVG recibe datos explícitos y las vistas aplican el resultado al DOM. Detenerse aquí si los cambios opcionales carecen de beneficio concreto.
+
+## C · Trabajo opcional e independiente
+
+| Hito | Trabajo y commit previsto | Condición de entrada y cierre |
+|---|---|---|
+| [ ] 3D.6 | `refactor(settings): extract settings tab` · Trasladar ApoloCanvasSettingsTab a src/ui/settings y pasar solo operaciones necesarias. | Al modificar ajustes. Comprobar apertura con y sin editor, persistencia, actualización de perfiles y tema, recarga y ausencia de ciclos con main.ts. |
+| [ ] 3D.7 | `refactor(types): split domain declarations` · Separar tinta, herramientas, cajas y favoritos por dominio. Conservar types.ts como punto de reexportación. Separar constantes de ejecución de importaciones solo de tipos. | Si hay fricción entre dominios. Revisar dependencias antes de mover cada grupo. Mantener imports públicos, valores por defecto y orden de inicialización. Evitar que módulos internos importen su propio índice. |
+
+## Verificación y registro por hito
+
+1. Registrar el caso de regresión dirigido. Ejecutar `npm.cmd test`, `npm.cmd run build` y `node scripts/audit-architecture.mjs --graphify`. Exigir cero ciclos estáticos de ejecución. Repetir el benchmark cuando cambie una ruta de dibujo o serialización.
+2. En cada commit incluir pruebas, marcar la fila correspondiente y registrar build, resultados, limitaciones y cambios de contratos. Actualizar el [plan general](../planning/IMPLEMENTATION_PLAN.md), [changelog](../releases/CHANGELOG.md) y [protocolo de tablet](../releases/TABLET_TESTS.md) según corresponda.
+3. Al cerrar cada bloque ejecutar `graphify extract . --code-only --exclude main.js --out .` y `graphify cluster-only . --no-label`. Comparar con el grafo ampliado de 3C por separado del grafo de src. Revisar dependencias nuevas y que el serializador carezca de conexiones directas al registro, al DOM y a la cola. Verificar dos builds reproducibles y anotar el identificador físico.
+
+## Pruebas manuales previstas para el usuario
+
+- [ ] Con copias de prueba abrir A y B con una caja de igual ID en paneles divididos. Cambiar altura, fondo, ajuste y cuadrícula en A. B conserva sus valores en edición, lectura y tras reiniciar.
+- [ ] Abrir A dos veces. Redimensionar, entrar y salir de Focus y cerrar una vista. La restante sigue recibiendo un cambio por acción.
+- [ ] Con PC y tablet alternar A → B → A durante reconexión, renombrar y reabrir. Confirmar destinos de SVG, tinta y metadatos sin mezclas ni archivos recreados con el nombre anterior.
+- [ ] Comparar vistas previas claras y oscuras, formas y resaltador antes y después. Registrar build, orientación y evidencia de cualquier fallo. Si se ejecuta 3D.6, repetir ajustes con y sin nota activa.
