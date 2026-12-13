@@ -448,11 +448,11 @@ describe('Logic gates & closed fillable freeform blob shape', () => {
 
         const dots = estuche.container.querySelector('.shape-pager').querySelectorAll('.dot');
         assert.ok(dots[4].classList.contains('is-active'), 'Opens directly to the active logic gate page');
-        assert.equal((estuche as any).isActiveShapeClosed(), true, 'Logic gate allows fill controls');
+        assert.equal((estuche as any).shapePanel.isActiveShapeClosed(), true, 'Logic gate allows fill controls');
 
         pages[1].querySelectorAll('.shape-btn')[3].click();
         assert.deepEqual(selected, ['blob']);
-        assert.equal((estuche as any).isActiveShapeClosed(), true, 'Blob allows fill controls');
+        assert.equal((estuche as any).shapePanel.isActiveShapeClosed(), true, 'Blob allows fill controls');
         estuche.destroy();
 
         const { toolbar } = createTestToolbar({
