@@ -33,11 +33,19 @@ import {
     cleanOrphanAssets,
     DEFAULT_CENTRAL_ASSETS_DIR,
     ensureCentralAssetsNoMedia,
+    getV2ManifestPath,
     migrateLegacyBundlesToV2,
     normalizeCentralAssetsDir,
+    parseApoloManifestV2,
     splitNotePath,
     syncVaultUserIgnoreFilter,
 } from './io/ApnoteBundle.ts';
+import {
+    isValidHubUrl,
+    loadLocalLiveSyncConfig,
+    saveLocalLiveSyncConfig,
+} from './sync/LiveSyncConfig.ts';
+import { LiveSyncSession, type LiveSyncSessionStatus } from './sync/LiveSyncSession.ts';
 import { ApnoteWorkspaceCoordinator } from './io/ApnoteWorkspace.ts';
 import { createDotsIcon, DEFAULT_FAVORITES } from './ui/theme.ts';
 import { openLocalGraph } from './ui/LinkSuggestModal.ts';
@@ -127,6 +135,8 @@ export default class ApoloCanvasPlugin extends Plugin {
     private mountedMode: 'source' | 'preview' | '' = '';
     private mountGeneration = 0;
     private saveStatusBarItem: HTMLElement | null = null;
+    private liveSyncStatusBarItem: HTMLElement | null = null;
+    private liveSyncSession: LiveSyncSession | null = null;
     private recoveryModal: InkRecoveryModal | null = null;
     private readonly failedSaves = new Map<string, Notice>();
     private isShuttingDown = false;
@@ -541,6 +551,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     onunload(): void {
+        this.stopLiveSync(true);
         this.recoveryModal?.close();
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
@@ -1100,6 +1111,24 @@ export default class ApoloCanvasPlugin extends Plugin {
             name: 'Rehacer',
             callback: () => this.controller?.redo(),
         });
+
+        this.addCommand({
+            id: 'apolo-live-sync-connect',
+            name: 'Live Sync (Tailscale) · Conectar nota actual',
+            callback: () => { void this.startLiveSyncForActiveNote(); },
+        });
+
+        this.addCommand({
+            id: 'apolo-live-sync-disconnect',
+            name: 'Live Sync (Tailscale) · Desconectar',
+            callback: () => this.stopLiveSync(false),
+        });
+
+        this.addCommand({
+            id: 'apolo-live-sync-status',
+            name: 'Live Sync (Tailscale) · Ver estado y RTT',
+            callback: () => this.showLiveSyncStatusNotice(),
+        });
     }
 
     private readonly onKeyDown = (event: KeyboardEvent): void => {
@@ -1330,6 +1359,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     private async destroyController(): Promise<void> {
+        this.stopLiveSync(true);
         if (this.controller) {
             const current = this.controller;
             this.controller = null;
@@ -1458,6 +1488,122 @@ export default class ApoloCanvasPlugin extends Plugin {
         } catch (err) {
             console.error('[ApoloCanvas] Orphan asset cleanup failed:', err);
             new Notice('Apolo Canvas: Error al limpiar assets huérfanos.');
+        }
+    }
+
+    private async startLiveSyncForActiveNote(): Promise<void> {
+        if (!this.controller || this.mountedMode !== 'source') {
+            new Notice('Live Sync: abre una nota en modo edición antes de conectar.');
+            return;
+        }
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.path !== this.mountedFilePath) {
+            new Notice('Live Sync: no se encontró la nota activa montada.');
+            return;
+        }
+        const cfg = loadLocalLiveSyncConfig();
+        if (!isValidHubUrl(cfg.hubUrl)) {
+            new Notice('Live Sync: configura una URL ws:// o wss:// válida en Ajustes → Apolo Canvas → Live Sync (Tailscale).');
+            return;
+        }
+        if (!cfg.token) {
+            new Notice('Live Sync: configura el token del Hub en Ajustes → Apolo Canvas → Live Sync (Tailscale).');
+            return;
+        }
+
+        const manifestPath = getV2ManifestPath(file.path);
+        let noteId = '';
+        try {
+            if (await this.app.vault.adapter.exists(manifestPath)) {
+                const raw = await this.app.vault.adapter.read(manifestPath);
+                const parsed = parseApoloManifestV2(raw);
+                if (parsed?.noteId) noteId = parsed.noteId;
+            }
+        } catch (err) {
+            console.warn('[ApoloCanvas] Live Sync could not read V2 manifest:', err);
+        }
+
+        if (!noteId) {
+            new Notice('Live Sync: la nota aún no tiene manifiesto V2. Ejecuta «Guardar tinta ahora» y sincronízala primero para evitar identidad ambigua.', 7000);
+            return;
+        }
+
+        this.stopLiveSync(true);
+        const controller = this.controller;
+        let lastAnnouncedState = '';
+        const session = new LiveSyncSession({
+            hubUrl: cfg.hubUrl,
+            token: cfg.token,
+            deviceId: cfg.deviceId,
+            deviceName: cfg.deviceName,
+            noteId,
+            notePath: file.path,
+            bridge: controller.createLiveSyncBridge(),
+            onStatusChange: (status) => {
+                this.updateLiveSyncStatusBar(status);
+                if (status.state !== lastAnnouncedState) {
+                    lastAnnouncedState = status.state;
+                    if (status.state === 'connected') {
+                        new Notice(`Live Sync conectado (${status.peers.length} dispositivo${status.peers.length === 1 ? '' : 's'})`);
+                    } else if (status.state === 'auth-error') {
+                        new Notice(`Live Sync rechazado: ${status.detail || 'token inválido'}`, 6000);
+                    }
+                }
+            },
+        });
+
+        this.liveSyncSession = session;
+        controller.attachLiveSync(session);
+        session.start();
+    }
+
+    stopLiveSync(silent = false): void {
+        const current = this.liveSyncSession;
+        this.liveSyncSession = null;
+        if (current) {
+            current.stop();
+            this.controller?.attachLiveSync(null);
+            this.updateLiveSyncStatusBar(null);
+            if (!silent) {
+                new Notice('Live Sync desconectado.');
+            }
+        } else if (!silent) {
+            new Notice('Live Sync no estaba conectado.');
+        }
+    }
+
+    private showLiveSyncStatusNotice(): void {
+        if (!this.liveSyncSession) {
+            new Notice('Live Sync: desconectado.');
+            return;
+        }
+        const s = this.liveSyncSession.getStatus();
+        const names = s.peers.map(p => p.deviceName).join(', ') || 'ninguno';
+        const rtt = s.rttMs !== null ? `${s.rttMs} ms` : 'midiendo...';
+        new Notice(
+            `Live Sync (${s.state})\nNota: ${s.noteId}\nDispositivos (${s.peers.length}): ${names}\nRTT: ${rtt}`,
+            6000,
+        );
+    }
+
+    private updateLiveSyncStatusBar(status: LiveSyncSessionStatus | null): void {
+        if (!status || status.state === 'disconnected') {
+            if (this.liveSyncStatusBarItem) {
+                this.liveSyncStatusBarItem.setText('');
+            }
+            return;
+        }
+        if (!this.liveSyncStatusBarItem) {
+            this.liveSyncStatusBarItem = this.addStatusBarItem();
+            this.liveSyncStatusBarItem.addClass('apolo-live-sync-status');
+        }
+        if (status.state === 'connecting') {
+            this.liveSyncStatusBarItem.setText('Live Sync · conectando...');
+        } else if (status.state === 'auth-error') {
+            this.liveSyncStatusBarItem.setText('Live Sync · error auth');
+        } else {
+            const rtt = status.rttMs !== null ? ` · ${status.rttMs}ms` : '';
+            this.liveSyncStatusBarItem.setText(`Live Sync · ${status.peers.length}p${rtt}`);
         }
     }
 
@@ -1811,6 +1957,45 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
                         this.plugin.settings.centralAssetsDir,
                         value,
                     );
+                }));
+
+        containerEl.createEl('h3', { text: 'Live Sync sobre Tailscale (Experimental)' });
+        containerEl.createEl('p', {
+            text: 'Estos valores se guardan solo en este dispositivo (localStorage) y nunca se escriben en data.json ni en el vault sincronizado.',
+            cls: 'setting-item-description',
+        });
+
+        const liveCfg = loadLocalLiveSyncConfig();
+        new Setting(containerEl)
+            .setName('URL del Hub WebSocket')
+            .setDesc('Ejemplo directo: ws://100.64.209.127:8787 · Con tailscale serve (TLS): wss://<equipo>.<tailnet>.ts.net')
+            .addText(text => text
+                .setPlaceholder('ws://100.64.209.127:8787')
+                .setValue(liveCfg.hubUrl)
+                .onChange(value => {
+                    saveLocalLiveSyncConfig({ hubUrl: value });
+                }));
+
+        new Setting(containerEl)
+            .setName('Token de sesión del Hub')
+            .setDesc('Token mostrado al iniciar `npm run live-sync-hub`. Debe coincidir en todos los dispositivos.')
+            .addText(text => {
+                text.inputEl.type = 'password';
+                text.setPlaceholder('Token secreto del Hub')
+                    .setValue(liveCfg.token)
+                    .onChange(value => {
+                        saveLocalLiveSyncConfig({ token: value });
+                    });
+            });
+
+        new Setting(containerEl)
+            .setName('Nombre de este dispositivo')
+            .setDesc(`Identificador local: ${liveCfg.deviceId}`)
+            .addText(text => text
+                .setPlaceholder('Galaxy Tab S10 / PC Windows')
+                .setValue(liveCfg.deviceName)
+                .onChange(value => {
+                    saveLocalLiveSyncConfig({ deviceName: value });
                 }));
     }
 }

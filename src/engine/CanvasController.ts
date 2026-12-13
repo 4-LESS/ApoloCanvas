@@ -83,6 +83,8 @@ import {
 import { SpatialGrid } from './spatial/SpatialGrid.ts';
 import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
+import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
+import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from '../io/PersistenceQueue.ts';
 import {
@@ -283,6 +285,9 @@ export class CanvasController {
     private readonly focusBookmarks = new Map<string, FocusBookmark>();
     private readonly historyManager = new HistoryManager(30);
     private get history(): unknown[] { return (this.historyManager as any).undoStack; }
+    private liveSync: LiveSyncSession | null = null;
+    private activeLiveStrokeId = '';
+    private liveSyncBeforeElements: CanvasElement[] | null = null;
     private focusWasPenEnabled = true;
     private focusScroll = { top: 0, left: 0 };
     private focusedBoxId: string | null = null;
@@ -3233,7 +3238,53 @@ export class CanvasController {
         await this.persistence.flush(this.file.path);
     }
 
+    attachLiveSync(session: LiveSyncSession | null): void {
+        this.liveSync = session;
+        this.activeLiveStrokeId = '';
+        this.liveSyncBeforeElements = null;
+        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
+        this.schedulePaint();
+    }
+
+    createLiveSyncBridge(): LiveSyncSessionBridge {
+        return {
+            getDocument: () => this.document,
+            applyRemoteMutations: (results: ApplyOpResult[]) => this.applyRemoteSyncMutations(results),
+            requestLiveRepaint: () => this.schedulePaint(),
+            getFocusedBoxId: () => this.focusedBoxId,
+        };
+    }
+
+    private applyRemoteSyncMutations(results: ApplyOpResult[]): void {
+        if (this.destroyed || results.length === 0) return;
+        let needsPaint = false;
+        for (const res of results) {
+            if (res.kind === 'upsert' && res.element) {
+                this.strokeCache.delete(res.element.id);
+                if (!this.focusView || res.element.blockId === 'space:' + this.focusedBoxId) {
+                    this.indexElement(res.element);
+                }
+                needsPaint = true;
+            } else if (res.kind === 'delete' && res.elementId) {
+                this.index.remove(res.elementId);
+                this.strokeCache.delete(res.elementId);
+                needsPaint = true;
+            } else if (res.kind === 'box' && res.boxId && res.meta) {
+                BoxRegistry.setHeight(res.boxId, res.meta.height);
+                this.applyBoxHeight(res.boxId, res.meta.height);
+                needsPaint = true;
+            }
+        }
+        if (needsPaint) {
+            this.renderDirty = true;
+            this.schedulePaint();
+        }
+        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
+        this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
+    }
+
     destroy(): void {
+        this.liveSync = null;
         if (this.destroyed) return;
         if (this.focusedBoxId) this.closeBoxFullscreen();
         if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
@@ -3755,7 +3806,6 @@ export class CanvasController {
             selectionBounds && contains(selectionBounds, docX, docY, 12)
         );
         this.moveSelectionSnapshot = this.movingSelection ? this.createHistorySnapshot() : null;
-        let usedIncrementalIndex = false;
         if (this.movingSelection) {
             this.moveSelectionStartPt = { x: docX, y: docY };
             this.moveSelectionInitialBounds = selectionBounds ? { ...selectionBounds } : null;
@@ -3774,6 +3824,9 @@ export class CanvasController {
         }
         this.barrelActive = barrel;
         this.barrelEraseSession = barrel;
+        this.activeLiveStrokeId = (this.liveSync && !barrel && !this.movingSelection && (this.tool === 'pen' || this.tool === 'highlighter'))
+            ? uuid()
+            : '';
 
         this.pushWorldPoint(rawPoint);
         this.clearHoldToSnap();
@@ -4049,6 +4102,7 @@ export class CanvasController {
             }
         }
 
+        this.cancelActiveLiveStroke();
         this.clearHoldToSnap();
         this.points.clear();
         this.predictor.reset();
@@ -4076,7 +4130,23 @@ export class CanvasController {
         this.options.eventBus?.emit('canvas:dirty', this.pageId);
     }
 
+    private cancelActiveLiveStroke(): void {
+        if (this.liveSync && this.activeLiveStrokeId && this.activeAnchor) {
+            const isHl = this.tool === 'highlighter';
+            this.liveSync.emitLocalStrokeLive(
+                'cancel',
+                this.activeLiveStrokeId,
+                this.activeAnchor.blockId,
+                this.activeAnchor.text,
+                { ...this.style, profile: this.penProfileId, isHighlighter: isHl },
+                [],
+            );
+        }
+        this.activeLiveStrokeId = '';
+    }
+
     private cancel(): void {
+        this.cancelActiveLiveStroke();
         this.metrics?.cancelPen();
         this.activeAlignmentGuides = [];
         if (this.handleDrag) {
@@ -4129,6 +4199,22 @@ export class CanvasController {
             : rawPressure;
         const time = point.time ?? 0;
         this.points.push(docX, docY, pressure, time);
+        if (this.liveSync && this.activeLiveStrokeId && this.activeAnchor) {
+            const geom = this.getElementAnchorGeometry(this.activeAnchor.blockId, this.activeAnchor.text);
+            if (geom.scaleWidth > 0) {
+                const u = (docX - geom.originX) / geom.scaleWidth;
+                const v = (docY - geom.originY) / geom.scaleWidth;
+                const isHl = this.tool === 'highlighter';
+                this.liveSync.emitLocalStrokeLive(
+                    this.points.size === 1 ? 'start' : 'move',
+                    this.activeLiveStrokeId,
+                    this.activeAnchor.blockId,
+                    this.activeAnchor.text,
+                    { ...this.style, profile: this.penProfileId, isHighlighter: isHl },
+                    [u, v, pressure, time],
+                );
+            }
+        }
         this.predictor.updateValues(docX, docY, pressure, time);
         this.predictor.predictInto(this.predictedPoint);
         this.hasPrediction = true;
@@ -4197,8 +4283,11 @@ export class CanvasController {
         }
 
         const isHl = this.tool === 'highlighter';
+        const strokeId = this.activeLiveStrokeId || uuid();
+        const hadLiveStroke = Boolean(this.activeLiveStrokeId);
+        this.activeLiveStrokeId = '';
         const element: StrokeElement = {
-            id: uuid(),
+            id: strokeId,
             type: 'stroke',
             timestamp: Date.now(),
             zIndex: isHl ? 0 : this.document.elements.length + 1,
@@ -4213,6 +4302,12 @@ export class CanvasController {
             bounds: { minX: minU, maxX: maxU, minY: minV, maxY: maxV },
         };
         this.document.elements.push(element);
+        if (this.liveSync) {
+            if (hadLiveStroke) {
+                this.liveSync.emitLocalStrokeLive('end', strokeId, anchor.blockId, anchor.text, element.style, []);
+            }
+            this.liveSync.emitLocalElementUpsert(element, null);
+        }
         if (this.metrics) {
             this.metrics.profile.time('history', () => this.historyManager.pushAdd(element));
         } else {
@@ -6066,14 +6161,27 @@ export class CanvasController {
     }
 
     private canUndo(): boolean {
+        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+            return this.liveSync.engine.canLocalUndo;
+        }
         return this.historyManager.canUndo();
     }
 
     private canRedo(): boolean {
+        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+            return this.liveSync.engine.canLocalRedo;
+        }
         return this.historyManager.canRedo();
     }
 
     private performUndo(): void {
+        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+            if (this.liveSync.performLocalUndo()) {
+                this.persistSoon();
+                this.toast?.show('Deshecho');
+            }
+            return;
+        }
         const entry = this.historyManager.popUndo();
         if (!entry) return;
         this.selection = [];
@@ -6108,6 +6216,13 @@ export class CanvasController {
     }
 
     private performRedo(): void {
+        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+            if (this.liveSync.performLocalRedo()) {
+                this.persistSoon();
+                this.toast?.show('Rehecho');
+            }
+            return;
+        }
         const entry = this.historyManager.popRedo();
         if (!entry) return;
         this.selection = [];
@@ -6142,6 +6257,9 @@ export class CanvasController {
     }
 
     private recordHistory(): void {
+        if (this.liveSync && !this.liveSyncBeforeElements) {
+            this.liveSyncBeforeElements = cloneElements(this.document.elements);
+        }
         this.commitHistorySnapshot(this.createHistorySnapshot());
     }
 
@@ -6243,6 +6361,11 @@ export class CanvasController {
     }
 
     private persistSoon(): void {
+        if (this.liveSync && this.liveSyncBeforeElements) {
+            const before = this.liveSyncBeforeElements;
+            this.liveSyncBeforeElements = null;
+            this.liveSync.emitLocalElementsDiff(before, this.document.elements);
+        }
         this.document.updatedAt = Date.now();
         this.updateDocumentLayoutHint();
         this.updateBoxesMetadata();
@@ -6858,6 +6981,10 @@ export class CanvasController {
             } else {
                 this.paintActive();
             }
+        }
+
+        if (this.liveSync) {
+            this.liveSync.paintRemoteOverlay(this.context, (b, t) => this.getElementAnchorGeometry(b, t));
         }
 
         if (this.hoverSnapPort && !this.activeStart && !this.handleDrag && this.tool === 'shape' && !getShapePlugin(this.shapeType).isClosed) {
