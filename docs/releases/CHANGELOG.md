@@ -2,10 +2,11 @@
 
 ## Sin publicar · Fase 3D
 
-- **0.3.0 · Build `38bdddec407a` (Bloque B · 3D.4–3D.5)**. Extracción del serializador SVG, parser, caché de trazos instanciable (`StrokeSvgCache` con huella de geometría completa para evitar colisiones por ID entre notas) y adaptador DOM de vista previa a `src/io/svg/`. `PersistenceQueue` queda en 1.283 líneas sin acoplamiento directo al DOM ni al motor de pinceles.
-- **0.3.0 · Build `6a53995da68a` (Bloque A · 3D.1–3D.3)**. Aislamiento por documento de `BoxRegistry` mediante `BoxRegistryManager` con conteo de referencias, soporte de renombrado y cero colecciones estáticas mutables.
-- Editor CodeMirror (`editorInfoField`), modo lectura (`ctx.sourcePath`) y `PersistenceQueue` resuelven ahora el registro de cajas correspondiente a cada nota sin contaminar entre documentos con el mismo `boxId`.
-- 619 pruebas aprobadas y 0 ciclos estáticos de ejecución.
+- **0.3.0 · Build `42addf66a225` (reproducible · Fase 3D completa 3D.1–3D.7)**.
+  - **Bloque A (3D.1–3D.3)**: Aislamiento por documento de `BoxRegistry` mediante `BoxRegistryManager` con conteo de referencias, soporte de renombrado y cero colecciones estáticas mutables. Editor CodeMirror (`editorInfoField`), modo lectura (`ctx.sourcePath`) y `PersistenceQueue` resuelven ahora el registro de cajas correspondiente a cada nota sin contaminar entre documentos con el mismo `boxId`.
+  - **Bloque B (3D.4–3D.5)**: Pruebas de referencia SVG (`tests/SvgSerialization.test.ts`) y extracción del serializador, parser, caché de trazos instanciable (`StrokeSvgCache` con huella de geometría completa para evitar colisiones por ID entre notas) y adaptador DOM de vista previa a `src/io/svg/`. `PersistenceQueue` baja de 1.764 a 1.283 líneas.
+  - **Bloque C (3D.6–3D.7)**: Extracción de `ApoloCanvasSettingsTab` y `SettingsHost` (11 miembros) a `src/ui/settings/` (`main.ts` baja de 1.553 a 1.098 líneas) y separación por dominio de `src/core/types/{boxes,tools,favorites,ink,defaults}.ts` preservando el barrel `src/core/types.ts`.
+- 619 pruebas aprobadas, 0 ciclos estáticos de ejecución y build reproducible verificada con SHA-256. Pendientes las [pruebas en tablet y entre dispositivos](TABLET_TESTS.md).
 
 ## Sin publicar · Fase 3C
 

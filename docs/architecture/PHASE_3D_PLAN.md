@@ -1,6 +1,6 @@
 # Fase 3D propuesta · Aislamiento de cajas y persistencia SVG
 
-**Estado** · En ejecución (Bloques A y B completados: 3D.1–3D.5). Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
+**Estado** · **Completada (3D.1–3D.7)**. Base 3C en `66a21b7`; cierre 3D en build reproducible `42addf66a225` (619/619 pruebas, 0 ciclos estáticos). Queda pendiente la [validación física en tablet](../releases/TABLET_TESTS.md) (conservar `4467404ac803` como referencia).
 
 ## Evidencia y alcance
 
@@ -34,7 +34,7 @@ La cola conserva la decisión de cuándo y dónde escribir. La construcción del
 | Hito | Trabajo y commit previsto | Condición de entrada y cierre |
 |---|---|---|
 | [x] 3D.6 | `refactor(settings): extract settings tab` · Trasladar ApoloCanvasSettingsTab a src/ui/settings y pasar solo operaciones necesarias. | 619/619 pruebas, build `a6340e67987e`, 0 ciclos estáticos. `src/main.ts` reducido de 1.553 a 1.098 líneas; `SettingsHost` acotado a 11 miembros y `ColorPaletteHost` a 3 miembros sin referencias de vuelta a `main.ts`. |
-| [ ] 3D.7 | `refactor(types): split domain declarations` · Separar tinta, herramientas, cajas y favoritos por dominio. Conservar types.ts como punto de reexportación. Separar constantes de ejecución de importaciones solo de tipos. | Si hay fricción entre dominios. Revisar dependencias antes de mover cada grupo. Mantener imports públicos, valores por defecto y orden de inicialización. Evitar que módulos internos importen su propio índice. |
+| [x] 3D.7 | `refactor(types): split domain declarations` · Separar tinta, herramientas, cajas y favoritos por dominio. Conservar types.ts como punto de reexportación. Separar constantes de ejecución de importaciones solo de tipos. | 619/619 pruebas, build reproducible `42addf66a225` (dos builds consecutivas con SHA-256 idéntico en `main.js`, `styles.css` y `manifest.json`), 0 ciclos estáticos. Declaraciones separadas en `src/core/types/{boxes,tools,favorites,ink,defaults}.ts` con barrel `src/core/types.ts` y cero ciclos hacia el índice. |
 
 ## Verificación y registro por hito
 

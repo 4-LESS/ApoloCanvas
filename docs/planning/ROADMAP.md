@@ -24,10 +24,10 @@ Corte del 13 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | **3 · Arquitectura** | **Completada** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`), `3.2 FocusSession` (`79b71c4`), `3.3 InputController` (`f955021`), `3.4 InkRenderer` (`0544f73`), `3.5 DocumentSession` (`91e6765`), `3.6 EditorAdapter` (`a908a87`) y `3.7 CSS modular` (`1ea29c2`). `CanvasController`: ~`8,166` → `5,775` líneas. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Dos ciclos previos en formas, corregidos en 3B. `587/587` pruebas pasando y build determinista `e550ab4469e2`. |
 | **3B · Consolidación** | [Fase 3B](../architecture/PHASE_3B.md) implementada. CanvasController queda en 1.426 líneas y 51 métodos. Grado Graphify sobre src de 350 a 93. | 596 pruebas aprobadas, cero ciclos estáticos de ejecución y build reproducible `7663c399470c`. |
 | **3C · Deuda técnica** | [Implementada hasta 3C.11](../architecture/PHASE_3C_PLAN.md). 602 pruebas aprobadas y build reproducible `4467404ac803`. | Validar en tablet y comprobar Live Sync entre dispositivos. |
-| **3D · Propuesta** | [Aislamiento de cajas y persistencia SVG](../architecture/PHASE_3D_PLAN.md). | Priorizar la colisión entre notas. SVG es independiente de las limpiezas opcionales de ajustes y tipos. |
+| **3D · Aislamiento y SVG** | **Completada (3D.1–3D.7)** en [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md). `BoxRegistry` aislado por documento (0 estáticos mutables), serializador SVG en `src/io/svg/`, ajustes en `src/ui/settings/` y tipos por dominio en `src/core/types/`. | 619 pruebas aprobadas, 0 ciclos estáticos y build reproducible `42addf66a225`. Validar en tablet junto con 3C. |
 | 4 · Versión estable | Documentación inicial y scripts locales disponibles. | Automatizar validación, comprobar restauración y cumplir los criterios de 1.0. |
 
-**Próximo paso.** Completar las [pruebas en tablet](../releases/TABLET_TESTS.md) de 3C, 3B, 2.3.6, 2.4 y 2.5 antes de abrir la Fase 4.
+**Próximo paso.** Completar las [pruebas en tablet](../releases/TABLET_TESTS.md) de 3D, 3C, 3B, 2.3.6, 2.4 y 2.5 antes de abrir la Fase 4.
 
 ## Experimento Live Sync sobre Tailscale
 
