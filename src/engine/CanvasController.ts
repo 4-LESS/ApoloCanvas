@@ -87,7 +87,12 @@ import { CameraController } from './camera/CameraController.ts';
 import { FocusSession, type FocusCameraState, type FocusSessionHost } from './focus/FocusSession.ts';
 import { InputController, type InputControllerHost } from './input/InputController.ts';
 import { InkRenderer, type InkRendererHost } from './render/InkRenderer.ts';
-import { DocumentSession } from './document/DocumentSession.ts';
+import {
+    DocumentSession,
+    type DocumentSessionHost,
+    type HistorySnapshot,
+    type ShapeStylePatch,
+} from './document/DocumentSession.ts';
 import { EditorAdapter } from './editor/EditorAdapter.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
@@ -221,11 +226,6 @@ interface TouchPoint {
     y: number;
 }
 
-interface HistorySnapshot {
-    elements: CanvasElement[];
-    boxHeights?: Record<string, number>;
-}
-
 /** Live drag of one parametric control handle of the selected ShapeElement. */
 interface ShapeHandleDragState {
     elementId: string;
@@ -241,19 +241,6 @@ interface ShapeHandleDragState {
     changed: boolean;
     /** Port the dragged connector endpoint is currently magnetized to (start / end handles only). */
     snap: SnapPortHit | null;
-}
-
-/** Style fields of a selected shape that ToolEstuche / Toolbar edit reactively. */
-interface ShapeStylePatch {
-    color?: string;
-    width?: number;
-    opacity?: number;
-    pattern?: StrokePattern;
-    fillEnabled?: boolean;
-    fillColor?: string;
-    fillPattern?: ShapeElement['fillPattern'];
-    fillOpacity?: number;
-    fillDensity?: number;
 }
 
 /** Screen-space pick radius of shape control handles. */
@@ -290,12 +277,16 @@ export class CanvasController {
     private get focusView(): FocusView | null { return this.focus.view; }
     private set focusView(v: FocusView | null) { this.focus.view = v; }
     private _docSession?: DocumentSession;
-    private get docSession(): DocumentSession { return this._docSession ??= new DocumentSession(this.document); }
+    private docHost?: DocumentSessionHost;
+    private get docSession(): DocumentSession { return this._docSession ??= new DocumentSession(); }
     private get historyManager(): HistoryManager { return this.docSession.history; }
     private get history(): unknown[] { return (this.historyManager as any).undoStack; }
-    private liveSync: LiveSyncSession | null = null;
-    private activeLiveStrokeId = '';
-    private liveSyncBeforeElements: CanvasElement[] | null = null;
+    private get liveSync(): LiveSyncSession | null { return this.docSession.liveSync; }
+    private set liveSync(v: LiveSyncSession | null) { this.docSession.liveSync = v; }
+    private get activeLiveStrokeId(): string { return this.docSession.activeLiveStrokeId; }
+    private set activeLiveStrokeId(v: string) { this.docSession.activeLiveStrokeId = v; }
+    private get liveSyncBeforeElements(): CanvasElement[] | null { return this.docSession.liveSyncBeforeElements; }
+    private set liveSyncBeforeElements(v: CanvasElement[] | null) { this.docSession.liveSyncBeforeElements = v; }
     private get focusedBoxId(): string | null { return this.focus.boxId; }
     private set focusedBoxId(v: string | null) { this.focus.boxId = v; }
     private get focusCamera(): FocusCameraState { return this.focus.camera; }
@@ -351,7 +342,8 @@ export class CanvasController {
     private set renderDirty(v: boolean) { this.renderer.renderDirty = v; }
 
     // Document & Tool State
-    private document: PageDocument;
+    private get document(): PageDocument { return this.docSession.document; }
+    private set document(v: PageDocument) { this.docSession.document = v; }
     private toolState: WorkspaceToolState;
     private tool: ToolType = 'pen';
     private style: StrokeStyle;
@@ -395,7 +387,8 @@ export class CanvasController {
     private toolbarSlot: ToolbarSlot = 'tc';
 
     // Selection & Manipulation
-    private selection: CanvasElement[] = [];
+    private get selection(): CanvasElement[] { return this.docSession.selection; }
+    private set selection(v: CanvasElement[]) { this.docSession.selection = v; }
     private lastHandleTap: { shapeId: string; handleId: string; time: number; x: number; y: number } | null = null;
     private activeAlignmentGuides: AlignmentGuide[] = [];
     private handleDrag: ShapeHandleDragState | null = null;
@@ -408,7 +401,8 @@ export class CanvasController {
     private get snapPreview(): RecognizedShape | null { return this.gestureInput.snapPreview; }
     private set snapPreview(v: RecognizedShape | null) { this.gestureInput.snapPreview = v; }
     private hoverSnapPort: SnapPortHit | null = null;
-    private lastShapeStyleEdit = { at: 0, key: '' };
+    private get lastShapeStyleEdit() { return this.docSession.lastShapeStyleEdit; }
+    private set lastShapeStyleEdit(v: { at: number; key: string }) { this.docSession.lastShapeStyleEdit = v; }
     private suppressSelectionStyleSync = false;
     /** Anchor-aware document geometry access for magnetic connectors. */
     private readonly connectorAdapter: ConnectorGeometryAdapter = {
@@ -429,7 +423,8 @@ export class CanvasController {
     private activeBlockTop = 0;
     private readonly blockPositionCache = new Map<string, number>();
     private movingSelection = false;
-    private clipboard: CanvasElement[] = [];
+    private get clipboard(): CanvasElement[] { return this.docSession.clipboard; }
+    private set clipboard(v: CanvasElement[]) { this.docSession.clipboard = v; }
     private readonly predictedPoint: Point = { x: 0, y: 0, pressure: 0, time: 0 };
     private hasPrediction = false;
 
@@ -497,7 +492,7 @@ export class CanvasController {
         this.file = file;
         this.persistence = persistence;
         this.options = options;
-        this.document = documentModel;
+        this._docSession = new DocumentSession(documentModel);
         if (!this.document.elements) {
             this.document.elements = [];
         }
@@ -3000,7 +2995,7 @@ export class CanvasController {
         this.focus.clearBookmarks();
         this.clearSurfaceInteraction();
         // Undo snapshots belong to the version that was just replaced.
-        this.historyManager.clear();
+        this.docSession.replaceDocument(nextDoc);
         this.toolbar?.setHistory(false, false);
         this.blockPositionCache.clear();
         this.document = nextDoc;
@@ -3229,23 +3224,56 @@ export class CanvasController {
         await this.persistence.flush(this.file.path);
     }
 
+    private getDocHost(): DocumentSessionHost {
+        return this.docHost ??= {
+            isDestroyed: () => this.destroyed,
+            isFocusMode: () => Boolean(this.focusView),
+            getFocusedBoxId: () => this.focusedBoxId,
+            getZoom: () => this.zoom,
+            getTool: () => this.tool,
+            getEraserRadius: () => this.eraserRadius,
+            getEraserMode: () => this.eraserMode,
+            isOnlyHighlighterEraser: () => Boolean(this.toolState.eraser.onlyHighlighter),
+            isSuppressSelectionStyleSync: () => this.suppressSelectionStyleSync,
+            isHighlighter: (el) => this.isHighlighter(el),
+            getContentGeometry: () => this.getContentGeometry(),
+            getBlockTop: (blockId, anchorText) => this.getBlockTop(blockId, anchorText),
+            getElementAnchorGeometry: (blockId, anchorText) => this.getElementAnchorGeometry(blockId, anchorText),
+            getElementDocBounds: (element) => this.getElementDocBounds(element),
+            anchorAt: (docX, docY) => this.anchorAt(docX, docY),
+            getConnectorAdapter: () => this.connectorAdapter,
+            deleteStrokeCache: (id) => this.strokeCache.delete(id),
+            clearStrokeCache: () => this.strokeCache.clear(),
+            hideLassoMenu: () => this.lassoMenu?.hide(),
+            emitSelection: () => this.emitSelection(),
+            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
+            isRenderDirty: () => this.renderDirty,
+            schedulePaint: () => this.schedulePaint(),
+            paint: () => this.paint(),
+            paintRemoteElementIncremental: (el) => this.paintRemoteElementIncremental(el),
+            applyBoxHeight: (boxId, height, emitLive = true) => this.applyBoxHeight(boxId, height, emitLive),
+            getCurrentBoxHeight: (boxId) => BoxRegistry.getHeight(boxId),
+            queueSpaceHeightUpdate: (boxId, height) => this.queueSpaceMutation({ type: 'update', id: boxId, height }),
+            getBlockPositionCacheEntries: () => this.blockPositionCache.entries(),
+            getBlockPositionTop: (key) => this.blockPositionCache.get(key),
+            querySpaceBlocks: () => Array.from(
+                this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'),
+            ),
+            enqueuePersistence: () => this.persistence.enqueue(this.document, this.file, this.pageId),
+            setToolbarHistory: (canUndo, canRedo) => this.toolbar?.setHistory(canUndo, canRedo),
+            emitHistoryChanged: (canUndo, canRedo) => this.options.eventBus?.emit('history:changed', canUndo, canRedo),
+            emitCanvasDirty: () => this.options.eventBus?.emit('canvas:dirty', this.pageId),
+            showToast: (msg) => this.toast?.show(msg),
+            timeMetric: (name, fn) => this.metrics ? this.metrics.profile.time(name, fn) : fn(),
+        };
+    }
+
     attachLiveSync(session: LiveSyncSession | null): void {
-        this.liveSync = session;
-        this.activeLiveStrokeId = '';
-        this.liveSyncBeforeElements = null;
-        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        this.schedulePaint();
+        this.docSession.attachLiveSync(session, this.getDocHost());
     }
 
     createLiveSyncBridge(onRoleChanged?: (isWriter: boolean) => void): LiveSyncSessionBridge {
-        return {
-            getDocument: () => this.document,
-            applyRemoteMutations: (results: ApplyOpResult[], shouldPersist: boolean) =>
-                this.applyRemoteSyncMutations(results, shouldPersist),
-            requestLiveRepaint: () => this.schedulePaint(),
-            getFocusedBoxId: () => this.focusedBoxId,
-            onRoleChanged,
-        };
+        return this.docSession.createLiveSyncBridge(this.getDocHost(), onRoleChanged);
     }
 
     private paintRemoteElementIncremental(element: CanvasElement): boolean {
@@ -3253,51 +3281,7 @@ export class CanvasController {
     }
 
     private applyRemoteSyncMutations(results: ApplyOpResult[], shouldPersist: boolean): void {
-        if (this.destroyed || results.length === 0) return;
-        let needsFullRepaint = false;
-        let touchedSurface = false;
-
-        for (const res of results) {
-            if (res.kind === 'upsert' && res.element) {
-                this.strokeCache.delete(res.element.id);
-                const onSurface = !this.focusView || res.element.blockId === 'space:' + this.focusedBoxId;
-                if (onSurface) {
-                    const prevDirty = this.renderDirty;
-                    this.indexElement(res.element);
-                    if (res.isNew && !prevDirty && !needsFullRepaint) {
-                        this.renderDirty = false;
-                        if (!this.paintRemoteElementIncremental(res.element)) {
-                            needsFullRepaint = true;
-                        }
-                    } else {
-                        needsFullRepaint = true;
-                    }
-                    touchedSurface = true;
-                }
-            } else if (res.kind === 'delete' && res.elementId) {
-                this.index.remove(res.elementId);
-                this.strokeCache.delete(res.elementId);
-                needsFullRepaint = true;
-                touchedSurface = true;
-            } else if (res.kind === 'box' && res.boxId && res.meta) {
-                this.applyBoxHeight(res.boxId, res.meta.height, false);
-                this.rebuildIndex();
-                needsFullRepaint = true;
-                touchedSurface = true;
-            }
-        }
-
-        if (needsFullRepaint) {
-            this.renderDirty = true;
-        }
-        if (touchedSurface) {
-            this.schedulePaint();
-        }
-        if (shouldPersist) {
-            this.persistSoon();
-        }
-        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
+        this.docSession.applyRemoteSyncMutations(results, shouldPersist, this.getDocHost());
     }
 
     destroy(): void {
@@ -3311,7 +3295,7 @@ export class CanvasController {
         this.destroyed = true;
 
         this.gestureInput.destroy();
-        this.strokeCache.clear();
+        this.docSession.destroy();
         this.input?.destroy();
         if (this.scrollHandler) {
             this.scroller.removeEventListener('scroll', this.scrollHandler);
@@ -4900,138 +4884,20 @@ export class CanvasController {
     }
 
     private eraseAtPoints(points: Point[]): boolean {
-        if (points.length === 0) return false;
-        const radius = Math.max(10, this.eraserRadius);
-        const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
-        const kept: CanvasElement[] = [];
-        let modified = false;
-
-        for (const element of this.document.elements) {
-            if (this.focusView && element.blockId !== 'space:' + this.focusedBoxId) {
-                kept.push(element);
-                continue;
-            }
-            if (this.toolState.eraser.onlyHighlighter && !this.isHighlighter(element)) {
-                kept.push(element);
-                continue;
-            }
-            const blockTop = this.getBlockTop(element.blockId, element.anchorText);
-            if (element.type === 'stroke') {
-                if (this.eraserMode === 'reticle') {
-                    const fragments = splitStrokeDoc(element, points, radius, contentLeft, contentWidth, blockTop, uuid);
-                    if (fragments) {
-                        kept.push(...fragments);
-                        modified = true;
-                    } else {
-                        kept.push(element);
-                    }
-                } else {
-                    // Stroke Eraser (whole): touching any part of the stroke erases it entirely!
-                    if (strokeHitDoc(element, points, radius, contentLeft, contentWidth, blockTop)) {
-                        modified = true;
-                    } else {
-                        kept.push(element);
-                    }
-                }
-            } else {
-                if (this.eraserMode === 'reticle') {
-                    const fragments = splitShapeDoc(element, points, radius, contentLeft, contentWidth, blockTop, uuid);
-                    if (fragments) {
-                        kept.push(...fragments);
-                        modified = true;
-                    } else {
-                        kept.push(element);
-                    }
-                } else {
-                    if (shapeHitDoc(element, points, radius, contentLeft, contentWidth, blockTop)) {
-                        modified = true;
-                    } else {
-                        kept.push(element);
-                    }
-                }
-            }
-        }
-
-        if (modified) {
-            const keptIds = new Set(kept.map(el => el.id));
-            for (const el of this.document.elements) {
-                if (!keptIds.has(el.id)) {
-                    this.strokeCache.delete(el.id);
-                }
-            }
-            this.document.elements = kept;
-            // Erasing a connected shape leaves its connectors in place but unbound
-            clearDanglingBindings(this.surfaceElements);
-            this.selection = [];
-            this.lassoMenu?.hide();
-            this.emitSelection();
-            this.rebuildIndex();
-        }
-        return modified;
+        return this.docSession.eraseAtPoints(points, this.getDocHost());
     }
 
     // Lasso selection: supports freeform polygon and rectangular selection
     private selectLasso(points: Point[]): void {
-        if (this.lassoMode === 'rect' && this.activeStart && points.length > 0) {
-            const end = points[points.length - 1];
-            const rxMin = Math.min(this.activeStart.x, end.x);
-            const rxMax = Math.max(this.activeStart.x, end.x);
-            const ryMin = Math.min(this.activeStart.y, end.y);
-            const ryMax = Math.max(this.activeStart.y, end.y);
-            this.selection = this.surfaceElements.filter(element => {
-                const b = this.getElementDocBounds(element);
-                return b.minX <= rxMax && b.maxX >= rxMin && b.minY <= ryMax && b.maxY >= ryMin;
-            });
-        } else {
-            if (points.length < 3) {
-                if (points.length > 0) {
-                    this.selectAt(points[0]);
-                } else {
-                    this.selection = [];
-                }
-                return;
-            }
-            this.selection = this.surfaceElements.filter(element => {
-                const b = this.getElementDocBounds(element);
-                return pointInPolygon((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, points);
-            });
-        }
-        this.emitSelection();
+        this.docSession.selectLasso(points, this.lassoMode, this.activeStart, this.getDocHost());
     }
 
     private selectAt(point: Point): void {
-        const hit = [...this.surfaceElements].reverse().find(element => {
-            if (element.type === 'shape') {
-                return this.hitTestShapeElement(element, point, 14);
-            }
-            return contains(this.getElementDocBounds(element), point.x, point.y, 14);
-        });
-        if (hit) {
-            // Select all strokes sharing the same link if linked
-            if (hit.url) {
-                this.selection = this.surfaceElements.filter(el => el.url === hit.url);
-            } else {
-                this.selection = [hit];
-            }
-        } else {
-            this.selection = [];
-        }
-        this.emitSelection();
+        this.docSession.selectAt(point, this.getDocHost());
     }
 
     private getSelectionDocBounds(): BoundingBox | null {
-        if (this.selection.length === 0) return null;
-        let bounds = this.getElementDocBounds(this.selection[0]);
-        for (let i = 1; i < this.selection.length; i++) {
-            const b = this.getElementDocBounds(this.selection[i]);
-            bounds = {
-                minX: Math.min(bounds.minX, b.minX),
-                minY: Math.min(bounds.minY, b.minY),
-                maxX: Math.max(bounds.maxX, b.maxX),
-                maxY: Math.max(bounds.maxY, b.maxY),
-            };
-        }
-        return bounds;
+        return this.docSession.getSelectionDocBounds(this.getDocHost());
     }
 
     // ---------------------------------------------------------------------
@@ -5040,74 +4906,38 @@ export class CanvasController {
 
     /** The selected ShapeElement (live document reference) when the selection is exactly one shape. */
     private getSelectedShape(): ShapeElement | null {
-        if (this.selection.length !== 1) return null;
-        const selected = this.selection[0];
-        if (selected.type !== 'shape') return null;
-        return this.document.elements.includes(selected) ? selected : null;
+        return this.docSession.getSelectedShape();
     }
 
-
     private getAllReferencePoints(excludeElementId?: string): ReferencePoint[] {
-        const points: ReferencePoint[] = [];
-        const selSet = new Set(this.selection.map(el => el.id));
-        for (const el of this.surfaceElements) {
-            if (el.id === excludeElementId || selSet.has(el.id)) continue;
-            if (el.type === 'shape') {
-                const geom = this.getShapeDocGeometry(el);
-                const ports = getShapePlugin(el.shapeType).getSnapPorts(geom);
-                points.push(...getShapeKeyPoints(geom, ports));
-            }
-        }
-        return points;
+        return this.docSession.getAllReferencePoints(this.getDocHost(), excludeElementId);
     }
 
     private getShapeDocGeometry(shape: ShapeElement): ShapeRenderGeometry {
-        const anchor = this.getElementAnchorGeometry(shape.blockId, shape.anchorText);
-        return shapeElementToGeometry(shape, anchor.originX, anchor.originY, anchor.scaleWidth);
+        return this.docSession.getShapeDocGeometry(shape, this.getDocHost());
     }
 
     private hitTestShapeElement(shape: ShapeElement, point: Point, tolerance: number): boolean {
-        const geom = this.getShapeDocGeometry(shape);
-        const rot = geom.rotation ?? shape.rotation ?? 0;
-        if (rot !== 0) {
-            const plugin = getShapePlugin(shape.shapeType);
-            const norm = plugin.normalizeGeometry(geom);
-            const cx = (norm.x0 + norm.x1) / 2;
-            const cy = (norm.y0 + norm.y1) / 2;
-            const inv = rotatePoint(point.x, point.y, cx, cy, -rot);
-            return plugin.hitTest(geom, inv, tolerance);
-        }
-        return getShapePlugin(shape.shapeType).hitTest(geom, point, tolerance);
+        return this.docSession.hitTestShapeElement(shape, point, tolerance, this.getDocHost());
     }
 
     private isTapGesture(start: Point, end: Point | undefined): boolean {
-        if (!end) return true;
-        return Math.hypot(end.x - start.x, end.y - start.y) < SHAPE_TAP_SLOP_PX;
+        return this.docSession.isTapGesture(start, end);
     }
 
     /** Finds the topmost ShapeElement under `point` (or null). */
     private findShapeAtDocPoint(point: Point, tolerance = 14): ShapeElement | null {
-        return [...this.surfaceElements].reverse().find(
-            (el): el is ShapeElement => el.type === 'shape' && this.hitTestShapeElement(el, point, tolerance),
-        ) ?? null;
+        return this.docSession.findShapeAtDocPoint(point, tolerance, this.getDocHost());
     }
 
     /** Selects the topmost ShapeElement under `point` (or clears the selection). */
     private selectShapeAt(point: Point): void {
-        const hit = this.findShapeAtDocPoint(point, 14);
-        this.selection = hit ? [hit] : [];
-        this.emitSelection();
+        this.docSession.selectShapeAt(point, this.getDocHost());
     }
 
     /** Nearest magnetic port of a closed shape within MAGNETIC_SNAP_RADIUS_PX (screen) of `point`. */
     private findSnapPort(point: { x: number; y: number }, excludeId?: string): SnapPortHit | null {
-        return findNearestSnapPort(
-            this.surfaceElements,
-            point,
-            MAGNETIC_SNAP_RADIUS_PX / this.zoom,
-            this.connectorAdapter,
-            excludeId,
-        );
+        return this.docSession.findSnapPort(point, this.getDocHost(), excludeId);
     }
 
     /** Ports that a line / arrow being drawn from `start` to `end` snaps to (none for closed shapes). */
@@ -5116,13 +4946,7 @@ export class CanvasController {
         start: { x: number; y: number },
         end: { x: number; y: number },
     ): { start: SnapPortHit | null; end: SnapPortHit | null } {
-        if (getShapePlugin(shapeType).isClosed) return { start: null, end: null };
-        const startSnap = this.findSnapPort(start);
-        let endSnap = this.findSnapPort(end);
-        if (endSnap && startSnap && endSnap.elementId === startSnap.elementId && endSnap.portId === startSnap.portId) {
-            endSnap = null;
-        }
-        return { start: startSnap, end: endSnap };
+        return this.docSession.resolveConnectorSnaps(shapeType, start, end, this.getDocHost());
     }
 
     /**
@@ -5130,10 +4954,7 @@ export class CanvasController {
      * Returns true when at least one connector moved.
      */
     private followConnectors(changedIds: ReadonlySet<string>): boolean {
-        if (changedIds.size === 0) return false;
-        const updated = followBoundConnectors(this.surfaceElements, changedIds, this.connectorAdapter);
-        if (updated.length > 0) this.renderDirty = true;
-        return updated.length > 0;
+        return this.docSession.followConnectors(changedIds, this.getDocHost());
     }
 
     /** Magnetic feedback: the target shape's ports as dots plus a halo ring on the matched port. */
@@ -5373,39 +5194,7 @@ export class CanvasController {
      * (shape or lasso tool) are applied to those shapes in place, with one undo step per burst.
      */
     private applyStyleToSelectedShapes(patch: ShapeStylePatch): boolean {
-        if (this.suppressSelectionStyleSync) return false;
-        if (this.tool !== 'shape' && this.tool !== 'lasso') return false;
-        const shapes = this.selection.filter((el): el is ShapeElement => el.type === 'shape');
-        if (shapes.length === 0) return false;
-
-        const now = Date.now();
-        const key = `${shapes.map(s => s.id).join(',')}|${Object.keys(patch).sort().join(',')}`;
-        if (now - this.lastShapeStyleEdit.at > SHAPE_STYLE_HISTORY_COALESCE_MS || this.lastShapeStyleEdit.key !== key) {
-            this.recordHistory();
-        }
-        this.lastShapeStyleEdit = { at: now, key };
-
-        for (const shape of shapes) {
-            if (patch.color !== undefined) shape.style.color = patch.color;
-            if (patch.width !== undefined) shape.style.width = patch.width;
-            if (patch.opacity !== undefined) shape.style.opacity = patch.opacity;
-            if (patch.pattern !== undefined) shape.style.pattern = patch.pattern;
-            if (getShapePlugin(shape.shapeType).isClosed) {
-                if (patch.fillEnabled !== undefined) shape.fillEnabled = patch.fillEnabled;
-                if (patch.fillColor !== undefined) shape.fillColor = patch.fillColor;
-                if (patch.fillPattern !== undefined) shape.fillPattern = patch.fillPattern;
-                if (patch.fillOpacity !== undefined) shape.fillOpacity = patch.fillOpacity;
-                if (patch.fillDensity !== undefined) shape.fillDensity = patch.fillDensity;
-            }
-            this.strokeCache.delete(shape.id);
-        }
-
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.schedulePaint();
-        this.persistSoon();
-        this.options.eventBus?.emit('canvas:dirty', this.pageId);
-        return true;
+        return this.docSession.applyStyleToSelectedShapes(patch, this.getDocHost());
     }
 
     private emitSelection(): void {
@@ -5427,220 +5216,39 @@ export class CanvasController {
     }
 
     private linkSelection(target: string): void {
-        if (this.selection.length === 0 || !target) return;
-        this.recordHistory();
-        const formatted = target.startsWith('[[') || /^https?:/i.test(target) ? target : `[[${target}]]`;
-        for (const element of this.selection) {
-            element.url = formatted;
-        }
-        this.rebuildIndex();
-        this.emitSelection();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show(`Enlazado a ${formatted}`);
+        this.docSession.linkSelection(target, this.getDocHost());
     }
 
     private unlinkSelection(): void {
-        if (this.selection.length === 0) return;
-        this.recordHistory();
-        for (const element of this.selection) {
-            delete element.url;
-        }
-        this.rebuildIndex();
-        this.emitSelection();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show('Enlace eliminado de la selección');
+        this.docSession.unlinkSelection(this.getDocHost());
     }
 
     private shiftElementNormalized(element: CanvasElement, du: number, dv: number): void {
-        element.bounds.minX += du;
-        element.bounds.maxX += du;
-        element.bounds.minY += dv;
-        element.bounds.maxY += dv;
-        if (element.type === 'shape') {
-            mapShapeElementPoints(element, (u, v) => ({ x: u + du, y: v + dv }));
-        } else {
-            for (let i = 0; i < element.points.length; i += 4) {
-                element.points[i] += du;
-                element.points[i + 1] += dv;
-            }
-        }
+        this.docSession.shiftElementNormalized(element, du, dv);
     }
 
     private duplicateSelection(): void {
-        const source = this.clipboard.length > 0 ? this.clipboard : this.selection;
-        if (source.length === 0) return;
-        this.recordHistory();
-        const copies = JSON.parse(JSON.stringify(source)) as CanvasElement[];
-        const offset = this.document.elements.length;
-        const { width: contentWidth } = this.getContentGeometry();
-        const du = 20 / contentWidth;
-        const dv = 20 / contentWidth;
-        const idMap = new Map<string, string>();
-        for (let i = 0; i < copies.length; i++) {
-            const newId = uuid();
-            idMap.set(copies[i].id, newId);
-            copies[i].id = newId;
-            copies[i].zIndex = offset + i;
-            this.shiftElementNormalized(copies[i], du, dv);
-            this.document.elements.push(copies[i]);
-        }
-        // Pasted connectors stay glued only to shapes pasted with them
-        for (const copy of copies) {
-            if (copy.type !== 'shape') continue;
-            for (const end of ['start', 'end'] as const) {
-                const binding = end === 'start' ? copy.startBinding : copy.endBinding;
-                if (!binding) continue;
-                const mapped = idMap.get(binding.elementId);
-                setBinding(copy, end, mapped ? { elementId: mapped, portId: binding.portId } : null);
-            }
-        }
-        this.selection = copies;
-        this.rebuildIndex();
-        this.emitSelection();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show(`${copies.length} elemento(s) pegado(s)`);
+        this.docSession.duplicateSelection(this.getDocHost());
     }
 
     private deleteSelection(): void {
-        if (this.selection.length === 0) return;
-        this.recordHistory();
-        const ids = new Set(this.selection.map(element => element.id));
-        for (const id of ids) {
-            this.strokeCache.delete(id);
-        }
-        this.document.elements = this.document.elements.filter(element => !ids.has(element.id));
-        clearDanglingBindings(this.surfaceElements);
-        this.selection = [];
-        this.lassoMenu?.hide();
-        this.rebuildIndex();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show('Elementos eliminados');
+        this.docSession.deleteSelection(this.getDocHost());
     }
 
     private applyStyleToSelection(patch: { color?: string; width?: number; pattern?: StrokePattern }): void {
-        if (this.selection.length === 0) return;
-        this.recordHistory();
-        for (const element of this.selection) {
-            if (patch.color) element.style.color = patch.color;
-            if (patch.width !== undefined) element.style.width = patch.width;
-            if (patch.pattern) element.style.pattern = patch.pattern;
-            this.strokeCache.delete(element.id);
-        }
-        this.rebuildIndex();
-        this.emitSelection();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show('Estilo aplicado a la selección');
+        this.docSession.applyStyleToSelection(patch, this.getDocHost());
     }
 
     private changeSelectionOrder(front: boolean): void {
-        if (this.selection.length === 0) return;
-        this.recordHistory();
-        const selectedIds = new Set(this.selection.map(element => element.id));
-        const surface = this.surfaceElements;
-        const selected = surface.filter(element => selectedIds.has(element.id));
-        const remaining = surface.filter(element => !selectedIds.has(element.id));
-        const ordered = front ? [...remaining, ...selected] : [...selected, ...remaining];
-        let index = 0;
-        this.document.elements = this.document.elements.map((element, zIndex) => {
-            if (this.focusView && element.blockId !== 'space:' + this.focusedBoxId) return element;
-            const next = ordered[index++];
-            next.zIndex = zIndex;
-            return next;
-        });
-        this.rebuildIndex();
-        this.persistSoon();
-        this.schedulePaint();
-        this.toast?.show(front ? 'Selección traída al frente' : 'Selección enviada al fondo');
+        this.docSession.changeSelectionOrder(front, this.getDocHost());
     }
 
     private translateSelection(dx: number, dy: number, persist = true): void {
-        if (Math.abs(dx) + Math.abs(dy) < 0.5) return;
-        const { width: contentWidth } = this.getContentGeometry();
-        const du = dx / contentWidth;
-        const dv = dy / contentWidth;
-        for (const element of this.selection) {
-            this.shiftElementNormalized(element, du, dv);
-            this.strokeCache.delete(element.id);
-        }
-        // Connectors dragged without their target let go; connectors glued to moved shapes follow
-        releaseDetachedBindings(this.selection);
-        this.followConnectors(new Set(this.selection.map(element => element.id)));
-        this.rebuildIndex();
-        this.emitSelection();
-        this.renderDirty = true;
-        if (persist) this.persistSoon();
-        this.schedulePaint();
+        this.docSession.translateSelection(dx, dy, persist, this.getDocHost());
     }
 
     private reanchorSelection(): void {
-        for (const element of this.selection) {
-            const bounds = this.getElementDocBounds(element);
-            const centerX = (bounds.minX + bounds.maxX) / 2;
-            const centerY = (bounds.minY + bounds.maxY) / 2;
-            const newAnchor = this.anchorAt(centerX, centerY);
-
-            if (newAnchor.blockId !== element.blockId) {
-                const oldGeom = this.getElementAnchorGeometry(element.blockId, element.anchorText);
-                const newGeom = this.getElementAnchorGeometry(newAnchor.blockId, newAnchor.text);
-
-                if (element.type === 'stroke') {
-                    for (let i = 0; i < element.points.length; i += 4) {
-                        const docX = oldGeom.originX + element.points[i] * oldGeom.scaleWidth;
-                        const docY = oldGeom.originY + element.points[i + 1] * oldGeom.scaleWidth;
-                        let newU = (docX - newGeom.originX) / newGeom.scaleWidth;
-                        let newV = (docY - newGeom.originY) / newGeom.scaleWidth;
-                        if (newGeom.isBox) {
-                            newU = Math.max(0, Math.min(1, newU));
-                            newV = Math.max(0, newV);
-                        }
-                        element.points[i] = newU;
-                        element.points[i + 1] = newV;
-                    }
-                    let minU = element.points[0];
-                    let maxU = element.points[0];
-                    let minV = element.points[1];
-                    let maxV = element.points[1];
-                    for (let i = 4; i < element.points.length; i += 4) {
-                        minU = Math.min(minU, element.points[i]);
-                        maxU = Math.max(maxU, element.points[i]);
-                        minV = Math.min(minV, element.points[i + 1]);
-                        maxV = Math.max(maxV, element.points[i + 1]);
-                    }
-                    element.bounds = { minX: minU, maxX: maxU, minY: minV, maxY: maxV };
-                } else {
-                    mapShapeElementPoints(element, (u, v) => {
-                        const docX = oldGeom.originX + u * oldGeom.scaleWidth;
-                        const docY = oldGeom.originY + v * oldGeom.scaleWidth;
-                        let newU = (docX - newGeom.originX) / newGeom.scaleWidth;
-                        let newV = (docY - newGeom.originY) / newGeom.scaleWidth;
-                        if (newGeom.isBox) {
-                            newU = Math.max(0, Math.min(1, newU));
-                            newV = Math.max(0, newV);
-                        }
-                        return { x: newU, y: newV };
-                    }, oldGeom.scaleWidth / newGeom.scaleWidth);
-                }
-
-                element.blockId = newAnchor.blockId;
-                element.anchorText = newAnchor.text;
-
-                // If dropped into a box, expand box if needed to accommodate the ink
-                if (newGeom.isBox) {
-                    const boxId = newAnchor.blockId.slice(6);
-                    const inkBottomPx = element.bounds.maxY * newGeom.scaleWidth;
-                    if (inkBottomPx + 36 > newGeom.boxHeight) {
-                        const neededH = Math.max(120, Math.ceil(inkBottomPx + 48));
-                        this.applyBoxHeight(boxId, neededH);
-                        this.queueSpaceMutation({ type: 'update', id: boxId, height: neededH });
-                    }
-                }
-            }
-        }
+        this.docSession.reanchorSelection(this.getDocHost());
     }
 
     async insertCanvas(heightOverride?: number): Promise<string> {
@@ -5863,145 +5471,40 @@ export class CanvasController {
     }
 
     private getBoxHeightsSnapshot(): Record<string, number> {
-        const heights: Record<string, number> = {};
-        if (this.document.boxes) {
-            for (const [id, meta] of Object.entries(this.document.boxes)) {
-                heights[id] = meta.height;
-            }
-        }
-        return heights;
+        return this.docSession.getBoxHeightsSnapshot();
     }
 
     private restoreBoxHeights(targetHeights: Record<string, number>): void {
-        for (const [boxId, targetH] of Object.entries(targetHeights)) {
-            const currentH = BoxRegistry.getHeight(boxId);
-            if (currentH !== targetH) {
-                this.applyBoxHeight(boxId, targetH);
-                this.queueSpaceMutation({ type: 'update', id: boxId, height: targetH });
-            }
-        }
+        this.docSession.restoreBoxHeights(targetHeights, this.getDocHost());
     }
 
     private canUndo(): boolean {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
-            return this.liveSync.engine.canLocalUndo;
-        }
-        return this.historyManager.canUndo();
+        return this.docSession.canUndo();
     }
 
     private canRedo(): boolean {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
-            return this.liveSync.engine.canLocalRedo;
-        }
-        return this.historyManager.canRedo();
+        return this.docSession.canRedo();
     }
 
     private performUndo(): void {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
-            if (this.liveSync.performLocalUndo()) {
-                this.persistSoon();
-                this.toast?.show('Deshecho');
-            }
-            return;
-        }
-        const entry = this.historyManager.popUndo();
-        if (!entry) return;
-        this.selection = [];
-        this.lassoMenu?.hide();
-        if (entry.kind === 'add') {
-            this.historyManager.pushRedoEntry(entry);
-            const idx = this.document.elements.findIndex(el => el.id === entry.element.id);
-            if (idx !== -1) this.document.elements.splice(idx, 1);
-            this.index.remove(entry.element.id);
-            this.strokeCache.delete(entry.element.id);
-            this.renderDirty = true;
-            this.paint();
-        } else {
-            this.historyManager.pushRedoEntry({
-                kind: 'snapshot',
-                elements: cloneElements(this.document.elements),
-                boxHeights: this.getBoxHeightsSnapshot(),
-            });
-            this.document.elements = cloneElements(entry.elements);
-            if (entry.boxHeights) {
-                this.restoreBoxHeights(entry.boxHeights);
-            }
-            this.strokeCache.clear();
-            this.rebuildIndex();
-            this.renderDirty = true;
-            this.paint();
-        }
-        this.persistSoon();
-        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
-        this.toast?.show('Deshecho');
+        this.docSession.performUndo(this.getDocHost());
     }
 
     private performRedo(): void {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
-            if (this.liveSync.performLocalRedo()) {
-                this.persistSoon();
-                this.toast?.show('Rehecho');
-            }
-            return;
-        }
-        const entry = this.historyManager.popRedo();
-        if (!entry) return;
-        this.selection = [];
-        this.lassoMenu?.hide();
-        if (entry.kind === 'add') {
-            this.historyManager.pushUndoEntry(entry);
-            this.document.elements.push(entry.element);
-            if (!this.focusView || entry.element.blockId === 'space:' + this.focusedBoxId) {
-                this.indexElement(entry.element);
-            }
-            this.renderDirty = true;
-            this.paint();
-        } else {
-            this.historyManager.pushUndoEntry({
-                kind: 'snapshot',
-                elements: cloneElements(this.document.elements),
-                boxHeights: this.getBoxHeightsSnapshot(),
-            });
-            this.document.elements = cloneElements(entry.elements);
-            if (entry.boxHeights) {
-                this.restoreBoxHeights(entry.boxHeights);
-            }
-            this.strokeCache.clear();
-            this.rebuildIndex();
-            this.renderDirty = true;
-            this.paint();
-        }
-        this.persistSoon();
-        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
-        this.toast?.show('Rehecho');
+        this.docSession.performRedo(this.getDocHost());
     }
 
     private recordHistory(): void {
-        if (this.liveSync && !this.liveSyncBeforeElements) {
-            this.liveSyncBeforeElements = cloneElements(this.document.elements);
-        }
-        this.commitHistorySnapshot(this.createHistorySnapshot());
+        this.docSession.recordHistory(this.getDocHost());
     }
 
     private createHistorySnapshot(): HistorySnapshot {
-        if (this.metrics) return this.metrics.profile.time('history', () => this.createHistorySnapshotInner());
-        return this.createHistorySnapshotInner();
-    }
-
-    private createHistorySnapshotInner(): HistorySnapshot {
-        return {
-            elements: cloneElements(this.document.elements),
-            boxHeights: this.getBoxHeightsSnapshot(),
-        };
+        return this.docSession.createHistorySnapshot(this.getDocHost());
     }
 
     /** Pushes a snapshot captured earlier (e.g. at pointerdown) onto the undo stack. */
     private commitHistorySnapshot(snapshot: HistorySnapshot): void {
-        this.historyManager.pushSnapshot(snapshot.elements, snapshot.boxHeights);
-        this.toolbar?.setHistory(this.canUndo(), false);
-        this.options.eventBus?.emit('history:changed', this.canUndo(), false);
+        this.docSession.commitHistorySnapshot(snapshot, this.getDocHost());
     }
 
     private resetView(): void {
@@ -6018,82 +5521,23 @@ export class CanvasController {
     }
 
     private rebuildIndex(): void {
-        if (this.metrics) return this.metrics.profile.time('index', () => this.rebuildIndexInner());
-        return this.rebuildIndexInner();
+        this.docSession.rebuildIndex(this.getDocHost());
     }
 
     private indexElement(element: CanvasElement): void {
-        if (this.metrics) {
-            this.metrics.profile.time('index', () => {
-                this.index.add(element, this.getElementDocBounds(element));
-            });
-        } else {
-            this.index.add(element, this.getElementDocBounds(element));
-        }
-        this.renderDirty = true;
-    }
-
-    private rebuildIndexInner(): void {
-        this.index.clear();
-        for (const element of this.surfaceElements) {
-            this.index.add(element, this.getElementDocBounds(element));
-        }
-        this.renderDirty = true;
+        this.docSession.indexElement(element, this.getDocHost());
     }
 
     private updateDocumentLayoutHint(): void {
-        if (this.focusView) return;
-        const { left: contentLeft, width: contentWidth } = this.getContentGeometry();
-        if (contentWidth > 0) {
-            const anchorTops: Record<string, number> = {};
-            for (const [key, val] of this.blockPositionCache.entries()) {
-                anchorTops[key] = val;
-            }
-            this.document.layoutHint = {
-                contentWidth,
-                contentLeft,
-                updatedAt: Date.now(),
-                anchorTops,
-            };
-        }
+        this.docSession.updateDocumentLayoutHint(this.getDocHost());
     }
 
     private updateBoxesMetadata(): void {
-        const spaceBlocks = Array.from(
-            this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]')
-        );
-        if (!this.document.boxes) {
-            this.document.boxes = {};
-        }
-        for (const blockEl of spaceBlocks) {
-            const spaceId = blockEl.dataset.apoloSpaceId || blockEl.dataset.apoloSpace;
-            if (!spaceId) continue;
-            const h = parseInt(blockEl.dataset.apoloHeight || blockEl.style.height || '180', 10);
-            const existing = this.document.boxes[spaceId] || { height: h };
-            existing.height = h;
-            const top = this.blockPositionCache.get(`space:${spaceId}`);
-            if (top !== undefined) {
-                existing.lastTop = top;
-            }
-            this.document.boxes[spaceId] = existing;
-        }
+        this.docSession.updateBoxesMetadata(this.getDocHost());
     }
 
     private persistSoon(): void {
-        if (this.liveSync && this.liveSyncBeforeElements) {
-            const before = this.liveSyncBeforeElements;
-            this.liveSyncBeforeElements = null;
-            this.liveSync.emitLocalElementsDiff(before, this.document.elements);
-        }
-        this.document.updatedAt = Date.now();
-        // Single-Writer Lease: Collaborators connected alongside an active Writer pause vault writes
-        // so Syncthing receives clean updates from a single source (zero .sync-conflict files).
-        if (this.liveSync?.shouldSuppressVaultWrites) {
-            return;
-        }
-        this.updateDocumentLayoutHint();
-        this.updateBoxesMetadata();
-        this.persistence.enqueue(this.document, this.file, this.pageId);
+        this.docSession.persistSoon(this.getDocHost());
     }
 
     private queueSave(file: TFile): void {

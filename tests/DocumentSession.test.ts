@@ -1,20 +1,105 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { PageDocument, StrokeElement } from '../src/core/types.ts';
-import { DocumentSession } from '../src/engine/document/DocumentSession.ts';
+import type { CanvasElement, PageDocument, StrokeElement } from '../src/core/types.ts';
+import { DocumentSession, type DocumentSessionHost } from '../src/engine/document/DocumentSession.ts';
+import type { LiveSyncSession } from '../src/sync/LiveSyncSession.ts';
+
+function makeStroke(id: string, blockId = 'global', minX = 0.1, maxX = 0.3, minY = 0.1, maxY = 0.3): StrokeElement {
+    return {
+        id,
+        type: 'stroke',
+        timestamp: 1,
+        zIndex: 1,
+        blockId,
+        points: [minX, minY, 0.5, 0, maxX, maxY, 0.5, 10],
+        style: { color: '#000', width: 2, opacity: 1, pattern: 'solid' },
+        bounds: { minX, maxX, minY, maxY },
+    };
+}
 
 function makeDoc(): PageDocument {
-    const s1: StrokeElement = {
-        id: 's1', type: 'stroke', timestamp: 1, zIndex: 1, blockId: 'global',
-        points: [0, 0, 0.5, 0], style: { color: '#000', width: 2, opacity: 1, pattern: 'solid' },
-        bounds: { minX: 0, maxX: 1, minY: 0, maxY: 1 },
-    };
-    const s2: StrokeElement = {
-        ...s1, id: 's2', blockId: 'space:box1',
-    };
     return {
-        schemaVersion: 1, version: 1, id: 'n1', notePath: 'n1.md',
-        elements: [s1, s2], createdAt: 1, updatedAt: 1,
+        schemaVersion: 1,
+        version: 1,
+        id: 'n1',
+        notePath: 'n1.md',
+        elements: [makeStroke('s1', 'global'), makeStroke('s2', 'space:box1', 0.6, 0.8, 0.6, 0.8)],
+        createdAt: 1,
+        updatedAt: 1,
+    };
+}
+
+function createDocHost(overrides: Partial<DocumentSessionHost> = {}) {
+    const deletedCacheIds: string[] = [];
+    let clearedCache = 0;
+    let renderDirty = false;
+    let paintCalls = 0;
+    let schedulePaintCalls = 0;
+    let persistCalls = 0;
+    let incrementalCalls = 0;
+    const appliedBoxHeights: Array<{ boxId: string; height: number }> = [];
+
+    const host: DocumentSessionHost = {
+        isDestroyed: () => false,
+        isFocusMode: () => false,
+        getFocusedBoxId: () => null,
+        getZoom: () => 1,
+        getTool: () => 'lasso',
+        getEraserRadius: () => 20,
+        getEraserMode: () => 'whole',
+        isOnlyHighlighterEraser: () => false,
+        isSuppressSelectionStyleSync: () => false,
+        isHighlighter: () => false,
+        getContentGeometry: () => ({ left: 0, width: 100 }),
+        getBlockTop: () => 0,
+        getElementAnchorGeometry: () => ({ originX: 0, scaleWidth: 100, originY: 0, boxHeight: 0, isBox: false }),
+        getElementDocBounds: (el: CanvasElement) => ({
+            minX: el.bounds.minX * 100,
+            maxX: el.bounds.maxX * 100,
+            minY: el.bounds.minY * 100,
+            maxY: el.bounds.maxY * 100,
+        }),
+        anchorAt: () => ({ blockId: 'global', text: '' }),
+        getConnectorAdapter: () => ({
+            getGeometry: () => ({ x0: 0, y0: 0, x1: 10, y1: 10, regularize: false }),
+            applyGeometry: () => {},
+        }),
+        deleteStrokeCache: (id) => { deletedCacheIds.push(id); },
+        clearStrokeCache: () => { clearedCache++; },
+        hideLassoMenu: () => {},
+        emitSelection: () => {},
+        markRenderDirty: (dirty) => { renderDirty = dirty; },
+        isRenderDirty: () => renderDirty,
+        schedulePaint: () => { schedulePaintCalls++; },
+        paint: () => { paintCalls++; },
+        paintRemoteElementIncremental: () => { incrementalCalls++; return true; },
+        applyBoxHeight: (boxId, height) => { appliedBoxHeights.push({ boxId, height }); },
+        getCurrentBoxHeight: () => 180,
+        queueSpaceHeightUpdate: () => {},
+        getBlockPositionCacheEntries: () => [],
+        getBlockPositionTop: () => undefined,
+        querySpaceBlocks: () => [],
+        enqueuePersistence: () => { persistCalls++; },
+        setToolbarHistory: () => {},
+        emitHistoryChanged: () => {},
+        emitCanvasDirty: () => {},
+        showToast: () => {},
+        timeMetric: (_name, fn) => fn(),
+        ...overrides,
+    };
+
+    return {
+        host,
+        getState: () => ({
+            deletedCacheIds,
+            clearedCache,
+            renderDirty,
+            paintCalls,
+            schedulePaintCalls,
+            persistCalls,
+            incrementalCalls,
+            appliedBoxHeights,
+        }),
     };
 }
 
@@ -29,5 +114,116 @@ describe('DocumentSession (Phase 3.5)', () => {
         session.replaceDocument({ ...doc, elements: [] });
         assert.equal(session.document.elements.length, 0);
         assert.equal(session.selection.length, 0);
+    });
+
+    it('eraseAtPoints removes hit strokes, evicts stroke cache, and clears selection', () => {
+        const doc = makeDoc();
+        const session = new DocumentSession(doc);
+        session.selection = [doc.elements[0]];
+        const { host, getState } = createDocHost();
+
+        const modified = session.eraseAtPoints([{ x: 20, y: 20 }], host);
+        assert.equal(modified, true);
+        assert.deepEqual(session.document.elements.map(e => e.id), ['s2']);
+        assert.deepEqual(getState().deletedCacheIds, ['s1']);
+        assert.equal(session.selection.length, 0);
+    });
+
+    it('supports rect lasso, link/unlink, duplicate, reorder, translate, and delete selection', () => {
+        const doc = makeDoc();
+        const session = new DocumentSession(doc);
+        const { host } = createDocHost();
+
+        session.selectLasso([{ x: 5, y: 5 }, { x: 90, y: 90 }], 'rect', { x: 5, y: 5 }, host);
+        assert.equal(session.selection.length, 2);
+
+        session.linkSelection('TargetNote', host);
+        assert.equal(session.selection[0].url, '[[TargetNote]]');
+        session.unlinkSelection(host);
+        assert.equal(session.selection[0].url, undefined);
+
+        session.duplicateSelection(host);
+        assert.equal(session.document.elements.length, 4);
+        assert.equal(session.selection.length, 2);
+
+        const firstCopyMinX = session.selection[0].bounds.minX;
+        session.translateSelection(10, 0, true, host);
+        assert.ok(session.selection[0].bounds.minX > firstCopyMinX);
+
+        session.changeSelectionOrder(false, host);
+        session.deleteSelection(host);
+        assert.equal(session.document.elements.length, 2);
+        assert.equal(session.selection.length, 0);
+    });
+
+    it('records history and performs undo/redo for both snapshot and add entries', () => {
+        const doc = makeDoc();
+        const session = new DocumentSession(doc);
+        const { host, getState } = createDocHost();
+
+        session.recordHistory(host);
+        session.document.elements.pop();
+        assert.equal(session.canUndo(), true);
+
+        session.performUndo(host);
+        assert.equal(session.document.elements.length, 2);
+        assert.equal(session.canRedo(), true);
+
+        session.performRedo(host);
+        assert.equal(session.document.elements.length, 1);
+
+        const s3 = makeStroke('s3');
+        session.document.elements.push(s3);
+        session.history.pushAdd(s3);
+        session.performUndo(host);
+        assert.equal(session.document.elements.length, 1);
+        session.performRedo(host);
+        assert.equal(session.document.elements.length, 2);
+        assert.ok(getState().paintCalls >= 4);
+    });
+
+    it('persistSoon emits liveSync diff and respects shouldSuppressVaultWrites', () => {
+        const doc = makeDoc();
+        const session = new DocumentSession(doc);
+        const { host, getState } = createDocHost();
+        let diffEmitted = 0;
+        let suppress = true;
+
+        session.liveSync = {
+            client: { connectionState: 'connected' },
+            engine: { canLocalUndo: false, canLocalRedo: false },
+            shouldSuppressVaultWrites: suppress,
+            emitLocalElementsDiff: () => { diffEmitted++; },
+        } as unknown as LiveSyncSession;
+        session.liveSyncBeforeElements = [];
+
+        session.persistSoon(host);
+        assert.equal(diffEmitted, 1);
+        assert.equal(getState().persistCalls, 0);
+
+        Object.defineProperty(session.liveSync, 'shouldSuppressVaultWrites', { get: () => false });
+        session.persistSoon(host);
+        assert.equal(getState().persistCalls, 1);
+    });
+
+    it('applyRemoteSyncMutations routes new upserts to incremental paint and handles delete + box', () => {
+        const doc = makeDoc();
+        const session = new DocumentSession(doc);
+        const { host, getState } = createDocHost();
+        const s3 = makeStroke('s3');
+        session.document.elements.push(s3);
+
+        session.applyRemoteSyncMutations([
+            { kind: 'upsert', element: s3, isNew: true },
+        ], false, host);
+        assert.equal(getState().incrementalCalls, 1);
+        assert.equal(getState().schedulePaintCalls, 1);
+
+        session.applyRemoteSyncMutations([
+            { kind: 'delete', elementId: 's3' },
+            { kind: 'box', boxId: 'box1', meta: { height: 320 } },
+        ], true, host);
+        assert.deepEqual(getState().appliedBoxHeights, [{ boxId: 'box1', height: 320 }]);
+        assert.equal(getState().persistCalls, 1);
     });
 });
