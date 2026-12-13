@@ -5,7 +5,8 @@
   - **3.1 `CameraController` (`5cb6033`)**: extracción completa del controlador de cámara (`612` líneas) desde `CanvasController` (`7,686` líneas), con 8 pruebas unitarias en `tests/CameraController.test.ts` (`562` pruebas en total pasando).
   - **3.7 CSS modular (`1ea29c2`)**: modularización de `styles.css` en 8 módulos bajo `src/styles/*.css` validados con `esbuild` (`tests/StylesBuild.test.ts`).
   - **3.2 `FocusSession` (`79b71c4`)**: extracción completa del ciclo de vida Focus, cámara Focus, congelado/restauración de fondo, tecla `Escape`, bookmarks y contabilidad de memoria (`446` líneas) desde `CanvasController` (`7,534` líneas), con 6 pruebas unitarias en `tests/FocusSession.test.ts` (`567` pruebas en total pasando, build `270223df3477`).
-  - **3.3–3.6 Scaffolds iniciales**: estructura base creada para las siguientes extracciones; extracción profunda pendiente comenzando por `3.3 InputController`.
+  - **3.3 `InputController` (`f955021`)**: extracción completa de gestos táctiles (1 dedo, rechazo de palma, deslizado de segmentos, 2 dedos) y hold-to-snap (`472` líneas) desde `CanvasController` (`7,319` líneas), con 8 pruebas unitarias en `tests/InputController.test.ts` (`573` pruebas en total pasando, build `d271aced5575`).
+  - **3.4–3.6 Scaffolds iniciales**: estructura base creada para las siguientes extracciones; extracción profunda pendiente comenzando por `3.4 InkRenderer`.
 
 ## 0.2.2 · Desarrollo local · Hitos 2.3.2–2.3.5 + Live Sync Tailscale
 - **Rendimiento (2.3.2–2.3.5)**:
