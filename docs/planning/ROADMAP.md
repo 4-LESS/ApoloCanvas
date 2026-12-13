@@ -21,9 +21,9 @@ Corte del 13 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | 2.3 · Rendimiento (2.3.1–2.3.5) | **Cerrado en código**: índice espacial incremental, SVG selectivos, caché LRU de 64 MiB, reutilización de fondo en Focus e historial incremental (`HistoryManager`). | **2.3.6**: repetir las 3 escenas en Galaxy Tab S10 para comparar antes/después. |
 | 2.4 · Interacciones | En validación manual por el usuario en paralelo. | Afinar palma, gestos, teclado, rotación, menús y barra. |
 | 2.5 · Uso diario | En validación manual por el usuario en paralelo. | Clase de dos horas, suspensión, reanudación y sincronización tablet → PC → tablet. |
-| **3 · Arquitectura** | **En curso** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`), `3.2 FocusSession` (`79b71c4`), `3.3 InputController` (`f955021`), `3.4 InkRenderer` (`0544f73`), `3.5 DocumentSession` (`91e6765`) y `3.7 CSS modular` (`1ea29c2`); `3.6 EditorAdapter` con scaffold inicial y extracción profunda pendiente. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Completar extracción profunda `3.6 EditorAdapter` con cero dependencias circulares y builds deterministas. |
+| **3 · Arquitectura** | **Completada** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`), `3.2 FocusSession` (`79b71c4`), `3.3 InputController` (`f955021`), `3.4 InkRenderer` (`0544f73`), `3.5 DocumentSession` (`91e6765`), `3.6 EditorAdapter` (`a908a87`) y `3.7 CSS modular` (`1ea29c2`). `CanvasController`: ~`8,166` → `5,775` líneas. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Cero dependencias circulares, `587/587` pruebas pasando y build determinista `e550ab4469e2`. |
 
-**Próximo paso.** Continuar Fase 3 con `3.6 EditorAdapter` (extracción profunda desde `CanvasController`).
+**Próximo paso.** Limpieza de wrappers privados residuales en `CanvasController` (opcional) y validación manual de fases `2.3.6` / `2.4` / `2.5` en tablet antes de abrir Fase 4.
 | 4 · Versión estable | Documentación inicial y scripts locales disponibles. | Automatizar validación, comprobar restauración y cumplir los criterios de 1.0. |
 
 ## Experimento Live Sync sobre Tailscale
