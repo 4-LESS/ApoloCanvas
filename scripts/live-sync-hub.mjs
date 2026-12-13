@@ -2,16 +2,13 @@
 /**
  * Apolo Canvas · Live Sync Hub (Tailscale WebSocket Relay)
  *
- * Standalone zero-dependency Node 24 server for simultaneous multi-device editing.
- * Listens on the local Tailscale IPv4 address (100.64.0.0/10) by default, or 127.0.0.1
- * if no Tailscale interface is detected.
+ * Standalone zero-dependency Node 24 server for simultaneous multi-device editing
+ * (ink + boxes + real-time Markdown CRDT + Single-Writer lease coordination).
+ *
+ * Supports persistent global device connections with instant room switching (`room:join` / `room:leave`).
  *
  * Usage:
- *   node scripts/live-sync-hub.mjs [--host 100.64.209.127] [--port 8787] [--token <secret>]
- *
- * For HTTPS/WSS (recommended on Android 17 WebView):
- *   node scripts/live-sync-hub.mjs --host 127.0.0.1 --port 8787 --token <secret>
- *   tailscale serve --bg 8787
+ *   node scripts/live-sync-hub.mjs [--host 127.0.0.1] [--port 8789] [--token <secret>] [--public-url wss://...]
  */
 
 import http from 'node:http';
@@ -31,7 +28,7 @@ export function detectTailscaleIpv4() {
         for (const info of entries) {
             if (info.family !== 'IPv4' || info.internal) continue;
             const parts = info.address.split('.').map(Number);
-            // Tailscale uses CGNAT 100.64.0.0/10 (100.64.0.0 – 100.127.255.255)
+            // Tailscale CGNAT 100.64.0.0/10
             if (parts.length === 4 && parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) {
                 return info.address;
             }
@@ -125,7 +122,6 @@ function createWsConnection(socket, onMessage, onClose) {
             let offset = 2;
 
             if (!masked) {
-                // RFC 6455: client frames MUST be masked
                 close(1002, 'unmasked client frame');
                 return;
             }
@@ -165,7 +161,6 @@ function createWsConnection(socket, onMessage, onClose) {
                 return;
             }
             if (opcode === 0x9) {
-                // Ping -> Pong
                 if (!socket.destroyed) socket.write(encodeWsFrame(0xa, payload));
                 continue;
             }
@@ -216,34 +211,160 @@ function createWsConnection(socket, onMessage, onClose) {
 
 export function createLiveSyncHub(options = {}) {
     const host = options.host ?? detectTailscaleIpv4() ?? '127.0.0.1';
-    const port = options.port ?? 8787;
+    const port = options.port ?? 8789;
     const token = options.token ?? crypto.randomBytes(12).toString('hex');
     const quiet = Boolean(options.quiet);
 
-    /** @type {Map<string, Map<string, { deviceId: string, deviceName: string, noteId: string, joinedAt: number, send: (s: string) => void, close: (c?: number, r?: string) => void }>>} */
     const rooms = new Map();
+    const devices = new Map();
     const allConnections = new Set();
 
-    const getPeersList = (room) =>
-        Array.from(room.values()).map(c => ({
-            deviceId: c.deviceId,
-            deviceName: c.deviceName,
-            joinedAt: c.joinedAt,
-        }));
+    const peerSummary = (c) => ({
+        deviceId: c.deviceId,
+        deviceName: c.deviceName,
+        joinedAt: c.joinedAt,
+        roleHint: c.roleHint,
+    });
+
+    const getPeersList = (room) => Array.from(room.members.values()).map(peerSummary);
 
     const broadcastRoom = (room, payload, excludeDeviceId = null) => {
-        for (const member of room.values()) {
+        for (const member of room.members.values()) {
             if (excludeDeviceId && member.deviceId === excludeDeviceId) continue;
             member.send(payload);
         }
     };
 
+    const electWriter = (room) => {
+        if (room.writerDeviceId && room.members.has(room.writerDeviceId)) {
+            return room.writerDeviceId;
+        }
+        let fallback = null;
+        for (const member of room.members.values()) {
+            if (member.roleHint === 'writer') {
+                room.writerDeviceId = member.deviceId;
+                return room.writerDeviceId;
+            }
+            if (!fallback) fallback = member.deviceId;
+        }
+        room.writerDeviceId = fallback;
+        return room.writerDeviceId;
+    };
+
+    const leaveCurrentRoom = (client) => {
+        if (!client.noteId) return;
+        const noteId = client.noteId;
+        client.noteId = null;
+        const room = rooms.get(noteId);
+        if (!room) return;
+        if (room.members.get(client.deviceId) !== client) return;
+
+        room.members.delete(client.deviceId);
+        if (room.writerDeviceId === client.deviceId) {
+            room.writerDeviceId = null;
+            electWriter(room);
+        }
+        const peers = getPeersList(room);
+        broadcastRoom(room, JSON.stringify({
+            v: PROTOCOL_VERSION,
+            type: 'peer:leave',
+            noteId,
+            peer: peerSummary(client),
+            peers,
+            writerDeviceId: room.writerDeviceId,
+        }));
+        if (room.members.size === 0) {
+            rooms.delete(noteId);
+        } else {
+            broadcastRoom(room, JSON.stringify({
+                v: PROTOCOL_VERSION,
+                type: 'room:state',
+                noteId,
+                peers,
+                writerDeviceId: room.writerDeviceId,
+            }));
+        }
+        if (!quiet) {
+            console.log(`[hub] - ${client.deviceName} (${client.deviceId}) left ${noteId} (${room.members.size} online)`);
+        }
+    };
+
+    const joinRoom = (client, noteId, roleHint) => {
+        if (client.noteId === noteId) {
+            const room = rooms.get(noteId);
+            if (room) {
+                client.send(JSON.stringify({
+                    v: PROTOCOL_VERSION,
+                    type: 'room:state',
+                    noteId,
+                    peers: getPeersList(room),
+                    writerDeviceId: room.writerDeviceId,
+                }));
+            }
+            return;
+        }
+        leaveCurrentRoom(client);
+        if (roleHint === 'writer' || roleHint === 'collaborator') {
+            client.roleHint = roleHint;
+        }
+        let room = rooms.get(noteId);
+        if (!room) {
+            room = { members: new Map(), writerDeviceId: null };
+            rooms.set(noteId, room);
+        }
+        client.noteId = noteId;
+        client.joinedAt = Date.now();
+        room.members.set(client.deviceId, client);
+
+        if (room.writerDeviceId && room.writerDeviceId !== client.deviceId) {
+            const curWriter = room.members.get(room.writerDeviceId);
+            if (curWriter && curWriter.roleHint !== 'writer' && client.roleHint === 'writer') {
+                room.writerDeviceId = client.deviceId;
+            }
+        }
+        electWriter(room);
+
+        const peers = getPeersList(room);
+        client.send(JSON.stringify({
+            v: PROTOCOL_VERSION,
+            type: 'room:state',
+            noteId,
+            peers,
+            writerDeviceId: room.writerDeviceId,
+        }));
+        broadcastRoom(room, JSON.stringify({
+            v: PROTOCOL_VERSION,
+            type: 'peer:join',
+            noteId,
+            peer: peerSummary(client),
+            peers,
+            writerDeviceId: room.writerDeviceId,
+        }), client.deviceId);
+        broadcastRoom(room, JSON.stringify({
+            v: PROTOCOL_VERSION,
+            type: 'room:state',
+            noteId,
+            peers,
+            writerDeviceId: room.writerDeviceId,
+        }), client.deviceId);
+
+        if (!quiet) {
+            console.log(`[hub] + ${client.deviceName} (${client.deviceId}) joined ${noteId} (${room.members.size} online, writer=${room.writerDeviceId})`);
+        }
+    };
+
     const server = http.createServer((req, res) => {
-        if (req.url === '/health') {
-            let clients = 0;
-            for (const room of rooms.values()) clients += room.size;
+        if (req.url === '/health' || (typeof req.url === 'string' && req.url.endsWith('/health'))) {
+            let roomClients = 0;
+            for (const room of rooms.values()) roomClients += room.members.size;
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, protocolVersion: PROTOCOL_VERSION, rooms: rooms.size, clients }));
+            res.end(JSON.stringify({
+                ok: true,
+                protocolVersion: PROTOCOL_VERSION,
+                devices: devices.size,
+                rooms: rooms.size,
+                clients: roomClients,
+            }));
             return;
         }
         res.writeHead(426, { 'Content-Type': 'text/plain' });
@@ -277,25 +398,9 @@ export function createLiveSyncHub(options = {}) {
             }
             allConnections.delete(ws);
             if (!authedClient) return;
-            const room = rooms.get(authedClient.noteId);
-            if (room && room.get(authedClient.deviceId) === authedClient) {
-                room.delete(authedClient.deviceId);
-                const peers = getPeersList(room);
-                broadcastRoom(room, JSON.stringify({
-                    v: PROTOCOL_VERSION,
-                    type: 'peer:leave',
-                    noteId: authedClient.noteId,
-                    peer: {
-                        deviceId: authedClient.deviceId,
-                        deviceName: authedClient.deviceName,
-                        joinedAt: authedClient.joinedAt,
-                    },
-                    peers,
-                }));
-                if (room.size === 0) rooms.delete(authedClient.noteId);
-                if (!quiet) {
-                    console.log(`[hub] - ${authedClient.deviceName} (${authedClient.deviceId}) left ${authedClient.noteId} (${room.size} online)`);
-                }
+            leaveCurrentRoom(authedClient);
+            if (devices.get(authedClient.deviceId) === authedClient) {
+                devices.delete(authedClient.deviceId);
             }
             authedClient = null;
         };
@@ -342,7 +447,6 @@ export function createLiveSyncHub(options = {}) {
                 if (
                     typeof msg.deviceId !== 'string' || !msg.deviceId
                     || typeof msg.deviceName !== 'string' || !msg.deviceName
-                    || typeof msg.noteId !== 'string' || !msg.noteId
                 ) {
                     ws.send(JSON.stringify({ v: PROTOCOL_VERSION, type: 'auth:err', reason: 'missing identity' }));
                     ws.close(4002, 'missing identity');
@@ -353,64 +457,107 @@ export function createLiveSyncHub(options = {}) {
                     authTimer = null;
                 }
 
-                let room = rooms.get(msg.noteId);
-                if (!room) {
-                    room = new Map();
-                    rooms.set(msg.noteId, room);
-                }
-
-                const existing = room.get(msg.deviceId);
-                if (existing) {
-                    existing.close(4009, 'replaced by newer connection');
-                    room.delete(msg.deviceId);
+                const existingDev = devices.get(msg.deviceId);
+                if (existingDev) {
+                    leaveCurrentRoom(existingDev);
+                    existingDev.close(4009, 'replaced by newer connection');
+                    devices.delete(msg.deviceId);
                 }
 
                 authedClient = {
                     deviceId: msg.deviceId,
                     deviceName: msg.deviceName,
-                    noteId: msg.noteId,
+                    roleHint: msg.roleHint === 'writer' ? 'writer' : 'collaborator',
+                    noteId: null,
                     joinedAt: Date.now(),
                     send: ws.send,
                     close: ws.close,
                 };
-                room.set(authedClient.deviceId, authedClient);
+                devices.set(authedClient.deviceId, authedClient);
 
-                const peers = getPeersList(room);
-                ws.send(JSON.stringify({
-                    v: PROTOCOL_VERSION,
-                    type: 'auth:ok',
-                    sessionId: crypto.randomUUID(),
-                    noteId: authedClient.noteId,
-                    peers,
-                    serverTime: Date.now(),
-                }));
-                broadcastRoom(room, JSON.stringify({
-                    v: PROTOCOL_VERSION,
-                    type: 'peer:join',
-                    noteId: authedClient.noteId,
-                    peer: {
+                if (typeof msg.noteId === 'string' && msg.noteId) {
+                    let room = rooms.get(msg.noteId);
+                    if (!room) {
+                        room = { members: new Map(), writerDeviceId: null };
+                        rooms.set(msg.noteId, room);
+                    }
+                    authedClient.noteId = msg.noteId;
+                    room.members.set(authedClient.deviceId, authedClient);
+                    electWriter(room);
+                    const peers = getPeersList(room);
+                    ws.send(JSON.stringify({
+                        v: PROTOCOL_VERSION,
+                        type: 'auth:ok',
+                        sessionId: crypto.randomUUID(),
                         deviceId: authedClient.deviceId,
-                        deviceName: authedClient.deviceName,
-                        joinedAt: authedClient.joinedAt,
-                    },
-                    peers,
-                }), authedClient.deviceId);
-
-                if (!quiet) {
-                    console.log(`[hub] + ${authedClient.deviceName} (${authedClient.deviceId}) joined ${authedClient.noteId} (${room.size} online)`);
+                        noteId: authedClient.noteId,
+                        peers,
+                        writerDeviceId: room.writerDeviceId,
+                        serverTime: Date.now(),
+                    }));
+                    broadcastRoom(room, JSON.stringify({
+                        v: PROTOCOL_VERSION,
+                        type: 'peer:join',
+                        noteId: authedClient.noteId,
+                        peer: peerSummary(authedClient),
+                        peers,
+                        writerDeviceId: room.writerDeviceId,
+                    }), authedClient.deviceId);
+                } else {
+                    ws.send(JSON.stringify({
+                        v: PROTOCOL_VERSION,
+                        type: 'auth:ok',
+                        sessionId: crypto.randomUUID(),
+                        deviceId: authedClient.deviceId,
+                        peers: [],
+                        writerDeviceId: null,
+                        serverTime: Date.now(),
+                    }));
+                    if (!quiet) {
+                        console.log(`[hub] * ${authedClient.deviceName} (${authedClient.deviceId}) connected (global, ${devices.size} devices)`);
+                    }
                 }
                 return;
             }
 
-            // Authenticated relay messages
-            if (msg.type === 'stroke:live' || msg.type === 'op:batch' || msg.type === 'sync:hello') {
-                if (msg.noteId !== authedClient.noteId || msg.deviceId !== authedClient.deviceId) {
+            if (msg.type === 'room:join' && typeof msg.noteId === 'string' && msg.noteId) {
+                joinRoom(authedClient, msg.noteId, msg.roleHint);
+                return;
+            }
+            if (msg.type === 'room:leave') {
+                leaveCurrentRoom(authedClient);
+                return;
+            }
+            if (msg.type === 'room:claim-writer' && typeof msg.noteId === 'string' && msg.noteId === authedClient.noteId) {
+                const room = rooms.get(authedClient.noteId);
+                if (room) {
+                    room.writerDeviceId = authedClient.deviceId;
+                    broadcastRoom(room, JSON.stringify({
+                        v: PROTOCOL_VERSION,
+                        type: 'room:state',
+                        noteId: authedClient.noteId,
+                        peers: getPeersList(room),
+                        writerDeviceId: room.writerDeviceId,
+                    }));
+                }
+                return;
+            }
+
+            if (
+                msg.type === 'stroke:live'
+                || msg.type === 'op:batch'
+                || msg.type === 'sync:hello'
+                || msg.type === 'sync:acked'
+                || msg.type === 'md:sync'
+                || msg.type === 'md:update'
+            ) {
+                if (!authedClient.noteId || msg.noteId !== authedClient.noteId || msg.deviceId !== authedClient.deviceId) {
                     return;
                 }
                 const room = rooms.get(authedClient.noteId);
                 if (!room) return;
                 if (typeof msg.targetDeviceId === 'string' && msg.targetDeviceId) {
-                    const target = room.get(msg.targetDeviceId);
+                    const target = room.members.get(msg.targetDeviceId);
                     if (target && target.deviceId !== authedClient.deviceId) {
                         target.send(rawText);
                     }
@@ -435,6 +582,7 @@ export function createLiveSyncHub(options = {}) {
         token,
         server,
         rooms,
+        devices,
         start() {
             return new Promise((resolve, reject) => {
                 server.once('error', reject);
@@ -451,6 +599,7 @@ export function createLiveSyncHub(options = {}) {
                 ws.close(1001, 'hub shutting down');
             }
             rooms.clear();
+            devices.clear();
             return new Promise((resolve) => server.close(() => resolve()));
         },
     };
@@ -463,6 +612,7 @@ function parseCliArgs(argv) {
         if (arg === '--host' && argv[i + 1]) out.host = argv[++i];
         else if (arg === '--port' && argv[i + 1]) out.port = Number(argv[++i]);
         else if (arg === '--token' && argv[i + 1]) out.token = argv[++i];
+        else if (arg === '--public-url' && argv[i + 1]) out.publicUrl = argv[++i];
     }
     return out;
 }
@@ -471,20 +621,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const cli = parseCliArgs(process.argv.slice(2));
     const hub = createLiveSyncHub({
         host: cli.host ?? process.env.APOLO_SYNC_HOST,
-        port: cli.port ?? (process.env.APOLO_SYNC_PORT ? Number(process.env.APOLO_SYNC_PORT) : 8787),
+        port: cli.port ?? (process.env.APOLO_SYNC_PORT ? Number(process.env.APOLO_SYNC_PORT) : 8789),
         token: cli.token ?? process.env.APOLO_SYNC_TOKEN,
     });
     hub.start().then(({ host, port, token, url }) => {
+        const publicUrl = cli.publicUrl ?? process.env.APOLO_SYNC_PUBLIC_URL ?? url;
+        const pairUri = `obsidian://apolo-live-sync?hub=${encodeURIComponent(publicUrl)}&token=${encodeURIComponent(token)}`;
         console.log('======================================================');
-        console.log(' Apolo Canvas · Live Sync Hub (Tailscale WebSocket)');
+        console.log(' Apolo Canvas · Live Sync Hub (Global Tailscale Relay)');
         console.log('======================================================');
-        console.log(` URL directa : ${url}`);
+        console.log(` Listen      : ${url}`);
+        console.log(` Public URL  : ${publicUrl}`);
         console.log(` Health      : http://${host}:${port}/health`);
         console.log(` Token       : ${token}`);
-        console.log('------------------------------------------------------');
-        console.log(' Si Android bloquea ws:// (cleartext), ejecuta en otra terminal:');
-        console.log(`   tailscale serve --bg ${port}`);
-        console.log(' y usa wss://<tu-equipo>.<tu-tailnet>.ts.net en Obsidian.');
+        console.log(` Pair Link   : ${pairUri}`);
         console.log('======================================================');
     }).catch((err) => {
         console.error('[hub] Error al iniciar:', err);

@@ -1,5 +1,9 @@
 import type { StrokeStyle } from '../core/types.ts';
-import { REMOTE_LIVE_STROKE_TTL_MS, type StrokeLiveMessage } from './LiveSyncProtocol.ts';
+import {
+    REMOTE_LIVE_STROKE_END_GRACE_MS,
+    REMOTE_LIVE_STROKE_TTL_MS,
+    type StrokeLiveMessage,
+} from './LiveSyncProtocol.ts';
 
 export interface AnchorGeometryResolver {
     (blockId: string, anchorText?: string): {
@@ -20,19 +24,23 @@ interface RemoteLiveStroke {
     /** Flattened normalized coordinates [u, v, pressure, time, ...] */
     points: number[];
     lastUpdatedAt: number;
+    /** Non-null after `phase: 'end'`; kept visible briefly until confirmed `el:upsert` arrives to prevent flicker. */
+    endedAt: number | null;
 }
 
 /**
  * Ephemeral rendering store for in-flight remote strokes (`stroke:live`).
  * Never mutates `PageDocument`, `HistoryManager`, or `PersistenceQueue`.
- * Automatically expires orphaned strokes if a peer drops mid-stroke.
+ * Holds finished strokes for a brief grace window until `el:upsert` replaces them seamlessly.
  */
 export class RemoteInkOverlay {
     private readonly active = new Map<string, RemoteLiveStroke>();
     private readonly ttlMs: number;
+    private readonly endGraceMs: number;
 
-    constructor(ttlMs = REMOTE_LIVE_STROKE_TTL_MS) {
+    constructor(ttlMs = REMOTE_LIVE_STROKE_TTL_MS, endGraceMs = REMOTE_LIVE_STROKE_END_GRACE_MS) {
         this.ttlMs = ttlMs;
+        this.endGraceMs = endGraceMs;
     }
 
     get size(): number {
@@ -40,8 +48,16 @@ export class RemoteInkOverlay {
     }
 
     ingest(msg: StrokeLiveMessage, now = Date.now()): boolean {
-        if (msg.phase === 'end' || msg.phase === 'cancel') {
+        if (msg.phase === 'cancel') {
             return this.active.delete(msg.strokeId);
+        }
+
+        if (msg.phase === 'end') {
+            const existing = this.active.get(msg.strokeId);
+            if (!existing) return false;
+            existing.endedAt = now;
+            existing.lastUpdatedAt = now;
+            return true;
         }
 
         const existing = this.active.get(msg.strokeId);
@@ -54,6 +70,7 @@ export class RemoteInkOverlay {
                 style: { ...msg.style },
                 points: msg.points.slice(),
                 lastUpdatedAt: now,
+                endedAt: null,
             });
             return true;
         }
@@ -62,6 +79,7 @@ export class RemoteInkOverlay {
             existing.points.push(msg.points[i]);
         }
         existing.lastUpdatedAt = now;
+        existing.endedAt = null;
         return true;
     }
 
@@ -87,6 +105,11 @@ export class RemoteInkOverlay {
     pruneExpired(now = Date.now()): boolean {
         let removed = false;
         for (const [id, entry] of this.active.entries()) {
+            if (entry.endedAt !== null && now - entry.endedAt > this.endGraceMs) {
+                this.active.delete(id);
+                removed = true;
+                continue;
+            }
             if (now - entry.lastUpdatedAt > this.ttlMs) {
                 this.active.delete(id);
                 removed = true;
@@ -95,11 +118,6 @@ export class RemoteInkOverlay {
         return removed;
     }
 
-    /**
-     * Paints all active remote live strokes onto the transient live canvas context.
-     * Coordinates are projected from normalized `(u, v)` into the local surface's geometry,
-     * keeping ink aligned across different screen widths, orientations, zoom levels, and Focus mode.
-     */
     paint(
         ctx: CanvasRenderingContext2D,
         resolveGeometry: AnchorGeometryResolver,
@@ -152,15 +170,17 @@ export class RemoteInkOverlay {
                 ctx.stroke();
             }
 
-            // Subtle live stylus tip indicator
-            const lastIdx = pts.length - 4;
-            const tipX = geom.originX + pts[lastIdx] * geom.scaleWidth;
-            const tipY = geom.originY + pts[lastIdx + 1] * geom.scaleWidth;
-            ctx.setLineDash([]);
-            ctx.globalAlpha = 0.85;
-            ctx.beginPath();
-            ctx.arc(tipX, tipY, Math.max(3, ctx.lineWidth * 0.8), 0, Math.PI * 2);
-            ctx.fill();
+            // Show live stylus tip dot only while the remote pen is still down
+            if (stroke.endedAt === null) {
+                const lastIdx = pts.length - 4;
+                const tipX = geom.originX + pts[lastIdx] * geom.scaleWidth;
+                const tipY = geom.originY + pts[lastIdx + 1] * geom.scaleWidth;
+                ctx.setLineDash([]);
+                ctx.globalAlpha = 0.85;
+                ctx.beginPath();
+                ctx.arc(tipX, tipY, Math.max(3, ctx.lineWidth * 0.8), 0, Math.PI * 2);
+                ctx.fill();
+            }
             ctx.restore();
         }
     }

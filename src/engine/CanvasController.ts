@@ -3246,38 +3246,106 @@ export class CanvasController {
         this.schedulePaint();
     }
 
-    createLiveSyncBridge(): LiveSyncSessionBridge {
+    createLiveSyncBridge(onRoleChanged?: (isWriter: boolean) => void): LiveSyncSessionBridge {
         return {
             getDocument: () => this.document,
-            applyRemoteMutations: (results: ApplyOpResult[]) => this.applyRemoteSyncMutations(results),
+            applyRemoteMutations: (results: ApplyOpResult[], shouldPersist: boolean) =>
+                this.applyRemoteSyncMutations(results, shouldPersist),
             requestLiveRepaint: () => this.schedulePaint(),
             getFocusedBoxId: () => this.focusedBoxId,
+            onRoleChanged,
         };
     }
 
-    private applyRemoteSyncMutations(results: ApplyOpResult[]): void {
+    private paintRemoteElementIncremental(element: CanvasElement): boolean {
+        if (this.destroyed || this.renderDirty || this.options.readonly || !this.lastPaintState) return false;
+        if (
+            this.lastPaintState.zoom !== this.zoom
+            || this.lastPaintState.sx !== this.currentScrollLeft
+            || this.lastPaintState.sy !== this.currentScrollTop
+        ) {
+            return false;
+        }
+        const width = Math.max(1, this.viewport.clientWidth);
+        const height = Math.max(1, this.viewport.clientHeight);
+        if (this.dryCanvas.width <= 0 || this.dryCanvas.height <= 0) return false;
+
+        const ratioX = this.canvas.width / width;
+        const ratioY = this.canvas.height / height;
+        const transform = [
+            ratioX * this.zoom,
+            0,
+            0,
+            ratioY * this.zoom,
+            -ratioX * this.currentScrollLeft,
+            -ratioY * this.currentScrollTop,
+        ] as const;
+
+        const isDark = isDarkTheme();
+        this.paintGeomCache = new Map();
+        try {
+            if (this.isHighlighter(element)) {
+                this.highlighterDryContext.save();
+                this.highlighterDryContext.setTransform(...transform);
+                this.paintHighlighterStroke(element as StrokeElement, this.highlighterDryContext, isDark);
+                this.highlighterDryContext.restore();
+            } else {
+                this.dryContext.save();
+                this.dryContext.setTransform(...transform);
+                this.paintElement(element, this.dryContext);
+                this.dryContext.restore();
+            }
+            return true;
+        } catch {
+            return false;
+        } finally {
+            this.paintGeomCache = null;
+        }
+    }
+
+    private applyRemoteSyncMutations(results: ApplyOpResult[], shouldPersist: boolean): void {
         if (this.destroyed || results.length === 0) return;
-        let needsPaint = false;
+        let needsFullRepaint = false;
+        let touchedSurface = false;
+
         for (const res of results) {
             if (res.kind === 'upsert' && res.element) {
                 this.strokeCache.delete(res.element.id);
-                if (!this.focusView || res.element.blockId === 'space:' + this.focusedBoxId) {
+                const onSurface = !this.focusView || res.element.blockId === 'space:' + this.focusedBoxId;
+                if (onSurface) {
+                    const prevDirty = this.renderDirty;
                     this.indexElement(res.element);
+                    if (res.isNew && !prevDirty && !needsFullRepaint) {
+                        this.renderDirty = false;
+                        if (!this.paintRemoteElementIncremental(res.element)) {
+                            needsFullRepaint = true;
+                        }
+                    } else {
+                        needsFullRepaint = true;
+                    }
+                    touchedSurface = true;
                 }
-                needsPaint = true;
             } else if (res.kind === 'delete' && res.elementId) {
                 this.index.remove(res.elementId);
                 this.strokeCache.delete(res.elementId);
-                needsPaint = true;
+                needsFullRepaint = true;
+                touchedSurface = true;
             } else if (res.kind === 'box' && res.boxId && res.meta) {
                 BoxRegistry.setHeight(res.boxId, res.meta.height);
                 this.applyBoxHeight(res.boxId, res.meta.height);
-                needsPaint = true;
+                needsFullRepaint = true;
+                touchedSurface = true;
             }
         }
-        if (needsPaint) {
+
+        if (needsFullRepaint) {
             this.renderDirty = true;
+        }
+        if (touchedSurface) {
             this.schedulePaint();
+        }
+        if (shouldPersist) {
+            this.persistSoon();
         }
         this.toolbar?.setHistory(this.canUndo(), this.canRedo());
         this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
@@ -6367,6 +6435,11 @@ export class CanvasController {
             this.liveSync.emitLocalElementsDiff(before, this.document.elements);
         }
         this.document.updatedAt = Date.now();
+        // Single-Writer Lease: Collaborators connected alongside an active Writer pause vault writes
+        // so Syncthing receives clean updates from a single source (zero .sync-conflict files).
+        if (this.liveSync?.shouldSuppressVaultWrites) {
+            return;
+        }
         this.updateDocumentLayoutHint();
         this.updateBoxesMetadata();
         this.persistence.enqueue(this.document, this.file, this.pageId);

@@ -4,6 +4,9 @@ export const LIVE_SYNC_PROTOCOL_VERSION = 1;
 export const MAX_LIVE_SYNC_MESSAGE_BYTES = 512 * 1024;
 export const MAX_LIVE_STROKE_POINTS_CHUNK = 512; // 128 points * 4 floats
 export const REMOTE_LIVE_STROKE_TTL_MS = 12_000;
+export const REMOTE_LIVE_STROKE_END_GRACE_MS = 850;
+
+export type SyncRoleHint = 'writer' | 'collaborator';
 
 export interface LogicalClock {
     lamport: number;
@@ -20,6 +23,7 @@ export interface PeerInfo {
     deviceId: string;
     deviceName: string;
     joinedAt: number;
+    roleHint?: SyncRoleHint;
 }
 
 export type LiveSyncOp =
@@ -49,16 +53,20 @@ export interface AuthMessage {
     token: string;
     deviceId: string;
     deviceName: string;
-    noteId: string;
-    notePath: string;
+    roleHint?: SyncRoleHint;
+    /** Optional for global persistent connections (join rooms later via room:join). */
+    noteId?: string;
+    notePath?: string;
 }
 
 export interface AuthOkMessage {
     v: 1;
     type: 'auth:ok';
     sessionId: string;
-    noteId: string;
+    deviceId: string;
+    noteId?: string;
     peers: PeerInfo[];
+    writerDeviceId?: string | null;
     serverTime: number;
 }
 
@@ -68,12 +76,41 @@ export interface AuthErrMessage {
     reason: string;
 }
 
+export interface RoomJoinMessage {
+    v: 1;
+    type: 'room:join';
+    noteId: string;
+    notePath: string;
+    roleHint?: SyncRoleHint;
+}
+
+export interface RoomLeaveMessage {
+    v: 1;
+    type: 'room:leave';
+    noteId: string;
+}
+
+export interface RoomStateMessage {
+    v: 1;
+    type: 'room:state';
+    noteId: string;
+    peers: PeerInfo[];
+    writerDeviceId: string | null;
+}
+
+export interface RoomClaimWriterMessage {
+    v: 1;
+    type: 'room:claim-writer';
+    noteId: string;
+}
+
 export interface PeerEventMessage {
     v: 1;
     type: 'peer:join' | 'peer:leave';
     noteId: string;
     peer: PeerInfo;
     peers: PeerInfo[];
+    writerDeviceId?: string | null;
 }
 
 export interface PingPongMessage {
@@ -120,15 +157,54 @@ export interface SyncHelloMessage {
     boxClocks: Record<string, LogicalClock>;
 }
 
+export interface SyncAckedMessage {
+    v: 1;
+    type: 'sync:acked';
+    noteId: string;
+    deviceId: string;
+    rev: number;
+    savedAt: number;
+}
+
+export interface MdSyncMessage {
+    v: 1;
+    type: 'md:sync';
+    noteId: string;
+    deviceId: string;
+    targetDeviceId?: string;
+    phase: 'request' | 'state';
+    /** Base64-encoded Yjs state vector (request) or Yjs update (state). */
+    payloadB64: string;
+    baseHash?: string;
+}
+
+export interface MdUpdateMessage {
+    v: 1;
+    type: 'md:update';
+    noteId: string;
+    deviceId: string;
+    seq: number;
+    targetDeviceId?: string;
+    /** Base64-encoded Yjs incremental update. */
+    updateB64: string;
+}
+
 export type LiveSyncMessage =
     | AuthMessage
     | AuthOkMessage
     | AuthErrMessage
+    | RoomJoinMessage
+    | RoomLeaveMessage
+    | RoomStateMessage
+    | RoomClaimWriterMessage
     | PeerEventMessage
     | PingPongMessage
     | StrokeLiveMessage
     | OpBatchMessage
-    | SyncHelloMessage;
+    | SyncHelloMessage
+    | SyncAckedMessage
+    | MdSyncMessage
+    | MdUpdateMessage;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
     return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -140,6 +216,10 @@ function isNonEmptyString(v: unknown, maxLen = 512): v is string {
 
 function isFiniteNumber(v: unknown): v is number {
     return typeof v === 'number' && Number.isFinite(v);
+}
+
+function isRoleHint(v: unknown): v is SyncRoleHint {
+    return v === 'writer' || v === 'collaborator';
 }
 
 function isClock(v: unknown): v is LogicalClock {
@@ -162,7 +242,8 @@ function isPeerInfo(v: unknown): v is PeerInfo {
     return isRecord(v)
         && isNonEmptyString(v.deviceId, 128)
         && isNonEmptyString(v.deviceName, 128)
-        && isFiniteNumber(v.joinedAt);
+        && isFiniteNumber(v.joinedAt)
+        && (v.roleHint === undefined || isRoleHint(v.roleHint));
 }
 
 function isValidOp(v: unknown): v is LiveSyncOp {
@@ -198,8 +279,9 @@ export function validateLiveSyncMessage(raw: unknown): LiveSyncMessage | null {
                 typeof raw.token === 'string' && raw.token.length <= 256
                 && isNonEmptyString(raw.deviceId, 128)
                 && isNonEmptyString(raw.deviceName, 128)
-                && isNonEmptyString(raw.noteId, 128)
-                && isNonEmptyString(raw.notePath, 512)
+                && (raw.roleHint === undefined || isRoleHint(raw.roleHint))
+                && (raw.noteId === undefined || isNonEmptyString(raw.noteId, 128))
+                && (raw.notePath === undefined || isNonEmptyString(raw.notePath, 512))
             ) {
                 return raw as unknown as AuthMessage;
             }
@@ -208,9 +290,11 @@ export function validateLiveSyncMessage(raw: unknown): LiveSyncMessage | null {
         case 'auth:ok':
             if (
                 isNonEmptyString(raw.sessionId, 128)
-                && isNonEmptyString(raw.noteId, 128)
+                && (raw.deviceId === undefined || isNonEmptyString(raw.deviceId, 128))
+                && (raw.noteId === undefined || isNonEmptyString(raw.noteId, 128))
                 && Array.isArray(raw.peers)
                 && raw.peers.every(isPeerInfo)
+                && (raw.writerDeviceId === undefined || raw.writerDeviceId === null || isNonEmptyString(raw.writerDeviceId, 128))
                 && isFiniteNumber(raw.serverTime)
             ) {
                 return raw as unknown as AuthOkMessage;
@@ -223,6 +307,34 @@ export function validateLiveSyncMessage(raw: unknown): LiveSyncMessage | null {
             }
             return null;
 
+        case 'room:join':
+            if (
+                isNonEmptyString(raw.noteId, 128)
+                && isNonEmptyString(raw.notePath, 512)
+                && (raw.roleHint === undefined || isRoleHint(raw.roleHint))
+            ) {
+                return raw as unknown as RoomJoinMessage;
+            }
+            return null;
+
+        case 'room:leave':
+        case 'room:claim-writer':
+            if (isNonEmptyString(raw.noteId, 128)) {
+                return raw as unknown as RoomLeaveMessage | RoomClaimWriterMessage;
+            }
+            return null;
+
+        case 'room:state':
+            if (
+                isNonEmptyString(raw.noteId, 128)
+                && Array.isArray(raw.peers)
+                && raw.peers.every(isPeerInfo)
+                && (raw.writerDeviceId === null || isNonEmptyString(raw.writerDeviceId, 128))
+            ) {
+                return raw as unknown as RoomStateMessage;
+            }
+            return null;
+
         case 'peer:join':
         case 'peer:leave':
             if (
@@ -230,6 +342,7 @@ export function validateLiveSyncMessage(raw: unknown): LiveSyncMessage | null {
                 && isPeerInfo(raw.peer)
                 && Array.isArray(raw.peers)
                 && raw.peers.every(isPeerInfo)
+                && (raw.writerDeviceId === undefined || raw.writerDeviceId === null || isNonEmptyString(raw.writerDeviceId, 128))
             ) {
                 return raw as unknown as PeerEventMessage;
             }
@@ -289,6 +402,43 @@ export function validateLiveSyncMessage(raw: unknown): LiveSyncMessage | null {
                 && isClockRecord(raw.boxClocks)
             ) {
                 return raw as unknown as SyncHelloMessage;
+            }
+            return null;
+
+        case 'sync:acked':
+            if (
+                isNonEmptyString(raw.noteId, 128)
+                && isNonEmptyString(raw.deviceId, 128)
+                && isFiniteNumber(raw.rev)
+                && isFiniteNumber(raw.savedAt)
+            ) {
+                return raw as unknown as SyncAckedMessage;
+            }
+            return null;
+
+        case 'md:sync':
+            if (
+                isNonEmptyString(raw.noteId, 128)
+                && isNonEmptyString(raw.deviceId, 128)
+                && (raw.targetDeviceId === undefined || isNonEmptyString(raw.targetDeviceId, 128))
+                && (raw.phase === 'request' || raw.phase === 'state')
+                && typeof raw.payloadB64 === 'string'
+                && raw.payloadB64.length <= MAX_LIVE_SYNC_MESSAGE_BYTES
+                && (raw.baseHash === undefined || typeof raw.baseHash === 'string')
+            ) {
+                return raw as unknown as MdSyncMessage;
+            }
+            return null;
+
+        case 'md:update':
+            if (
+                isNonEmptyString(raw.noteId, 128)
+                && isNonEmptyString(raw.deviceId, 128)
+                && isFiniteNumber(raw.seq)
+                && (raw.targetDeviceId === undefined || isNonEmptyString(raw.targetDeviceId, 128))
+                && isNonEmptyString(raw.updateB64, MAX_LIVE_SYNC_MESSAGE_BYTES)
+            ) {
+                return raw as unknown as MdUpdateMessage;
             }
             return null;
 

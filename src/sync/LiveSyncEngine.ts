@@ -15,6 +15,7 @@ import {
 export interface ApplyOpResult {
     applied: boolean;
     kind: 'upsert' | 'delete' | 'box' | 'ignored';
+    isNew?: boolean;
     element?: CanvasElement;
     elementId?: string;
     boxId?: string;
@@ -255,6 +256,7 @@ export class LiveSyncEngine {
             }
             const cloned = cloneSingleElement(op.element);
             const idx = doc.elements.findIndex(e => e.id === id);
+            const isNew = idx < 0;
             if (idx >= 0) {
                 doc.elements[idx] = cloned;
             } else {
@@ -263,7 +265,7 @@ export class LiveSyncEngine {
             this.elementClocks.set(id, { ...op.clock });
             this.tombstones.delete(id);
             doc.updatedAt = Date.now();
-            return { applied: true, kind: 'upsert', element: cloned, elementId: id };
+            return { applied: true, kind: 'upsert', isNew, element: cloned, elementId: id };
         }
 
         if (op.kind === 'el:delete') {

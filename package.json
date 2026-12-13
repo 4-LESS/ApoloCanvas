@@ -10,7 +10,12 @@
     "sandbox": "node sandbox/server.mjs",
     "live-sync-hub": "node scripts/live-sync-hub.mjs"
   },
-  "keywords": ["obsidian", "canvas", "digital-ink", "s-pen"],
+  "keywords": [
+    "obsidian",
+    "canvas",
+    "digital-ink",
+    "s-pen"
+  ],
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.13.0",
@@ -18,5 +23,8 @@
     "fake-indexeddb": "^6.2.9",
     "obsidian": "^1.7.2",
     "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "yjs": "^13.6.33"
   }
 }

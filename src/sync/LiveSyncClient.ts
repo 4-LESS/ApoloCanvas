@@ -4,10 +4,14 @@ import {
     serializeLiveSyncMessage,
     type LiveSyncMessage,
     type LiveSyncOp,
+    type MdSyncMessage,
+    type MdUpdateMessage,
     type OpBatchMessage,
     type PeerInfo,
     type StrokeLiveMessage,
+    type SyncAckedMessage,
     type SyncHelloMessage,
+    type SyncRoleHint,
 } from './LiveSyncProtocol.ts';
 
 export type LiveSyncConnectionState = 'disconnected' | 'connecting' | 'connected' | 'auth-error';
@@ -15,10 +19,14 @@ export type LiveSyncConnectionState = 'disconnected' | 'connecting' | 'connected
 export interface LiveSyncClientCallbacks {
     onStateChange?: (state: LiveSyncConnectionState, detail?: string) => void;
     onAuthOk?: (peers: PeerInfo[], sessionId: string) => void;
-    onPeersChange?: (peers: PeerInfo[], event: 'join' | 'leave', peer: PeerInfo) => void;
+    onRoomState?: (noteId: string, peers: PeerInfo[], writerDeviceId: string | null) => void;
+    onPeersChange?: (peers: PeerInfo[], event: 'join' | 'leave', peer: PeerInfo, writerDeviceId: string | null) => void;
     onStrokeLive?: (msg: StrokeLiveMessage) => void;
     onOpBatch?: (msg: OpBatchMessage) => void;
     onSyncHello?: (msg: SyncHelloMessage) => void;
+    onSyncAcked?: (msg: SyncAckedMessage) => void;
+    onMdSync?: (msg: MdSyncMessage) => void;
+    onMdUpdate?: (msg: MdUpdateMessage) => void;
     onRttSample?: (rttMs: number) => void;
 }
 
@@ -27,8 +35,10 @@ export interface LiveSyncClientOptions {
     token: string;
     deviceId: string;
     deviceName: string;
-    noteId: string;
-    notePath: string;
+    roleHint?: SyncRoleHint;
+    /** Optional initial room (legacy per-note mode). Leave undefined for global persistent connection. */
+    noteId?: string;
+    notePath?: string;
     heartbeatMs?: number;
     reconnectBaseMs?: number;
     reconnectMaxMs?: number;
@@ -36,13 +46,12 @@ export interface LiveSyncClientOptions {
 }
 
 /**
- * WebSocket transport client for the Tailscale Live Sync Hub.
- * Handles authentication, heartbeat/RTT measurement, exponential backoff reconnection,
- * and buffering of outbound confirmed ops while reconnecting.
+ * Persistent WebSocket transport client for the Tailscale Live Sync Hub.
+ * Supports global connection with instant `joinRoom` / `leaveRoom` switching without reconnecting TLS.
  */
 export class LiveSyncClient {
     private readonly options: LiveSyncClientOptions;
-    private readonly callbacks: LiveSyncClientCallbacks;
+    private callbacks: LiveSyncClientCallbacks;
     private ws: WebSocket | null = null;
     private state: LiveSyncConnectionState = 'disconnected';
     private manuallyClosed = false;
@@ -52,25 +61,58 @@ export class LiveSyncClient {
     private pingId = 0;
     private seq = 0;
     private lastRttMs: number | null = null;
+    private activeNoteId: string | null = null;
+    private activeNotePath = '';
+    private activeRoleHint: SyncRoleHint;
     private peers: PeerInfo[] = [];
+    private writerDeviceId: string | null = null;
     private readonly outboundOpQueue: OpBatchMessage[] = [];
     private readonly maxQueuedBatches = 256;
 
     constructor(options: LiveSyncClientOptions, callbacks: LiveSyncClientCallbacks = {}) {
         this.options = options;
         this.callbacks = callbacks;
+        this.activeRoleHint = options.roleHint ?? 'collaborator';
+        if (options.noteId) {
+            this.activeNoteId = options.noteId;
+            this.activeNotePath = options.notePath ?? '';
+        }
+    }
+
+    get deviceId(): string {
+        return this.options.deviceId;
+    }
+
+    get deviceName(): string {
+        return this.options.deviceName;
     }
 
     get connectionState(): LiveSyncConnectionState {
         return this.state;
     }
 
+    get currentNoteId(): string | null {
+        return this.activeNoteId;
+    }
+
     get currentPeers(): readonly PeerInfo[] {
         return this.peers;
     }
 
+    get currentWriterDeviceId(): string | null {
+        return this.writerDeviceId;
+    }
+
+    get isWriter(): boolean {
+        return this.state === 'connected' && this.writerDeviceId === this.options.deviceId;
+    }
+
     get rttMs(): number | null {
         return this.lastRttMs;
+    }
+
+    setCallbacks(callbacks: LiveSyncClientCallbacks): void {
+        this.callbacks = callbacks;
     }
 
     connect(): void {
@@ -85,6 +127,7 @@ export class LiveSyncClient {
         this.clearReconnectTimer();
         this.clearHeartbeat();
         this.peers = [];
+        this.writerDeviceId = null;
         this.lastRttMs = null;
         if (this.ws) {
             try {
@@ -101,12 +144,59 @@ export class LiveSyncClient {
         this.setState('disconnected');
     }
 
+    /** Instant room switch over the existing persistent WebSocket connection. */
+    joinRoom(noteId: string, notePath: string, roleHint?: SyncRoleHint): void {
+        const prevNoteId = this.activeNoteId;
+        this.activeNoteId = noteId;
+        this.activeNotePath = notePath;
+        if (roleHint) this.activeRoleHint = roleHint;
+        if (prevNoteId && prevNoteId !== noteId) {
+            this.peers = [];
+            this.writerDeviceId = null;
+            this.outboundOpQueue.length = 0;
+        }
+        if (this.state === 'connected' && this.ws && this.ws.readyState === 1) {
+            this.safeSend({
+                v: LIVE_SYNC_PROTOCOL_VERSION,
+                type: 'room:join',
+                noteId,
+                notePath,
+                roleHint: this.activeRoleHint,
+            });
+        }
+    }
+
+    leaveRoom(): void {
+        const prev = this.activeNoteId;
+        this.activeNoteId = null;
+        this.activeNotePath = '';
+        this.peers = [];
+        this.writerDeviceId = null;
+        this.outboundOpQueue.length = 0;
+        if (prev && this.state === 'connected' && this.ws && this.ws.readyState === 1) {
+            this.safeSend({
+                v: LIVE_SYNC_PROTOCOL_VERSION,
+                type: 'room:leave',
+                noteId: prev,
+            });
+        }
+    }
+
+    claimWriter(): void {
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        this.safeSend({
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'room:claim-writer',
+            noteId: this.activeNoteId,
+        });
+    }
+
     sendStrokeLive(msg: Omit<StrokeLiveMessage, 'v' | 'type' | 'noteId' | 'deviceId' | 'seq'>): void {
-        if (this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
         const full: StrokeLiveMessage = {
             v: LIVE_SYNC_PROTOCOL_VERSION,
             type: 'stroke:live',
-            noteId: this.options.noteId,
+            noteId: this.activeNoteId,
             deviceId: this.options.deviceId,
             seq: ++this.seq,
             ...msg,
@@ -115,11 +205,11 @@ export class LiveSyncClient {
     }
 
     sendOpBatch(ops: LiveSyncOp[], targetDeviceId?: string): void {
-        if (ops.length === 0) return;
+        if (!this.activeNoteId || ops.length === 0) return;
         const msg: OpBatchMessage = {
             v: LIVE_SYNC_PROTOCOL_VERSION,
             type: 'op:batch',
-            noteId: this.options.noteId,
+            noteId: this.activeNoteId,
             deviceId: this.options.deviceId,
             seq: ++this.seq,
             ...(targetDeviceId ? { targetDeviceId } : {}),
@@ -129,7 +219,6 @@ export class LiveSyncClient {
             this.safeSend(msg);
             return;
         }
-        // Buffer broadcast ops while reconnecting so no local edit is lost
         if (!targetDeviceId) {
             this.outboundOpQueue.push(msg);
             if (this.outboundOpQueue.length > this.maxQueuedBatches) {
@@ -139,8 +228,47 @@ export class LiveSyncClient {
     }
 
     sendSyncHello(hello: SyncHelloMessage): void {
-        if (this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
         this.safeSend(hello);
+    }
+
+    sendSyncAcked(rev: number): void {
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        this.safeSend({
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'sync:acked',
+            noteId: this.activeNoteId,
+            deviceId: this.options.deviceId,
+            rev,
+            savedAt: Date.now(),
+        });
+    }
+
+    sendMdSync(phase: 'request' | 'state', payloadB64: string, targetDeviceId?: string, baseHash?: string): void {
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        this.safeSend({
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'md:sync',
+            noteId: this.activeNoteId,
+            deviceId: this.options.deviceId,
+            ...(targetDeviceId ? { targetDeviceId } : {}),
+            phase,
+            payloadB64,
+            ...(baseHash ? { baseHash } : {}),
+        });
+    }
+
+    sendMdUpdate(updateB64: string, targetDeviceId?: string): void {
+        if (!this.activeNoteId || this.state !== 'connected' || !this.ws || this.ws.readyState !== 1) return;
+        this.safeSend({
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'md:update',
+            noteId: this.activeNoteId,
+            deviceId: this.options.deviceId,
+            seq: ++this.seq,
+            ...(targetDeviceId ? { targetDeviceId } : {}),
+            updateB64,
+        });
     }
 
     private setState(next: LiveSyncConnectionState, detail?: string): void {
@@ -171,8 +299,8 @@ export class LiveSyncClient {
                 token: this.options.token,
                 deviceId: this.options.deviceId,
                 deviceName: this.options.deviceName,
-                noteId: this.options.noteId,
-                notePath: this.options.notePath,
+                roleHint: this.activeRoleHint,
+                ...(this.activeNoteId ? { noteId: this.activeNoteId, notePath: this.activeNotePath } : {}),
             });
         };
 
@@ -193,6 +321,7 @@ export class LiveSyncClient {
             this.ws = null;
             this.clearHeartbeat();
             this.peers = [];
+            this.writerDeviceId = null;
             if (this.manuallyClosed || this.state === 'auth-error') {
                 if (this.state !== 'auth-error') this.setState('disconnected');
                 return;
@@ -206,9 +335,22 @@ export class LiveSyncClient {
             case 'auth:ok':
                 this.reconnectAttempts = 0;
                 this.peers = msg.peers;
+                this.writerDeviceId = msg.writerDeviceId ?? null;
                 this.setState('connected');
                 this.startHeartbeat();
-                this.flushQueuedOps();
+                // If activeNoteId was set while connecting (not yet joined in auth), join now
+                if (this.activeNoteId && msg.noteId !== this.activeNoteId) {
+                    this.safeSend({
+                        v: LIVE_SYNC_PROTOCOL_VERSION,
+                        type: 'room:join',
+                        noteId: this.activeNoteId,
+                        notePath: this.activeNotePath,
+                        roleHint: this.activeRoleHint,
+                    });
+                } else if (this.activeNoteId && msg.noteId === this.activeNoteId) {
+                    this.flushQueuedOps();
+                    this.callbacks.onRoomState?.(this.activeNoteId, this.peers, this.writerDeviceId);
+                }
                 this.callbacks.onAuthOk?.(msg.peers, msg.sessionId);
                 break;
 
@@ -222,14 +364,27 @@ export class LiveSyncClient {
                 }
                 break;
 
-            case 'peer:join':
+            case 'room:state':
+                if (msg.noteId !== this.activeNoteId) return;
                 this.peers = msg.peers;
-                this.callbacks.onPeersChange?.(msg.peers, 'join', msg.peer);
+                this.writerDeviceId = msg.writerDeviceId;
+                this.flushQueuedOps();
+                this.callbacks.onRoomState?.(msg.noteId, msg.peers, msg.writerDeviceId);
                 break;
 
+            case 'peer:join':
             case 'peer:leave':
+                if (msg.noteId !== this.activeNoteId) return;
                 this.peers = msg.peers;
-                this.callbacks.onPeersChange?.(msg.peers, 'leave', msg.peer);
+                if (msg.writerDeviceId !== undefined) {
+                    this.writerDeviceId = msg.writerDeviceId;
+                }
+                this.callbacks.onPeersChange?.(
+                    msg.peers,
+                    msg.type === 'peer:join' ? 'join' : 'leave',
+                    msg.peer,
+                    this.writerDeviceId,
+                );
                 break;
 
             case 'pong': {
@@ -240,23 +395,46 @@ export class LiveSyncClient {
             }
 
             case 'stroke:live':
+                if (msg.noteId !== this.activeNoteId) return;
                 this.callbacks.onStrokeLive?.(msg);
                 break;
 
             case 'op:batch':
+                if (msg.noteId !== this.activeNoteId) return;
                 this.callbacks.onOpBatch?.(msg);
                 break;
 
             case 'sync:hello':
+                if (msg.noteId !== this.activeNoteId) return;
                 this.callbacks.onSyncHello?.(msg);
+                break;
+
+            case 'sync:acked':
+                if (msg.noteId !== this.activeNoteId) return;
+                this.callbacks.onSyncAcked?.(msg);
+                break;
+
+            case 'md:sync':
+                if (msg.noteId !== this.activeNoteId) return;
+                this.callbacks.onMdSync?.(msg);
+                break;
+
+            case 'md:update':
+                if (msg.noteId !== this.activeNoteId) return;
+                this.callbacks.onMdUpdate?.(msg);
                 break;
         }
     }
 
     private flushQueuedOps(): void {
         while (this.outboundOpQueue.length > 0 && this.state === 'connected' && this.ws?.readyState === 1) {
-            const batch = this.outboundOpQueue.shift();
-            if (batch) this.safeSend(batch);
+            const batch = this.outboundOpQueue[0];
+            if (!batch || batch.noteId !== this.activeNoteId) {
+                this.outboundOpQueue.shift();
+                continue;
+            }
+            this.outboundOpQueue.shift();
+            this.safeSend(batch);
         }
     }
 

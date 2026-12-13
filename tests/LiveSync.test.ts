@@ -9,6 +9,9 @@ import {
 import { LiveSyncEngine } from '../src/sync/LiveSyncEngine.ts';
 import { RemoteInkOverlay } from '../src/sync/RemoteInkOverlay.ts';
 import { LiveSyncSession } from '../src/sync/LiveSyncSession.ts';
+import { LiveSyncClient } from '../src/sync/LiveSyncClient.ts';
+import { buildPairingUri, parsePairingInput } from '../src/sync/LiveSyncConfig.ts';
+import type { MarkdownEditorAdapter, MarkdownTextChange } from '../src/sync/MarkdownLiveSync.ts';
 import { createLiveSyncHub } from '../scripts/live-sync-hub.mjs';
 
 function makeDoc(notePath = 'Notas/Clase.md', elements: StrokeElement[] = []): PageDocument {
@@ -209,6 +212,34 @@ describe('RemoteInkOverlay lifecycle', () => {
         assert.equal(overlay.size, 1);
         assert.equal(overlay.clearPeer('dev_phone'), true);
         assert.equal(overlay.size, 0);
+
+        // End phase keeps stroke briefly during grace window (prevents flicker before el:upsert)
+        overlay.ingest({
+            v: 1, type: 'stroke:live', noteId: 'n1', deviceId: 'dev_tab', seq: 3,
+            strokeId: 'st3', blockId: 'space:box1', phase: 'start', style,
+            points: [0.2, 0.2, 0.5, 0],
+        }, 3000);
+        overlay.ingest({
+            v: 1, type: 'stroke:live', noteId: 'n1', deviceId: 'dev_tab', seq: 4,
+            strokeId: 'st3', blockId: 'space:box1', phase: 'end', style,
+            points: [],
+        }, 3050);
+        assert.equal(overlay.size, 1);
+        assert.equal(overlay.pruneExpired(3400), false);
+        assert.equal(overlay.pruneExpired(4100), true);
+        assert.equal(overlay.size, 0);
+    });
+});
+
+describe('LiveSync pairing URI', () => {
+    it('round-trips obsidian://apolo-live-sync pairing links', () => {
+        const uri = buildPairingUri('wss://aless.taild96df4.ts.net/apolo-sync', 'tok-123');
+        const parsed = parsePairingInput(uri);
+        assert.deepEqual(parsed, {
+            hubUrl: 'wss://aless.taild96df4.ts.net/apolo-sync',
+            token: 'tok-123',
+        });
+        assert.equal(parsePairingInput('not-a-valid-link'), null);
     });
 });
 
@@ -326,6 +357,230 @@ describe('Tailscale Live Sync Hub end-to-end (multi-device WebSocket)', () => {
             tab.session.stop();
             phone.session.stop();
             late.session.stop();
+            await hub.stop();
+        }
+    });
+
+    it('supports global persistent connections, instant room switching, Single-Writer lease, and concurrent Yjs Markdown sync', async () => {
+        const hub = createLiveSyncHub({
+            host: '127.0.0.1',
+            port: 0,
+            token: 'global-secret-token',
+            quiet: true,
+        });
+        const info = await hub.start();
+
+        const makeMemoryEditor = (initial: string) => {
+            let text = initial;
+            const adapter: MarkdownEditorAdapter = {
+                getText: () => text,
+                applyChanges: (changes: MarkdownTextChange[]) => {
+                    // Apply from end to start so indices remain valid
+                    const sorted = changes.slice().sort((a, b) => b.from - a.from);
+                    for (const ch of sorted) {
+                        text = text.slice(0, ch.from) + ch.insert + text.slice(ch.to);
+                    }
+                },
+            };
+            return {
+                adapter,
+                getText: () => text,
+                typeLocal(session: LiveSyncSession, from: number, to: number, insert: string) {
+                    text = text.slice(0, from) + insert + text.slice(to);
+                    session.markdown?.applyLocalChanges([{ from, to, insert }]);
+                },
+            };
+        };
+
+        const clientPc = new LiveSyncClient({
+            hubUrl: info.url,
+            token: info.token,
+            deviceId: 'dev_pc',
+            deviceName: 'PC Windows',
+            roleHint: 'writer',
+        });
+        const clientTab = new LiveSyncClient({
+            hubUrl: info.url,
+            token: info.token,
+            deviceId: 'dev_tab',
+            deviceName: 'Galaxy Tab S10',
+            roleHint: 'collaborator',
+        });
+        const clientPhone = new LiveSyncClient({
+            hubUrl: info.url,
+            token: info.token,
+            deviceId: 'dev_phone',
+            deviceName: 'S25 FE',
+            roleHint: 'collaborator',
+        });
+
+        let sessionPc: LiveSyncSession | null = null;
+        let sessionTab: LiveSyncSession | null = null;
+        let sessionPhone: LiveSyncSession | null = null;
+
+        try {
+            clientPc.connect();
+            clientTab.connect();
+            clientPhone.connect();
+            await waitFor(() =>
+                clientPc.connectionState === 'connected'
+                && clientTab.connectionState === 'connected'
+                && clientPhone.connectionState === 'connected'
+            );
+
+            // Bind PC and Tab to Note 1 over the existing global sockets
+            const baseMd = '# Física\n\nEnergía cinética:\n';
+            const edPc = makeMemoryEditor(baseMd);
+            const edTab = makeMemoryEditor(baseMd);
+            const docPc = makeDoc('Física.md');
+            const docTab = makeDoc('Física.md');
+            let pcPersistedCount = 0;
+            let tabPersistedCount = 0;
+
+            sessionPc = new LiveSyncSession({
+                client: clientPc,
+                deviceId: 'dev_pc',
+                deviceName: 'PC Windows',
+                roleHint: 'writer',
+                noteId: 'n_note_1',
+                notePath: 'Física.md',
+                markdownAdapter: edPc.adapter,
+                bridge: {
+                    getDocument: () => docPc,
+                    applyRemoteMutations: (_r, shouldPersist) => { if (shouldPersist) pcPersistedCount++; },
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionTab = new LiveSyncSession({
+                client: clientTab,
+                deviceId: 'dev_tab',
+                deviceName: 'Galaxy Tab S10',
+                roleHint: 'collaborator',
+                noteId: 'n_note_1',
+                notePath: 'Física.md',
+                markdownAdapter: edTab.adapter,
+                bridge: {
+                    getDocument: () => docTab,
+                    applyRemoteMutations: (_r, shouldPersist) => { if (shouldPersist) tabPersistedCount++; },
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+
+            sessionPc.start();
+            sessionTab.start();
+
+            await waitFor(() =>
+                sessionPc!.getStatus().peers.length === 2
+                && sessionTab!.getStatus().peers.length === 2
+                && sessionPc!.isWriter === true
+                && sessionTab!.isWriter === false
+                && sessionTab!.shouldSuppressVaultWrites === true
+                && sessionPc!.markdown?.isSeeded === true
+                && sessionTab!.markdown?.isSeeded === true
+            );
+
+            // No text duplication after handshake
+            assert.equal(edPc.getText(), baseMd);
+            assert.equal(edTab.getText(), baseMd);
+
+            // Concurrent Markdown edits from PC (end) and Tab (title) simultaneously
+            edPc.typeLocal(sessionPc, edPc.getText().length, edPc.getText().length, 'E = 1/2 m v^2\n');
+            edTab.typeLocal(sessionTab, 8, 8, ' I');
+
+            await waitFor(() =>
+                edPc.getText() === edTab.getText()
+                && edPc.getText().includes('# Física I')
+                && edPc.getText().includes('E = 1/2 m v^2')
+            );
+
+            // Tab draws a stroke -> PC persists as Single-Writer, Tab suppresses vault writes
+            const tabStroke = makeStroke('st_collab', '#E53935');
+            docTab.elements.push(tabStroke);
+            sessionTab.emitLocalElementUpsert(tabStroke);
+            await waitFor(() => docPc.elements.length === 1 && pcPersistedCount === 1);
+            assert.equal(tabPersistedCount, 0);
+
+            // 3rd device (Phone) joins late with stale markdown -> catches up both Markdown & ink automatically
+            const edPhone = makeMemoryEditor('');
+            const docPhone = makeDoc('Física.md');
+            sessionPhone = new LiveSyncSession({
+                client: clientPhone,
+                deviceId: 'dev_phone',
+                deviceName: 'S25 FE',
+                roleHint: 'collaborator',
+                noteId: 'n_note_1',
+                notePath: 'Física.md',
+                markdownAdapter: edPhone.adapter,
+                bridge: {
+                    getDocument: () => docPhone,
+                    applyRemoteMutations: () => {},
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionPhone.start();
+            await waitFor(() =>
+                edPhone.getText() === edPc.getText()
+                && docPhone.elements.length === 1
+            );
+
+            // Instant room switch to Note 2 without reconnecting WebSocket
+            sessionPc.stop();
+            sessionTab.stop();
+            assert.equal(clientPc.connectionState, 'connected');
+            assert.equal(clientTab.connectionState, 'connected');
+
+            const edPc2 = makeMemoryEditor('# Química\n');
+            const edTab2 = makeMemoryEditor('# Química\n');
+            sessionPc = new LiveSyncSession({
+                client: clientPc,
+                deviceId: 'dev_pc',
+                deviceName: 'PC Windows',
+                roleHint: 'writer',
+                noteId: 'n_note_2',
+                notePath: 'Química.md',
+                markdownAdapter: edPc2.adapter,
+                bridge: {
+                    getDocument: () => makeDoc('Química.md'),
+                    applyRemoteMutations: () => {},
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionTab = new LiveSyncSession({
+                client: clientTab,
+                deviceId: 'dev_tab',
+                deviceName: 'Galaxy Tab S10',
+                roleHint: 'collaborator',
+                noteId: 'n_note_2',
+                notePath: 'Química.md',
+                markdownAdapter: edTab2.adapter,
+                bridge: {
+                    getDocument: () => makeDoc('Química.md'),
+                    applyRemoteMutations: () => {},
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionPc.start();
+            sessionTab.start();
+            await waitFor(() =>
+                sessionPc!.getStatus().peers.length === 2
+                && sessionTab!.markdown?.isSeeded === true
+            );
+
+            // Tab claims writer role explicitly
+            sessionTab.claimWriterRole();
+            await waitFor(() => sessionTab!.isWriter === true && sessionPc!.isWriter === false);
+        } finally {
+            sessionPc?.stop();
+            sessionTab?.stop();
+            sessionPhone?.stop();
+            clientPc.disconnect();
+            clientTab.disconnect();
+            clientPhone.disconnect();
             await hub.stop();
         }
     });
