@@ -85,6 +85,7 @@ import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
 import { CameraController } from './camera/CameraController.ts';
 import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } from './focus/FocusSession.ts';
+import { InputController } from './input/InputController.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -324,7 +325,9 @@ export class CanvasController {
     private readonly visible: CanvasElement[] = [];
     private readonly recognizer = new ShapeRecognizer();
     private readonly predictor = new Predictor(12, 0.72, 5);
-    private readonly touches = new Map<number, TouchPoint>();
+    private _gestureInput?: InputController;
+    private get gestureInput(): InputController { return this._gestureInput ??= new InputController(); }
+    private get touches() { return this.gestureInput.touches; }
     private readonly strokeCache: StrokeCache = new BoundedStrokeCache(64 * 1024 * 1024) as unknown as StrokeCache;
     private singleTouchStartCoords: { x: number; y: number; time: number } | null = null;
     private lastSingleTouch: { x: number; y: number } | null = null;
@@ -4412,23 +4415,7 @@ export class CanvasController {
     }
 
     private isScribble(points: Point[]): boolean {
-        if (points.length < 10) return false;
-        const threshold = 18;
-        let reversals = 0;
-        let prevSign = 0;
-        for (let i = 2; i < points.length; i++) {
-            const dx = points[i].x - points[i - 1].x;
-            if (Math.abs(dx) > threshold) {
-                const sign = dx > 0 ? 1 : -1;
-                if (prevSign !== 0 && sign !== prevSign) reversals++;
-                prevSign = sign;
-            }
-        }
-        if (reversals >= 4) {
-            const b = boundsOf(points, 0);
-            return (b.maxX - b.minX) < 250 && (b.maxY - b.minY) < 180;
-        }
-        return false;
+        return this.gestureInput.isScribble(points);
     }
 
     /** Commits a hold-to-snap recognition as a parametric ShapeElement styled like the active pen. */
