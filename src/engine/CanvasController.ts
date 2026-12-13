@@ -86,6 +86,7 @@ import { HistoryManager } from './HistoryManager.ts';
 import { CameraController } from './camera/CameraController.ts';
 import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } from './focus/FocusSession.ts';
 import { InputController } from './input/InputController.ts';
+import { InkRenderer } from './render/InkRenderer.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -328,7 +329,9 @@ export class CanvasController {
     private _gestureInput?: InputController;
     private get gestureInput(): InputController { return this._gestureInput ??= new InputController(); }
     private get touches() { return this.gestureInput.touches; }
-    private readonly strokeCache: StrokeCache = new BoundedStrokeCache(64 * 1024 * 1024) as unknown as StrokeCache;
+    private _renderer?: InkRenderer;
+    private get renderer(): InkRenderer { return this._renderer ??= new InkRenderer(); }
+    private get strokeCache(): StrokeCache { return this.renderer.strokeCache; }
     private singleTouchStartCoords: { x: number; y: number; time: number } | null = null;
     private lastSingleTouch: { x: number; y: number } | null = null;
     private singleTouchPanned = false;
@@ -353,7 +356,8 @@ export class CanvasController {
         this.frame = 0;
         this.paint();
     };
-    private renderDirty = true;
+    private get renderDirty(): boolean { return this.renderer.renderDirty; }
+    private set renderDirty(v: boolean) { this.renderer.renderDirty = v; }
 
     // Document & Tool State
     private document: PageDocument;
