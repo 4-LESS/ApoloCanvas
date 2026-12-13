@@ -11,3 +11,5 @@ Canvas mantiene la tinta y el guardado local. Apolo Live Sync gestiona la red y 
 - A.3 · Canvas permanece local hasta que Sync confirme la ruta montada. Se retiró la resolución especulativa por manifiesto. Pruebas de A → B → A y descarga aprobadas. (2fbf1e072f1d)
 
 - A.4 · El journal conserva los metadatos visuales fuera de document.boxes. El campo es opcional para checkpoints antiguos. Pasaron 23 pruebas de recuperación, incluida copia y restauración original. (23598cb77318)
+
+- A.5 · Se comprobó el inicio sin Sync, conexión posterior, liberación de la sesión y retirada de listeners. El guardado local permanece a cargo de Canvas. (23598cb77318)

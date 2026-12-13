@@ -118,3 +118,35 @@ test('profile creation persists once with and without an active tool controller'
     await operations.createStrokeProfile('Active');
     assert.equal(saves, 2);
 });
+
+test('Canvas runs locally without Sync and returns to local saves on hot unload', async () => {
+    const events = new Map<string, Function>();
+    let attached: any = null;
+    let released = 0;
+    const owner = {
+        attachLiveSync(v: any) { attached = v; },
+        createLiveSyncBridge: () => ({getDocument: () => ({elements: []}), requestLiveRepaint() {}}),
+    };
+    const app = { workspace: {
+        on(k: string, fn: Function) { events.set(k, fn); return k; },
+        offref(k: string) { events.delete(k); },
+    }};
+    const bridge = new LiveSyncCoordinator({
+        app: () => app as any, controller: () => owner as any,
+        mountedMode: () => 'source', mountedFilePath: () => 'A.md',
+    });
+    bridge.start();
+    const bind = () => bridge.bindActiveNoteToLiveSync({} as any, {path:'A.md'} as any);
+    await bind();
+    assert.equal(bridge.isExtensionAttached, false);
+    events.get('apolo-live-sync:ready')!({version: 1, registerExtension: () => () => released++,
+        getContext: () => ({currentNoteId:'a', currentNotePath:'A.md', isConnected:true,
+            deviceId:'pc', shouldSuppressVaultWrites:true, send() {}})});
+    await bind();
+    assert.equal(attached.shouldSuppressVaultWrites, true);
+    events.get('apolo-live-sync:unload')!();
+    assert.equal(attached, null);
+    assert.equal(released, 1);
+    bridge.destroy();
+    assert.equal(events.size, 0);
+});
