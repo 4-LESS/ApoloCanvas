@@ -1,4 +1,4 @@
-import type { BoundingBox, LassoMode, Point, ShapeElement } from '../../core/types.ts';
+import type { BoundingBox, EraserMode, LassoMode, Point, ShapeElement, StrokeElement } from '../../core/types.ts';
 import type { AlignmentGuide, SnapPortHit } from '../shapes/index.ts';
 import { getLinearPathNodes, getShapePlugin, rotatePoint } from '../shapes/index.ts';
 type ShapeDocGeometry = Parameters<ReturnType<typeof getShapePlugin>['normalizeGeometry']>[0];
@@ -49,6 +49,88 @@ export class InkRenderer {
     invalidateAll(): void {
         this.strokeCache.clear();
         this.renderDirty = true;
+    }
+
+    paintHighlighterStroke(
+        element: StrokeElement,
+        context: CanvasRenderingContext2D,
+        geom: { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean },
+        isDark: boolean,
+    ): void {
+        const contentLeft = geom.originX;
+        const contentWidth = geom.scaleWidth;
+        const blockTop = geom.originY;
+        const data = element.points;
+        if (data.length < 4) return;
+
+        context.save();
+        if (geom.isBox) {
+            context.beginPath();
+            context.rect(contentLeft, blockTop, contentWidth, geom.boxHeight);
+            context.clip();
+        }
+        context.globalCompositeOperation = isDark ? 'screen' : 'multiply';
+        context.strokeStyle = element.style.color;
+        context.lineWidth = element.style.width;
+        context.globalAlpha = element.style.opacity || 0.45;
+        context.lineCap = element.style.lineCap ?? 'round';
+        context.lineJoin = 'round';
+
+        if (data.length === 4) {
+            context.beginPath();
+            context.arc(
+                contentLeft + data[0] * contentWidth,
+                blockTop + data[1] * contentWidth,
+                element.style.width / 2,
+                0,
+                Math.PI * 2,
+            );
+            context.fillStyle = element.style.color;
+            context.fill();
+        } else {
+            context.beginPath();
+            context.moveTo(contentLeft + data[0] * contentWidth, blockTop + data[1] * contentWidth);
+            for (let i = 4; i < data.length; i += 4) {
+                context.lineTo(contentLeft + data[i] * contentWidth, blockTop + data[i + 1] * contentWidth);
+            }
+            context.stroke();
+        }
+        context.restore();
+    }
+
+    paintEraserReticle(
+        context: CanvasRenderingContext2D,
+        points: PointBuffer,
+        eraserRadius: number,
+        eraserMode: EraserMode,
+        zoom: number,
+    ): void {
+        if (points.size === 0) return;
+        const lastX = points.getX(points.size - 1);
+        const lastY = points.getY(points.size - 1);
+        const radius = Math.max(10, eraserRadius);
+
+        context.save();
+        context.beginPath();
+        context.arc(lastX, lastY, radius, 0, Math.PI * 2);
+        context.fillStyle = 'rgba(239, 68, 68, 0.12)';
+        context.fill();
+
+        context.strokeStyle = eraserMode === 'whole' ? '#EF4444' : '#F97316';
+        context.lineWidth = 1.8 / zoom;
+        if (eraserMode === 'whole') {
+            context.setLineDash([]);
+            context.stroke();
+
+            context.beginPath();
+            context.arc(lastX, lastY, 2.5 / zoom, 0, Math.PI * 2);
+            context.fillStyle = '#EF4444';
+            context.fill();
+        } else {
+            context.setLineDash([4, 4]);
+            context.stroke();
+        }
+        context.restore();
     }
 
     paintLasso(

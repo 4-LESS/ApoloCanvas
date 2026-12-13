@@ -7129,77 +7129,11 @@ export class CanvasController {
         isDark: boolean,
     ): void {
         const geom = this.getElementAnchorGeometry(element.blockId, element.anchorText);
-        const contentLeft = geom.originX;
-        const contentWidth = geom.scaleWidth;
-        const blockTop = geom.originY;
-        const data = element.points;
-        if (data.length < 4) return;
-
-        context.save();
-        if (geom.isBox) {
-            context.beginPath();
-            context.rect(contentLeft, blockTop, contentWidth, geom.boxHeight);
-            context.clip();
-        }
-        context.globalCompositeOperation = isDark ? 'screen' : 'multiply';
-        context.strokeStyle = element.style.color;
-        context.lineWidth = element.style.width;
-        context.globalAlpha = element.style.opacity || 0.45;
-        context.lineCap = element.style.lineCap ?? 'round';
-        context.lineJoin = 'round';
-
-        if (data.length === 4) {
-            context.beginPath();
-            context.arc(
-                contentLeft + data[0] * contentWidth,
-                blockTop + data[1] * contentWidth,
-                element.style.width / 2,
-                0,
-                Math.PI * 2,
-            );
-            context.fillStyle = element.style.color;
-            context.fill();
-        } else {
-            // Continuous single-path stroke: prevents internal double-blend cap seams!
-            context.beginPath();
-            context.moveTo(contentLeft + data[0] * contentWidth, blockTop + data[1] * contentWidth);
-            for (let i = 4; i < data.length; i += 4) {
-                context.lineTo(contentLeft + data[i] * contentWidth, blockTop + data[i + 1] * contentWidth);
-            }
-            context.stroke();
-        }
-
-        context.restore();
+        this.renderer.paintHighlighterStroke(element, context, geom, isDark);
     }
 
     private paintEraserReticle(): void {
-        if (this.points.size === 0) return;
-        const context = this.context;
-        const lastX = this.points.getX(this.points.size - 1);
-        const lastY = this.points.getY(this.points.size - 1);
-        const radius = Math.max(10, this.eraserRadius);
-
-        context.save();
-        context.beginPath();
-        context.arc(lastX, lastY, radius, 0, Math.PI * 2);
-        context.fillStyle = 'rgba(239, 68, 68, 0.12)';
-        context.fill();
-
-        context.strokeStyle = this.eraserMode === 'whole' ? '#EF4444' : '#F97316';
-        context.lineWidth = 1.8 / this.zoom;
-        if (this.eraserMode === 'whole') {
-            context.setLineDash([]);
-            context.stroke();
-
-            context.beginPath();
-            context.arc(lastX, lastY, 2.5 / this.zoom, 0, Math.PI * 2);
-            context.fillStyle = '#EF4444';
-            context.fill();
-        } else {
-            context.setLineDash([4, 4]);
-            context.stroke();
-        }
-        context.restore();
+        this.renderer.paintEraserReticle(this.context, this.points, this.eraserRadius, this.eraserMode, this.zoom);
     }
 
     private paintShape(
