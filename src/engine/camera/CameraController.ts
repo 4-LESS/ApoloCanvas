@@ -143,6 +143,94 @@ export class CameraController {
         this.flingRaf = requestAnimationFrame(tick);
     }
 
+    computeStepZoom(dir: number): number | null {
+        const levels = [1.0, 1.25, 1.5, 2.0, 3.0];
+        let idx = 0;
+        if (dir > 0) {
+            if (!levels.some(l => l > this.zoom + 0.02)) return null;
+            idx = levels.findIndex(l => l > this.zoom + 0.02);
+        } else {
+            for (let i = 0; i < levels.length; i++) {
+                if (levels[i] < this.zoom - 0.02) idx = i;
+            }
+        }
+        return levels[idx];
+    }
+
+    applyContentZoom(
+        sizer: HTMLElement,
+        scroller: HTMLElement,
+        live: boolean,
+        syncScrollSpacer: () => void,
+        scrollLimits: () => { x: number; y: number },
+        onZoomChanged?: () => void,
+    ): boolean {
+        const zoomChanged = this.lastAppliedZoom !== this.zoom;
+        if (this.zoom <= 1.0) {
+            if (this.lastAppliedZoom !== 1.0) {
+                sizer.style.transform = '';
+                sizer.style.transformOrigin = '';
+                sizer.style.marginBottom = '';
+                sizer.style.marginRight = '';
+                this.lastAppliedZoom = 1.0;
+            }
+        } else {
+            const transformStr = `scale(${this.zoom})`;
+            if (sizer.style.transform !== transformStr) {
+                sizer.style.transform = transformStr;
+                sizer.style.transformOrigin = '0 0';
+            }
+            if (sizer.style.marginBottom) sizer.style.marginBottom = '';
+            if (sizer.style.marginRight) sizer.style.marginRight = '';
+
+            syncScrollSpacer();
+            const lim0 = scrollLimits();
+            if (scroller.scrollLeft > lim0.x) scroller.scrollLeft = lim0.x;
+            if (scroller.scrollTop > lim0.y) scroller.scrollTop = lim0.y;
+            this.lastAppliedZoom = this.zoom;
+        }
+        if (zoomChanged && !live) {
+            onZoomChanged?.();
+        }
+        return zoomChanged;
+    }
+
+    animateFitBox(
+        target: number,
+        worldX: number,
+        worldY: number,
+        focalX: number,
+        focalY: number,
+        callbacks: CameraMotionCallbacks & { scrollLimits(): { x: number; y: number } },
+        durationMs = 240,
+    ): void {
+        if (this.zoomAnimRaf) {
+            cancelAnimationFrame(this.zoomAnimRaf);
+            this.zoomAnimRaf = 0;
+        }
+        const from = this.zoom;
+        const startScroll = callbacks.getScroll();
+        const t0 = performance.now();
+        const run = (now: number): void => {
+            const t = Math.min(1, (now - t0) / durationMs);
+            const e = easeOutCubic(t);
+            this.gestureDirty = true;
+            const nextZ = from + (target - from) * e;
+            callbacks.onZoomStep(nextZ, true);
+            const lim = callbacks.scrollLimits();
+            const tx = focalScroll(worldX, nextZ, focalX, lim.x);
+            const ty = focalScroll(worldY, nextZ, focalY, lim.y);
+            callbacks.setScroll(startScroll.left + (tx - startScroll.left) * e, startScroll.top + (ty - startScroll.top) * e);
+            if (t < 1) {
+                this.zoomAnimRaf = requestAnimationFrame(run);
+            } else {
+                this.zoomAnimRaf = 0;
+                callbacks.onZoomCommit();
+            }
+        };
+        this.zoomAnimRaf = requestAnimationFrame(run);
+    }
+
     destroy(): void {
         this.cancelMotion();
         this.clearWheelCommitTimer();

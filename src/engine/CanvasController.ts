@@ -2117,42 +2117,16 @@ export class CanvasController {
         if (this.focusView) return;
         const sizer = this.getSizerElement();
         if (!sizer) return;
-
-        const zoomChanged = this.lastAppliedZoom !== this.zoom;
-        if (this.zoom <= 1.0) {
-            if (this.lastAppliedZoom !== 1.0) {
-                sizer.style.transform = '';
-                sizer.style.transformOrigin = '';
-                sizer.style.marginBottom = '';
-                sizer.style.marginRight = '';
-                this.lastAppliedZoom = 1.0;
-            }
-        } else {
-            const transformStr = `scale(${this.zoom})`;
-            if (sizer.style.transform !== transformStr) {
-                sizer.style.transform = transformStr;
-                sizer.style.transformOrigin = '0 0';
-            }
-            const baseHeight = sizer.offsetHeight;
-            const baseWidth = sizer.offsetWidth;
-            // NOTE: no margins. margin-right on an auto-width block SHRINKS it (text reflows narrower
-            // -> sizer observer -> feedback loop). A transformed child already extends the scrollable
-            // overflow area, so the scroll extent is correct without any margin.
-            if (sizer.style.marginBottom) sizer.style.marginBottom = '';
-            if (sizer.style.marginRight) sizer.style.marginRight = '';
-
-            this.syncScrollSpacer();
-            const lim0 = this.scrollLimits();
-            if (this.scroller.scrollLeft > lim0.x) this.scroller.scrollLeft = lim0.x;
-            if (this.scroller.scrollTop > lim0.y) this.scroller.scrollTop = lim0.y;
-
-            this.lastAppliedZoom = this.zoom;
-        }
-
-        if (this.editor && zoomChanged && !live) {
-            const cm = (this.editor as any)?.cm as EditorView | undefined;
-            cm?.requestMeasure?.();
-        }
+        this.camera.applyContentZoom(
+            sizer,
+            this.scroller,
+            live,
+            () => this.syncScrollSpacer(),
+            () => this.scrollLimits(),
+            () => {
+                this.requestCmMeasure();
+            },
+        );
     }
 
     /** Expensive, once-per-gesture work: caches, spatial index, CodeMirror measure, crisp re-raster. */
@@ -2250,25 +2224,24 @@ export class CanvasController {
         const worldY = (boxCy + this.currentScrollTop) / this.zoom;
         const focalX = this.scroller.clientWidth / 2;
         const focalY = this.scroller.clientHeight / 2;
-        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
-        const from = this.zoom;
-        const sx0 = this.currentScrollLeft;
-        const sy0 = this.currentScrollTop;
-        const t0 = performance.now();
-        const run = (now: number): void => {
-            const t = Math.min(1, (now - t0) / 240);
-            const e = easeOutCubic(t);
-            this.gestureDirty = true;
-            this.setZoomLevel(from + (target - from) * e, true);
-            const lim = this.scrollLimits();
-            const tx = focalScroll(worldX, this.zoom, focalX, lim.x);
-            const ty = focalScroll(worldY, this.zoom, focalY, lim.y);
-            this.scroller.scrollLeft = sx0 + (tx - sx0) * e;
-            this.scroller.scrollTop = sy0 + (ty - sy0) * e;
-            if (t < 1) this.zoomAnimRaf = requestAnimationFrame(run);
-            else { this.zoomAnimRaf = 0; this.commitZoom(); }
-        };
-        this.zoomAnimRaf = requestAnimationFrame(run);
+        this.camera.animateFitBox(
+            target,
+            worldX,
+            worldY,
+            focalX,
+            focalY,
+            {
+                getScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
+                setScroll: (left, top) => {
+                    this.scroller.scrollLeft = left;
+                    this.scroller.scrollTop = top;
+                },
+                onZoomStep: (z, live) => this.setZoomLevel(z, live),
+                onZoomCommit: () => this.commitZoom(),
+                scrollLimits: () => this.scrollLimits(),
+            },
+            240,
+        );
     }
 
     private setZoomLevel(newZoom: number, live = false): void {
@@ -2366,16 +2339,10 @@ export class CanvasController {
             this.animateFocusZoom((this.focusZoomTarget ?? this.focusCamera.zoom) * 1.25 ** dir);
             return;
         }
-        const levels = [1.0, 1.25, 1.5, 2.0, 3.0];
-        let idx = 0;
-        if (dir > 0) {
-            if (!levels.some(l => l > this.zoom + 0.02)) return;
-            idx = levels.findIndex(l => l > this.zoom + 0.02);
-        } else {
-            for (let i = 0; i < levels.length; i++) if (levels[i] < this.zoom - 0.02) idx = i;
-        }
+        const nextLevel = this.camera.computeStepZoom(dir);
+        if (nextLevel === null) return;
         this.cancelMotion();
-        this.animateZoomTo(levels[idx], this.scroller.clientWidth / 2, this.scroller.clientHeight / 2);
+        this.animateZoomTo(nextLevel, this.scroller.clientWidth / 2, this.scroller.clientHeight / 2);
     }
 
     private selectColorSlot(index: number): void {
