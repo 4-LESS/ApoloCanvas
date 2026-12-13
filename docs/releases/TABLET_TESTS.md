@@ -1,8 +1,22 @@
 # Galaxy Tab · Diagnóstico y escenas
 
-## Fase 3D · Validación pendiente en Galaxy Tab S10
+## Canvas y Sync · Validación pendiente en Galaxy Tab S10
 
-Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El objetivo actual es **0.3.0 · 3.7.0 · 577f7ad08131**. Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista. Ejecuta también las escenas de 3C y 3B con esta build. La build anterior de 3C (`4467404ac803`) sirve como referencia si necesitas comparar regresiones.
+En PC y tablet comprobar las dos builds desde los comandos de diagnóstico. Apolo Canvas 0.3.0 · 23598cb77318 y Apolo Live Sync 0.1.0 · 4ac661b6c6be. Actualizar ambos dispositivos juntos. Las sesiones usan la ruta relativa de la nota, incluidas mayúsculas. Para cambios de nombre esperar a que se replique la ruta antes de comparar equipos.
+
+| Estado | Acción en copias de prueba | Resultado esperado |
+|---|---|---|
+| [ ] | Abrir Canvas con Sync apagado y alternar rápidamente dos paneles de la misma nota. Trazar en ambos, deshacer, rehacer, cerrar un panel y reiniciar. | Los dos trazos se conservan y el historial refleja el orden de edición. Zoom, Focus y selección son locales. |
+| [ ] | Guardar una caja vacía con altura y tema personalizados. En una copia desechable con checkpoint pendiente probar Recuperación de tinta. | Al restaurar a original o copia conserva el fondo y la altura. |
+| [ ] | Con Canvas apagado probar Markdown en ambos equipos. Encender Canvas solo en uno y después en el otro. Repetir en orden inverso. | Markdown converge y los dos dispositivos reconocen la misma sala. |
+| [ ] | Cambiar el escritor, dibujar y modificar cajas de igual ID en A → B → A con reconexión. | No hay tinta cruzada. Un único escritor por sala. |
+| [ ] | Cancelar durante descubrimiento. Después desactivar Sync en sesión y editar localmente desde un equipo. | No se reactiva la conexión cancelada. Al reabrir se conservan texto y tinta. |
+
+Registrar ambas builds, dispositivos, orden de activación, RTT, escritor y resultados. Omitir claves y enlaces de invitación. La prueba automatizada usa dos clientes en el mismo PC. Quedan abiertas las pruebas de red real, S-Pen y ciclo de vida de Android.
+
+## Fase 3D · Regresión en Galaxy Tab S10
+
+Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El objetivo actual es **0.3.0 · 3.7.0 · 23598cb77318**. Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista. Ejecuta también las escenas de 3C y 3B con esta build. La build anterior de 3C (`4467404ac803`) sirve como referencia si necesitas comparar regresiones.
 
 | Estado | Acción | Resultado esperado |
 |---|---|---|
@@ -12,9 +26,9 @@ Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El ob
 | [ ] | Con PC y tablet enlazados por Live Sync, alterna A → B → A durante reconexión, renombra A con cambios pendientes y reabre ambas notas. | Los SVGs, tinta y metadatos se persisten en el destino renombrado sin mezclas ni archivos recreados con el nombre anterior. |
 | [ ] | Compara vistas previas SVG en tema claro y oscuro, trazos de presión variable, formas con relleno y resaltador. Abre Ajustes con y sin nota activa. | Las vistas previas coinciden al cambiar tema o editar trazos; los ajustes persisten perfiles, paletas y tema sin errores con o sin editor abierto. |
 
-Anota por fila el resultado, nota, build (`577f7ad08131`), orientación, frecuencia, captura o vídeo si falla y p95 de `penMove`, `penUp` y `paint`.
+Anota por fila el resultado, nota, build (`23598cb77318`), orientación, frecuencia, captura o vídeo si falla y p95 de `penMove`, `penUp` y `paint`.
 
-## Fase 3C · Escenas heredadas (ejecutar sobre build `577f7ad08131`)
+## Fase 3C · Escenas heredadas (ejecutar sobre build `23598cb77318`)
 
 Escenas de [PHASE_3C_PLAN.md](../architecture/PHASE_3C_PLAN.md) (build histórica de referencia: `4467404ac803`). Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista.
 
@@ -40,7 +54,7 @@ Usa una copia de las notas de prueba. Recarga el plugin y ejecuta **Diagnóstico
 | [ ] | Inserta una caja entre párrafos. Cambia su tamaño, añade texto encima y alterna edición y lectura. Rota la tablet y prueba ambos temas. | El bloque Markdown y el SVG mantienen posición, tamaño y contenido al reabrir. El teclado funciona con el lápiz deshabilitado. |
 | [ ] | Cambia perfil, favorito, grosor, opacidad y cuadrícula desde la barra y el estuche. Cambia de nota y vuelve. | Ambas superficies reflejan la misma selección. El perfil y la cuadrícula conservan el valor elegido. |
 | [ ] | Usa lazo, mueve una forma enlazada, arrastra un control y desliza un segmento con el dedo. Deshaz y rehace cada gesto en Focus y en la nota. | Un paso por operación. Los conectores siguen la forma, vuelve la geometría previa y la tinta de otras cajas queda intacta. |
-| [ ] | Con PC y tablet en copias de prueba, usa el protocolo de [Live Sync](../architecture/LIVE_SYNC.md). Dibuja y redimensiona, desconecta, reconecta y cambia el escritor. Cambia de nota durante un guardado y reabre. | Sin trazos duplicados, extremos remotos pendientes ni ecos de altura. Coinciden elementos, alturas y contenido persistido en ambos equipos. |
+| [ ] | Con PC y tablet en copias de prueba, usa el protocolo de [integración](../architecture/SYNC_SPLIT.md). Dibuja y redimensiona, desconecta, reconecta y cambia el escritor. Cambia de nota durante un guardado y reabre. | Sin trazos duplicados, extremos remotos pendientes ni ecos de altura. Coinciden elementos, alturas y contenido persistido en ambos equipos. |
 
 Registra por pasada la nota, orientación, Hz, versión de Obsidian, p95 de penMove, penUp, paint y focusPaint, cuadros sobre presupuesto, memoria inicial/máxima/final y pendientes de guardado. Compara con la misma escena y frecuencia del cierre de 3.6. A 120 Hz son 8,33 ms por cuadro. Si hay deriva, conserva captura, informe y pasos precisos antes de repetir. El HUD mide tiempos de software. La latencia punta-pantalla requiere observación externa.
 

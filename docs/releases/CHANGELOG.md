@@ -1,5 +1,9 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Separación de Apolo Live Sync
+
+Canvas 0.3.0 · 23598cb77318 funciona con guardado local. Para colaboración instalar también Apolo Live Sync 0.1.0 · 4ac661b6c6be en ambos equipos. Los paneles comparten el modelo y el historial de cada nota. El journal conserva los ajustes de cajas vacías. La tinta espera una sala confirmada para enviarse. Ver [resultados](../architecture/SYNC_SPLIT.md) y [pruebas físicas pendientes](TABLET_TESTS.md).
+
 ## Sin publicar · Fase 3D
 
 - **0.3.0 · Build `577f7ad08131` (reproducible · Fase 3D completa 3D.1–3D.13 + multi-vista)**.

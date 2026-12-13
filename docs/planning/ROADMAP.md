@@ -29,7 +29,6 @@ Corte del 13 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 
 **Próximo paso.** Completar las [pruebas en tablet](../releases/TABLET_TESTS.md) de 3D, 3C, 3B, 2.3.6, 2.4 y 2.5 antes de abrir la Fase 4.
 
-## Experimento Live Sync sobre Tailscale
+## Apolo Live Sync · Complemento independiente
 
-- **Estado**: prototipo funcional (Etapas 1 y 2 + Bloque A + Bloque B) en `feat/live-sync-tailscale` (`307d1df`), validado en vivo entre PC Windows y Galaxy Tab S10+ sobre `wss://aless.taild96df4.ts.net/apolo-sync`.
-- **Incluye**: Hub Node independiente, conexión global permanente con cambio instantáneo de sala, emparejamiento en 1 paso (`obsidian://apolo-live-sync`), tinta en vivo sin parpadeos, pintado incremental en `dryCanvas`, CRDT Markdown en vivo (`Yjs` + CodeMirror 6) y Single-Writer Lease para evitar conflictos `.sync-conflict` de Syncthing.
+[Separación, contratos y métricas](../architecture/SYNC_SPLIT.md) implementados. Canvas conserva la edición local. El hub de escritorio, el cliente y Markdown Yjs se distribuyen como apolo-live-sync. Falta [validar en tablet](../releases/TABLET_TESTS.md) las builds 23598cb77318 y 4ac661b6c6be.

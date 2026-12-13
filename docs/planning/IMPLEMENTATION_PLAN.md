@@ -2,6 +2,8 @@
 
 Actualizado el 13 de diciembre de 2026 · Galaxy Tab S10 y PC · Uso personal
 
+**Integración actual.** [Canvas y Apolo Live Sync](../architecture/SYNC_SPLIT.md) tienen compilaciones y repositorios independientes. Validación física pendiente.
+
 **Meta de 1.0.** Tomar apuntes durante una clase de dos horas, alternar entre escritura libre, cajas y teclado, sincronizar y retomar en el PC con toda la tinta en su sitio. El segundo criterio es que cambiar un gesto o un menú se pueda hacer sin modificar el guardado ni reconstruir la cámara.
 
 Este documento sustituye el plan de construcción inicial, disponible en `git show 22594b7:IMPLEMENTATION_PLAN.md`. [PLAN_FOCUS.md](../architecture/PLAN_FOCUS.md) conserva las decisiones y pruebas específicas de Focus. Las cuatro fases siguientes corresponden a la madurez del plugin. La integración de ramas llegó por separado al cierre funcional de zoom y Focus y a la limpieza 5.1 en `a942475`. La [consolidación documental](ROADMAP.md) de 5.2 está completa. La [validación 5.3](../releases/VALIDATION.md) está completa. El [PR #10](https://github.com/4-LESS/ApoloCanvas/pull/10) reúne la integración 5.4 para v0.2.0.

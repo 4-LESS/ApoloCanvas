@@ -1,4 +1,6 @@
-# Sincronización en vivo sobre Tailscale
+# Archivo histórico · Sincronización sobre Tailscale
+
+La propuesta siguiente es anterior a la separación. Consultar la [integración vigente](SYNC_SPLIT.md) y las [pruebas en tablet](../releases/TABLET_TESTS.md).
 
 Propuesta experimental del 12 de diciembre de 2026. La versión actual mantiene su guardado local. No abre puertos ni depende de Termux.
 
