@@ -7,7 +7,8 @@
   - **3.2 `FocusSession` (`79b71c4`)**: extracción completa del ciclo de vida Focus, cámara Focus, congelado/restauración de fondo, tecla `Escape`, bookmarks y contabilidad de memoria (`446` líneas) desde `CanvasController` (`7,534` líneas), con 6 pruebas unitarias en `tests/FocusSession.test.ts` (`567` pruebas en total pasando, build `270223df3477`).
   - **3.3 `InputController` (`f955021`)**: extracción completa de gestos táctiles (1 dedo, rechazo de palma, deslizado de segmentos, 2 dedos) y hold-to-snap (`472` líneas) desde `CanvasController` (`7,319` líneas), con 8 pruebas unitarias en `tests/InputController.test.ts` (`573` pruebas en total pasando, build `d271aced5575`).
   - **3.4 `InkRenderer` (`0544f73`)**: extracción completa del pipeline de renderizado (`paint`, `paintInner`, `paintElement`, `paintActive`, `paintRemoteElementIncremental`, `paintSnapPreview`, `paintSnapTargets`, `resizeCanvases`, `positionLayer` y caché de sprites) (`1,129` líneas) desde `CanvasController` (`6,876` líneas), con 6 pruebas unitarias en `tests/InkRenderer.test.ts` (`578` pruebas en total pasando, build `3c0eabb078c1`).
-  - **3.5–3.6 Scaffolds iniciales**: estructura base creada para las siguientes extracciones; extracción profunda pendiente comenzando por `3.5 DocumentSession`.
+  - **3.5 `DocumentSession` (`91e6765`)**: extracción completa de mutaciones de `PageDocument`, borrado, selección/lazo, conectores, `HistoryManager`, `SpatialGrid`, metadatos/persistencia y `LiveSyncSession` (`891` líneas) desde `CanvasController` (`6,320` líneas), con 6 pruebas unitarias en `tests/DocumentSession.test.ts` (`583` pruebas en total pasando, build `a3e01d9970c1`; Graphify `DocumentSession` grado `11` → `55`).
+  - **3.6 `EditorAdapter` (scaffold inicial)**: estructura base creada; extracción profunda pendiente.
 
 ## 0.2.2 · Desarrollo local · Hitos 2.3.2–2.3.5 + Live Sync Tailscale
 - **Rendimiento (2.3.2–2.3.5)**:
