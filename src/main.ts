@@ -1,3 +1,4 @@
+import { registerPluginCommands } from './plugin/PluginCommands.ts';
 import { FavoriteOperations } from './plugin/FavoriteOperations.ts';
 import { BUILD, buildLabel } from './diagnostics/BuildInfo.ts';
 import { createTabletScenes } from './diagnostics/TabletScenes.ts';
@@ -144,7 +145,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         debouncedSaveSettings: () => this.debouncedSaveSettings(),
     });
     readonly eventBus = new EngineEventBus();
-    private creatingScenes = false;
     private persistence!: PersistenceQueue;
     private controller: CanvasController | null = null;
     private mountedScroller: HTMLElement | null = null;
@@ -548,7 +548,29 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.addSettingTab(new ApoloCanvasSettingsTab(this.app, this));
-        this.registerCommands();
+        const plugin = this;
+        registerPluginCommands({
+            app: this.app,
+            manifest: this.manifest,
+            persistence: this.persistence,
+            favorites: this.favorites,
+            get controller() { return plugin.controller; },
+            get apnoteWorkspace() { return plugin.apnoteWorkspace; },
+            get settings() { return plugin.settings; },
+            get mountedFilePath() { return plugin.mountedFilePath; },
+            get liveSyncClient() { return plugin.liveSyncClient; },
+            get liveSyncSession() { return plugin.liveSyncSession; },
+            addCommand: this.addCommand.bind(this),
+            setPenInput: this.setPenInput.bind(this),
+            setMouseDrawing: this.setMouseDrawing.bind(this),
+            saveSettings: this.saveSettings.bind(this),
+            saveNow: this.saveNow.bind(this),
+            reviewLocalInk: this.reviewLocalInk.bind(this),
+            disconnectGlobalLiveSync: this.disconnectGlobalLiveSync.bind(this),
+            connectGlobalLiveSync: this.connectGlobalLiveSync.bind(this),
+            copyLiveSyncPairingLink: this.copyLiveSyncPairingLink.bind(this),
+            showLiveSyncStatusNotice: this.showLiveSyncStatusNotice.bind(this),
+        });
 
         this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
             if (info.file?.path === this.mountedFilePath && info.editor === editor) this.controller?.onEditorChange();
@@ -760,258 +782,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         }
     }
 
-    private registerCommands(): void {
-        this.addCommand({
-            id: 'apolo-insert-canvas',
-            name: 'Insertar canvas',
-            callback: () => {
-                this.controller?.boxes.insertCanvas();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-toggle-pen',
-            name: 'Alternar modo lápiz / modo teclado',
-            hotkeys: [
-                { modifiers: ['Alt'], key: 'P' },
-                { modifiers: ['Mod', 'Shift'], key: 'P' },
-            ],
-            callback: () => {
-                this.setPenInput(!this.settings.penInputEnabled);
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-focus-editor',
-            name: 'Enfocar editor de texto',
-            callback: () => {
-                if (this.controller?.isBoxFocused) return;
-                this.controller?.tools.setPenEnabled(false);
-                const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-                view?.editor?.focus();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-toggle-mouse-drawing',
-            name: 'Alternar dibujo con ratón',
-            callback: () => {
-                this.setMouseDrawing(!this.settings.enableMouseDrawing);
-                void this.saveSettings();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-save-now',
-            name: 'Guardar tinta ahora',
-            callback: () => { void this.saveNow(this.mountedFilePath || undefined); },
-        });
-
-        this.addCommand({
-            id: 'apolo-review-recovery',
-            name: 'Revisar tinta recuperable',
-            callback: () => { void this.reviewLocalInk(); },
-        });
-
-        this.addCommand({
-            id: 'apolo-retry-pending',
-            name: 'Reintentar guardados pendientes',
-            callback: () => { void this.saveNow(); },
-        });
-
-        this.addCommand({
-            id: 'apolo-export-portable-apnote',
-            name: 'Export note as portable .apnote package',
-            callback: () => {
-                void this.apnoteWorkspace?.exportNoteAsPortablePackage();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-migrate-legacy-bundles-v2',
-            name: 'Migrar bundles antiguos (.apnote) a estructura v2',
-            callback: () => {
-                void this.runLegacyBundleMigration();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-clean-orphan-assets',
-            name: 'Limpiar assets huérfanos',
-            callback: () => {
-                void this.runOrphanAssetCleanup();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-open-local-graph',
-            name: 'Abrir grafo local',
-            callback: () => openLocalGraph(this.app),
-        });
-
-        this.addCommand({
-            id: 'apolo-tool-eraser',
-            name: 'Seleccionar borrador',
-            callback: () => this.controller?.tools.selectTool('eraser'),
-        });
-
-        this.addCommand({
-            id: 'apolo-tool-lasso',
-            name: 'Seleccionar lazo',
-            callback: () => this.controller?.tools.selectTool('lasso'),
-        });
-
-        this.addCommand({
-            id: 'apolo-tool-highlighter',
-            name: 'Seleccionar marcador',
-            callback: () => this.controller?.tools.selectTool('highlighter'),
-        });
-
-        this.addCommand({
-            id: 'apolo-cycle-favorite-preset',
-            name: 'Ciclar siguiente favorito de la herramienta activa',
-            callback: () => {
-                this.favorites.cycleActiveToolFavorite();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-cycle-favorite-profile',
-            name: 'Cambiar al siguiente perfil de favoritos de la herramienta activa',
-            callback: () => {
-                this.favorites.cycleActiveToolProfile();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-build-info',
-            name: 'Diagnóstico · Verificar build instalada',
-            callback: async () => {
-                let status = 'No se pudo leer el manifiesto en disco.';
-                try {
-                    const dir = this.manifest.dir ?? this.app.vault.configDir + '/plugins/' + this.manifest.id;
-                    const disk = JSON.parse(await this.app.vault.adapter.read(dir + '/manifest.json'));
-                    status = disk.version === BUILD.version && disk.build === BUILD.build && disk.milestone === BUILD.milestone
-                        ? 'Coincide con el manifiesto.'
-                        : 'El manifiesto indica ' + disk.version + ' · ' + (disk.build ?? 'sin identificador') + '. Revisa la sincronización y recarga el plugin.';
-                } catch (error) { console.warn('[ApoloCanvas] Manifest unavailable', error); }
-                new Notice(buildLabel + '\n' + status, 12000);
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-diagnostic-scenes',
-            name: 'Diagnóstico · Crear tres notas de prueba (incluye 8.000 trazos)',
-            callback: async () => {
-                if (this.creatingScenes) return;
-                this.creatingScenes = true;
-                const status = new Notice('Preparando notas de prueba…', 0);
-                try {
-                    const folder = await createTabletScenes(this.app.vault, this.persistence, name => {
-                        status.setMessage('Creando ' + name + '…');
-                    });
-                    new Notice('Notas listas en ' + folder, 9000);
-                } catch (error) {
-                    console.error('[ApoloCanvas] Scene creation failed', error);
-                    new Notice('Creación incompleta. Revisa la carpeta de pruebas y los guardados pendientes.', 9000);
-                } finally {
-                    status.hide();
-                    this.creatingScenes = false;
-                }
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-diagnostic-report',
-            name: 'Diagnóstico · Ver y copiar informe',
-            callback: () => {
-                const data = this.controller?.diagnosticReport();
-                if (!data) { new Notice('Activa el diagnóstico S-Pen en una nota.'); return; }
-                new DiagnosticsModal(this.app, data).open();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-diagnostic-reset',
-            name: 'Diagnóstico · Reiniciar mediciones',
-            callback: () => {
-                if (!this.controller || !this.settings.showSpenDebugHud) {
-                    new Notice('Activa el diagnóstico S-Pen en una nota.');
-                    return;
-                }
-                this.controller.setSpenDebugHud(true);
-                new Notice('Mediciones reiniciadas.');
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-toggle-spen-debug-hud',
-            name: 'Mostrar/Ocultar diagnóstico de eventos S-Pen en pantalla',
-            callback: () => {
-                this.settings.showSpenDebugHud = !this.settings.showSpenDebugHud;
-                if (this.controller) {
-                    this.controller.setSpenDebugHud(this.settings.showSpenDebugHud);
-                }
-                new Notice(`Apolo S-Pen HUD: ${this.settings.showSpenDebugHud ? 'Activado' : 'Desactivado'}`);
-                void this.saveSettings();
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-undo',
-            name: 'Deshacer',
-            callback: () => this.controller?.undo(),
-        });
-
-        this.addCommand({
-            id: 'apolo-redo',
-            name: 'Rehacer',
-            callback: () => this.controller?.redo(),
-        });
-
-        this.addCommand({
-            id: 'apolo-live-sync-connect',
-            name: 'Live Sync (Tailscale) · Conectar / Desconectar (global)',
-            callback: () => {
-                if (this.liveSyncClient) {
-                    this.disconnectGlobalLiveSync(false);
-                } else {
-                    this.connectGlobalLiveSync(false);
-                }
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-live-sync-disconnect',
-            name: 'Live Sync (Tailscale) · Desconectar',
-            callback: () => this.disconnectGlobalLiveSync(false),
-        });
-
-        this.addCommand({
-            id: 'apolo-live-sync-claim-writer',
-            name: 'Live Sync (Tailscale) · Reclamar rol de Escritor en esta nota',
-            callback: () => {
-                if (!this.liveSyncSession?.isConnected) {
-                    new Notice('Live Sync: no hay sesión conectada en esta nota.');
-                    return;
-                }
-                this.liveSyncSession.claimWriterRole();
-                new Notice('Live Sync: rol de Escritor solicitado para este dispositivo.');
-            },
-        });
-
-        this.addCommand({
-            id: 'apolo-live-sync-copy-pair',
-            name: 'Live Sync (Tailscale) · Copiar enlace de emparejamiento (1 clic)',
-            callback: () => { void this.copyLiveSyncPairingLink(); },
-        });
-
-        this.addCommand({
-            id: 'apolo-live-sync-status',
-            name: 'Live Sync (Tailscale) · Ver estado, rol y RTT',
-            callback: () => this.showLiveSyncStatusNotice(),
-        });
-    }
 
     private readonly onKeyDown = (event: KeyboardEvent): void => {
         if (this.mountedMode !== 'source') return;
@@ -1343,41 +1113,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.apnoteWorkspace?.scheduleCloaking();
     }
 
-    async runLegacyBundleMigration(): Promise<void> {
-        try {
-            this.controller?.drawing.commitActiveStroke();
-            await this.persistence?.flush();
-            const report = await migrateLegacyBundlesToV2(this.app.vault, this.settings.centralAssetsDir);
-            this.apnoteWorkspace?.scheduleCloaking();
-            const summary = `Apolo Canvas: ${report.migrated.length} nota(s) migrada(s) a v2` +
-                (report.skipped.length ? `, ${report.skipped.length} omitida(s)` : '') +
-                (report.errors.length ? `, ${report.errors.length} error(es)` : '') + '.';
-            new Notice(summary, 6000);
-        } catch (err) {
-            console.error('[ApoloCanvas] Legacy v2 migration failed:', err);
-            new Notice('Apolo Canvas: Error al migrar bundles antiguos a v2.');
-        }
-    }
-
-    async runOrphanAssetCleanup(): Promise<void> {
-        try {
-            this.controller?.drawing.commitActiveStroke();
-            await this.persistence?.flush();
-            const report = await cleanOrphanAssets(this.app.vault, this.settings.centralAssetsDir);
-            const total = report.removedSvgs.length + report.removedLocalFiles.length;
-            if (total === 0) {
-                new Notice('Apolo Canvas: No se encontraron assets huérfanos.');
-            } else {
-                new Notice(
-                    `Apolo Canvas: Limpieza completada (${report.removedSvgs.length} SVG(s) y ${report.removedLocalFiles.length} archivo(s) locales eliminados).`,
-                    6000,
-                );
-            }
-        } catch (err) {
-            console.error('[ApoloCanvas] Orphan asset cleanup failed:', err);
-            new Notice('Apolo Canvas: Error al limpiar assets huérfanos.');
-        }
-    }
 
     connectGlobalLiveSync(silent = false): void {
         const cfg = loadLocalLiveSyncConfig();
