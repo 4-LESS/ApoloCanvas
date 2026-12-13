@@ -2314,24 +2314,13 @@ export class CanvasController {
     }
 
     private animateFocusZoom(target: number): void {
-        const view = this.focusView;
-        if (!view || this.activeStart) return;
+        if (!this.focusView || this.activeStart) return;
         this.cancelMotion();
-        const initial = { ...this.focusCamera };
-        const center = { x: 0, y: 0 };
-        const goal = focusTransform(initial, target / initial.zoom, center).zoom;
-        const started = performance.now();
-        this.focusZoomTarget = goal;
-        const tick = (time: number) => {
-            if (view !== this.focusView) return;
-            const t = view.canAnimate ? Math.min(1, (time - started) / 190) : 1;
-            const z = initial.zoom + (goal - initial.zoom) * easeOutCubic(t);
-            this.focusCamera = focusTransform(initial, z / initial.zoom, center);
-            this.applyFocusedBoxCamera();
-            this.zoomAnimRaf = t < 1 ? requestAnimationFrame(tick) : 0;
-            if (t >= 1) this.focusZoomTarget = null;
-        };
-        tick(started);
+        this.focus.animateZoom(
+            target,
+            () => this.applyFocusedBoxCamera(),
+            (raf) => { this.zoomAnimRaf = raf; },
+        );
     }
 
     private stepZoom(dir: number): void {
@@ -5063,21 +5052,7 @@ export class CanvasController {
     }
 
     private restoreFrozenInk(preview: HTMLElement): boolean {
-        const copies = preview.querySelectorAll('canvas');
-        if (copies.length === 0) return false;
-        const target = this.canvas;
-        const ctx = target.getContext('2d');
-        if (!ctx) return false;
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, target.width, target.height);
-        for (const copy of Array.from(copies)) {
-            if (copy.width > 0 && copy.height > 0) {
-                ctx.drawImage(copy, 0, 0, target.width, target.height);
-            }
-        }
-        ctx.restore();
-        return true;
+        return this.focus.restoreFrozenInk(preview, this.canvas);
     }
 
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {

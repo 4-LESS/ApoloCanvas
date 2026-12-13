@@ -1,5 +1,6 @@
 import type { FocusBookmark } from '../../ui/FocusView.ts';
 import type { FocusView } from '../../ui/FocusView.ts';
+import { easeOutCubic, focusTransform } from '../ViewportMath.ts';
 
 export interface FocusCameraState {
     zoom: number;
@@ -58,6 +59,47 @@ export class FocusSession {
         this.noteInkPreview = null;
         this.backgroundState = null;
         this.backgroundBytes = 0;
+    }
+
+    restoreFrozenInk(preview: HTMLElement, target: HTMLCanvasElement): boolean {
+        const copies = preview.querySelectorAll('canvas');
+        if (copies.length === 0) return false;
+        const ctx = target.getContext('2d');
+        if (!ctx) return false;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, target.width, target.height);
+        for (const copy of Array.from(copies)) {
+            if (copy.width > 0 && copy.height > 0) {
+                ctx.drawImage(copy, 0, 0, target.width, target.height);
+            }
+        }
+        ctx.restore();
+        return true;
+    }
+
+    animateZoom(
+        target: number,
+        onApplyCamera: () => void,
+        setAnimRaf: (id: number) => void,
+    ): void {
+        const view = this.view;
+        if (!view) return;
+        const initial = { ...this.camera };
+        const center = { x: 0, y: 0 };
+        const goal = focusTransform(initial, target / initial.zoom, center).zoom;
+        const started = performance.now();
+        this.zoomTarget = goal;
+        const tick = (time: number) => {
+            if (view !== this.view) return;
+            const t = view.canAnimate ? Math.min(1, (time - started) / 190) : 1;
+            const z = initial.zoom + (goal - initial.zoom) * easeOutCubic(t);
+            this.camera = focusTransform(initial, z / initial.zoom, center);
+            onApplyCamera();
+            setAnimRaf(t < 1 ? requestAnimationFrame(tick) : 0);
+            if (t >= 1) this.zoomTarget = null;
+        };
+        tick(started);
     }
 
     destroy(): void {
