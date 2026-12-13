@@ -83,6 +83,7 @@ import {
 import { SpatialGrid } from './spatial/SpatialGrid.ts';
 import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
+import { CameraController } from './camera/CameraController.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -448,11 +449,17 @@ export class CanvasController {
     private straightenLines = false;
 
     // Zoom & Viewport State (Single Source of Truth: {zoom, scrollLeft, scrollTop})
-    private noteZoom = 1.0;
+    private readonly camera = new CameraController();
+    private get noteZoom(): number { return this.camera.zoom; }
+    private set noteZoom(v: number) { this.camera.zoom = v; }
+    private get lastAppliedZoom(): number { return this.camera.lastAppliedZoom; }
+    private set lastAppliedZoom(v: number) { this.camera.lastAppliedZoom = v; }
+    private get gestureDirty(): boolean { return this.camera.gestureDirty; }
+    private set gestureDirty(v: boolean) { this.camera.gestureDirty = v; }
     private get zoom(): number { return this.focusView?.projection.scale ?? this.noteZoom; }
     private set zoom(value: number) { this.noteZoom = value; }
     private get viewport(): HTMLElement { return this.focusView?.viewport ?? this.scroller; }
-    private lastAppliedZoom = -1;
+    private lastAppliedZoomTarget = -1; // retired
     private gestureDistance = 0;
     private zoomAnimRaf = 0;
     private focusZoomTarget: number | null = null;
@@ -463,7 +470,7 @@ export class CanvasController {
     private gestureStartCenter = { x: 0, y: 0 };
     private gestureStartDistance = 0;
     private gestureMoved = false;
-    private gestureDirty = false;
+    private gestureActive = false; // retired
     private gestureZoom = 1;
     private gestureWorldX = 0;
     private gestureWorldY = 0;
@@ -2149,57 +2156,38 @@ export class CanvasController {
 
     private cancelMotion(): void {
         this.focusZoomTarget = null;
-        if (this.zoomAnimRaf) { cancelAnimationFrame(this.zoomAnimRaf); this.zoomAnimRaf = 0; }
-        if (this.flingRaf) { cancelAnimationFrame(this.flingRaf); this.flingRaf = 0; }
-        if (this.gestureDirty) this.commitZoom();
+        this.camera.cancelMotion(() => this.commitZoom());
     }
 
     /** Smooth animated zoom around a screen focal point (scroller-local px). */
     private animateZoomTo(target: number, focalX: number, focalY: number, durationMs = 220): void {
-        const goal = clampZoom(target);
-        if (this.zoomAnimRaf) cancelAnimationFrame(this.zoomAnimRaf);
-        const from = this.zoom;
-        if (Math.abs(goal - from) < 0.005) return;
-        const worldX = (focalX + this.currentScrollLeft) / from;
-        const worldY = (focalY + this.currentScrollTop) / from;
-        const t0 = performance.now();
-        const step = (now: number): void => {
-            const t = Math.min(1, (now - t0) / durationMs);
-            const z = from + (goal - from) * easeOutCubic(t);
-            this.gestureDirty = true;
-            this.setZoomLevel(z, true);
-            this.setScrollForFocal(worldX, worldY, focalX, focalY);
-            if (t < 1) {
-                this.zoomAnimRaf = requestAnimationFrame(step);
-            } else {
-                this.zoomAnimRaf = 0;
-                this.setZoomLevel(goal, true);
-                this.setScrollForFocal(worldX, worldY, focalX, focalY);
-                this.commitZoom();
-            }
-        };
-        this.zoomAnimRaf = requestAnimationFrame(step);
+        this.camera.animateZoomTo(
+            target,
+            focalX,
+            focalY,
+            {
+                getScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
+                setScroll: (left, top) => {
+                    this.scroller.scrollLeft = left;
+                    this.scroller.scrollTop = top;
+                },
+                onZoomStep: (z, live) => this.setZoomLevel(z, live),
+                onZoomCommit: () => this.commitZoom(),
+            },
+            durationMs,
+        );
     }
 
     private startFling(vx: number, vy: number): void {
-        const state: FlingState = { vx, vy };
-        let last = performance.now();
-        const tick = (now: number): void => {
-            const dt = Math.min(48, now - last);
-            last = now;
-            const r = flingStep(state, dt);
-            const prevL = this.scroller.scrollLeft;
-            const prevT = this.scroller.scrollTop;
-            this.scroller.scrollLeft = prevL + r.dx;
-            this.scroller.scrollTop = prevT + r.dy;
-            const stuckX = Math.abs(this.scroller.scrollLeft - prevL) < 0.01;
-            const stuckY = Math.abs(this.scroller.scrollTop - prevT) < 0.01;
-            if (stuckX) state.vx = 0;
-            if (stuckY) state.vy = 0;
-            if (r.done || (stuckX && stuckY)) { this.flingRaf = 0; return; }
-            this.flingRaf = requestAnimationFrame(tick);
-        };
-        this.flingRaf = requestAnimationFrame(tick);
+        this.camera.startFling(
+            vx,
+            vy,
+            () => ({ left: this.scroller.scrollLeft, top: this.scroller.scrollTop }),
+            (left, top) => {
+                this.scroller.scrollLeft = left;
+                this.scroller.scrollTop = top;
+            },
+        );
     }
 
     /** Two-finger tap: back to 100% if zoomed, otherwise fit the box under the fingers. */
