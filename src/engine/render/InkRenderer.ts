@@ -1,9 +1,117 @@
-import type { BoundingBox, EraserMode, LassoMode, Point, ShapeElement, StrokeElement } from '../../core/types.ts';
-import type { AlignmentGuide, SnapPortHit } from '../shapes/index.ts';
-import { getLinearPathNodes, getShapePlugin, rotatePoint } from '../shapes/index.ts';
+import type {
+    BoundingBox,
+    CanvasElement,
+    EraserMode,
+    LassoMode,
+    PenProfileId,
+    Point,
+    ShapeElement,
+    StrokeElement,
+    StrokeStyle,
+    ToolType,
+} from '../../core/types.ts';
+import type { AlignmentGuide, ShapeRenderGeometry, ShapeStyleConfig, SnapPortHit } from '../shapes/index.ts';
+import {
+    buildBlobGeometryFromPoints,
+    computePointAlignmentGuides,
+    getLinearPathNodes,
+    getShapePlugin,
+    rotatePoint,
+    shapeElementStyle,
+    shapeElementToGeometry,
+} from '../shapes/index.ts';
 type ShapeDocGeometry = Parameters<ReturnType<typeof getShapePlugin>['normalizeGeometry']>[0];
 import type { PointBuffer } from '../input/PointBuffer.ts';
+import type { RecognizedShape } from '../../tools/ShapeRecognizer.ts';
+import {
+    applyStrokePattern,
+    bakeLiveStrokeSegment,
+    drawPatternedStrokePath,
+    getOrCreateStrokeSprite,
+    renderContinuousSolidStroke,
+    type LiveBakeState,
+} from '../PatternedStrokeRenderer.ts';
+import { DEFAULT_INK_LIMITS, splitStrokeIntoValidRuns } from '../anchoring/InkBoundary.ts';
+import { isDarkTheme } from '../../ui/theme.ts';
 import { BoundedStrokeCache } from '../StrokeSpriteCache.ts';
+
+export interface AnchorGeometry {
+    originX: number;
+    scaleWidth: number;
+    originY: number;
+    boxHeight: number;
+    isBox: boolean;
+}
+
+export interface InkRendererHost {
+    isDestroyed(): boolean;
+    isLiveTransforming(): boolean;
+    isReadonly(): boolean;
+    isFocusMode(): boolean;
+    getViewport(): HTMLElement;
+    getScroller(): HTMLElement;
+    getLayer(): HTMLElement;
+    getCanvases(): { wet: HTMLCanvasElement; dry: HTMLCanvasElement; highlighterDry: HTMLCanvasElement };
+    getContexts(): { wet: CanvasRenderingContext2D; dry: CanvasRenderingContext2D; highlighterDry: CanvasRenderingContext2D };
+    getZoom(): number;
+    getLastAppliedZoom(): number;
+    applyContentZoom(): void;
+    getCurrentScroll(): { left: number; top: number };
+    getDpr(): number;
+    beginPaintGeomCache(): void;
+    endPaintGeomCache(): void;
+    getElementAnchorGeometry(blockId: string, anchorText?: string): AnchorGeometry;
+    queryVisible(viewport: BoundingBox): CanvasElement[];
+    findSpaceElementById(spaceId: string): HTMLElement | null;
+    findShapeById(elementId: string): ShapeElement | null;
+    getShapeDocGeometry(shape: ShapeElement): ShapeRenderGeometry;
+    paintRemoteOverlay(ctx: CanvasRenderingContext2D): void;
+    getHoverSnapPort(): SnapPortHit | null;
+    getTool(): ToolType;
+    getShapeType(): ShapeElement['shapeType'];
+    isBarrelActive(): boolean;
+    isMovingSelection(): boolean;
+    hasHandleDrag(): boolean;
+    isStraightenLines(): boolean;
+    isShiftDown(): boolean;
+    getSnapPreview(): RecognizedShape | null;
+    getActiveStart(): Point | null;
+    getActiveAnchor(): { blockId: string; text: string } | null;
+    getPoints(): PointBuffer;
+    readActivePoints(): Point[];
+    getLassoMode(): LassoMode;
+    getEraserRadius(): number;
+    getEraserMode(): EraserMode;
+    getStyle(): StrokeStyle;
+    getPenProfileId(): PenProfileId;
+    getShapeToolState(): {
+        shapeType?: ShapeElement['shapeType'];
+        color?: string;
+        width?: number;
+        pattern?: StrokeStyle['pattern'];
+        opacity?: number;
+        fillEnabled?: boolean;
+        fillColor?: string;
+        fillOpacity?: number;
+        fillPattern?: ShapeStyleConfig['fillPattern'];
+        fillDensity?: number;
+        regularize?: boolean;
+    };
+    getDocumentContentBounds(): { contentTop: number };
+    getLiveBakeState(): LiveBakeState;
+    getPrediction(): { active: boolean; point: Point };
+    resolveConnectorSnaps(shapeType: ShapeElement['shapeType'], start: Point, end: Point): { start: SnapPortHit | null; end: SnapPortHit | null };
+    getAllReferencePoints(): Array<{ x: number; y: number }>;
+    setActiveAlignmentGuides(guides: AlignmentGuide[]): void;
+    getActiveAlignmentGuides(): readonly AlignmentGuide[];
+    hasSelection(): boolean;
+    paintSelection(): void;
+    metrics?: {
+        time<T>(name: 'paint' | 'focusPaint', fn: () => T): T;
+        painted(now: number): void;
+        sprite(start: number, result: HTMLCanvasElement | null, prior: HTMLCanvasElement | undefined): void;
+    };
+}
 
 export interface InkLayerStats {
     layerBytes: number;
@@ -406,6 +514,610 @@ export class InkRenderer {
             }
             ctx.restore();
         }
+    }
+
+    positionLayer(layer: HTMLElement, isFocusMode: boolean, scrollLeft: number, scrollTop: number): void {
+        if (isFocusMode) {
+            layer.style.top = layer.style.left = '0px';
+            return;
+        }
+        layer.style.top = `${scrollTop}px`;
+        layer.style.left = `${scrollLeft}px`;
+    }
+
+    resizeCanvases(
+        layer: HTMLElement,
+        canvases: { wet: HTMLCanvasElement; dry: HTMLCanvasElement; highlighterDry: HTMLCanvasElement },
+        viewportWidth: number,
+        viewportHeight: number,
+        dpr: number,
+    ): boolean {
+        const width = Math.max(1, viewportWidth);
+        const height = Math.max(1, viewportHeight);
+
+        layer.style.width = `${width}px`;
+        layer.style.height = `${height}px`;
+        canvases.wet.style.width = `${width}px`;
+        canvases.wet.style.height = `${height}px`;
+        canvases.dry.style.width = `${width}px`;
+        canvases.dry.style.height = `${height}px`;
+        canvases.highlighterDry.style.width = `${width}px`;
+        canvases.highlighterDry.style.height = `${height}px`;
+
+        const { width: targetW, height: targetH } = this.computeBackingSize(width, height, dpr);
+        if (canvases.wet.width !== targetW || canvases.wet.height !== targetH) {
+            canvases.wet.width = targetW;
+            canvases.wet.height = targetH;
+            canvases.dry.width = targetW;
+            canvases.dry.height = targetH;
+            canvases.highlighterDry.width = targetW;
+            canvases.highlighterDry.height = targetH;
+            this.renderDirty = true;
+            return true;
+        }
+        return false;
+    }
+
+    isHighlighter(element: CanvasElement): boolean {
+        if (element.type !== 'stroke') return false;
+        if (element.style.isHighlighter) return true;
+        if (element.style.profile === 'hlr' || element.style.profile === 'hlf') return true;
+        if (element.style.opacity <= 0.6 && (element.style.color === '#F5C400' || element.style.width >= 10)) {
+            return true;
+        }
+        return false;
+    }
+
+    getOrCreateStrokeCache(
+        el: StrokeElement,
+        geom: AnchorGeometry,
+        zoom: number,
+        dpr: number,
+        spriteMetric?: (start: number, result: HTMLCanvasElement | null, prior: HTMLCanvasElement | undefined) => void,
+    ): HTMLCanvasElement | null {
+        const ratio = Math.max(1, dpr || 1);
+        const prior = spriteMetric ? this.strokeCache.get(el.id) : undefined;
+        const start = spriteMetric ? performance.now() : 0;
+        const result = getOrCreateStrokeSprite(el, this.strokeCache as unknown as Map<string, HTMLCanvasElement>, geom, zoom, ratio);
+        spriteMetric?.(start, result, prior);
+        return result;
+    }
+
+    paintShape(
+        shape: ShapeElement,
+        context: CanvasRenderingContext2D,
+        contentLeft: number,
+        contentWidth: number,
+        blockTop: number,
+        styleOverride?: Partial<ShapeStyleConfig>,
+    ): void {
+        const plugin = getShapePlugin(shape.shapeType);
+        const geom = shapeElementToGeometry(shape, contentLeft, blockTop, contentWidth);
+        const rot = geom.rotation ?? shape.rotation ?? 0;
+        if (rot !== 0) {
+            const norm = plugin.normalizeGeometry(geom);
+            const cx = (norm.x0 + norm.x1) / 2;
+            const cy = (norm.y0 + norm.y1) / 2;
+            context.save();
+            context.translate(cx, cy);
+            context.rotate(rot);
+            context.translate(-cx, -cy);
+            plugin.renderCanvas(context, geom, shapeElementStyle(shape, styleOverride));
+            context.restore();
+        } else {
+            plugin.renderCanvas(context, geom, shapeElementStyle(shape, styleOverride));
+        }
+    }
+
+    paintSnapPreview(context: CanvasRenderingContext2D, preview: RecognizedShape, style: StrokeStyle, zoom: number): void {
+        const plugin = getShapePlugin(preview.type);
+        const geom: ShapeRenderGeometry = {
+            x0: preview.start.x,
+            y0: preview.start.y,
+            x1: preview.end.x,
+            y1: preview.end.y,
+            regularize: preview.regularize,
+            ...(preview.vertices ? { vertices: preview.vertices.map(v => ({ x: v.x, y: v.y })) } : {}),
+        };
+        plugin.renderCanvas(context, geom, {
+            strokeColor: '#2F6BFF',
+            strokeWidth: style.width + 8 / zoom,
+            strokeOpacity: 0.18,
+            fillEnabled: false,
+        });
+        plugin.renderCanvas(context, geom, {
+            strokeColor: style.color,
+            strokeWidth: style.width,
+            strokePattern: style.pattern,
+            strokeOpacity: style.opacity,
+            fillEnabled: false,
+        });
+    }
+
+    paintSnapTargets(
+        context: CanvasRenderingContext2D,
+        hits: Array<SnapPortHit | null | undefined>,
+        zoom: number,
+        findShapeById: (id: string) => ShapeElement | null,
+        getShapeDocGeometry: (shape: ShapeElement) => ShapeRenderGeometry,
+    ): void {
+        const accent = '#2F6BFF';
+        const painted = new Set<string>();
+        context.save();
+        context.setLineDash([]);
+        for (const hit of hits) {
+            if (!hit) continue;
+            if (!painted.has(hit.elementId)) {
+                painted.add(hit.elementId);
+                const target = findShapeById(hit.elementId);
+                if (target) {
+                    context.fillStyle = accent;
+                    context.globalAlpha = 0.45;
+                    for (const port of getShapePlugin(target.shapeType).getSnapPorts(getShapeDocGeometry(target))) {
+                        context.beginPath();
+                        context.arc(port.x, port.y, 2.5 / zoom, 0, Math.PI * 2);
+                        context.fill();
+                    }
+                }
+            }
+            context.globalAlpha = 1;
+            context.strokeStyle = accent;
+            context.lineWidth = 2 / zoom;
+            context.beginPath();
+            context.arc(hit.x, hit.y, 6 / zoom, 0, Math.PI * 2);
+            context.stroke();
+        }
+        context.restore();
+    }
+
+    paintElement(
+        element: CanvasElement,
+        context: CanvasRenderingContext2D,
+        geom: AnchorGeometry,
+        zoom: number,
+        dpr: number,
+        spriteMetric?: (start: number, result: HTMLCanvasElement | null, prior: HTMLCanvasElement | undefined) => void,
+    ): void {
+        const contentLeft = geom.originX;
+        const contentWidth = geom.scaleWidth;
+        const blockTop = geom.originY;
+
+        context.save();
+        if (geom.isBox) {
+            context.beginPath();
+            context.rect(contentLeft, blockTop, contentWidth, geom.boxHeight);
+            context.clip();
+        }
+
+        if (element.url) {
+            context.save();
+            context.strokeStyle = '#6C3FD1';
+            context.globalAlpha = 0.25;
+            context.lineWidth = element.style.width + 8;
+            context.lineCap = 'round';
+            context.lineJoin = 'round';
+            if (element.type === 'stroke') {
+                const data = element.points;
+                if (data.length >= 4) {
+                    context.beginPath();
+                    context.moveTo(contentLeft + data[0] * contentWidth, blockTop + data[1] * contentWidth);
+                    for (let i = 4; i < data.length; i += 4) {
+                        context.lineTo(contentLeft + data[i] * contentWidth, blockTop + data[i + 1] * contentWidth);
+                    }
+                    context.stroke();
+                }
+            } else {
+                this.paintShape(element, context, contentLeft, contentWidth, blockTop, {
+                    strokeColor: '#6C3FD1',
+                    strokeWidth: element.style.width + 8,
+                    strokeOpacity: 0.25,
+                    fillEnabled: false,
+                });
+            }
+            context.restore();
+        }
+
+        context.strokeStyle = element.style.color;
+        context.lineWidth = element.style.width;
+        context.globalAlpha = element.style.opacity;
+        context.lineCap = element.style.lineCap ?? 'round';
+        context.lineJoin = 'round';
+        if (element.type !== 'stroke' || element.style.pattern === 'solid') {
+            applyStrokePattern(context, element.style.pattern, element.style.width, element.style.lineCap ?? 'round');
+        }
+
+        if (element.type === 'stroke') {
+            const data = element.points;
+            if (data.length >= 4) {
+                if (element.style.pattern !== 'solid') {
+                    drawPatternedStrokePath(context, data, contentLeft, contentWidth, blockTop, element.style);
+                } else {
+                    const cacheCanvas = this.getOrCreateStrokeCache(element, geom, zoom, dpr, spriteMetric);
+                    if (cacheCanvas && typeof context.drawImage === 'function') {
+                        const meta = (cacheCanvas as unknown as { _cacheMeta?: { pad?: number; cssW?: number; cssH?: number } })._cacheMeta;
+                        const pad = meta?.pad ?? (Math.ceil(element.style.width * 2) + 8);
+                        const cssW = meta?.cssW ?? cacheCanvas.width;
+                        const cssH = meta?.cssH ?? cacheCanvas.height;
+                        const docMinX = contentLeft + element.bounds.minX * contentWidth;
+                        const docMinY = blockTop + element.bounds.minY * contentWidth;
+                        context.save();
+                        context.globalAlpha = 1;
+                        context.drawImage(cacheCanvas, docMinX - pad, docMinY - pad, cssW, cssH);
+                        context.restore();
+                    } else {
+                        const points: { x: number; y: number; pressure?: number; time?: number }[] = [];
+                        for (let i = 0; i < data.length; i += 4) {
+                            points.push({
+                                x: contentLeft + data[i] * contentWidth,
+                                y: blockTop + data[i + 1] * contentWidth,
+                                pressure: data[i + 2],
+                                time: data[i + 3],
+                            });
+                        }
+                        renderContinuousSolidStroke(context, points, element.style);
+                    }
+                }
+            }
+        } else {
+            this.paintShape(element, context, contentLeft, contentWidth, blockTop);
+        }
+
+        context.setLineDash([]);
+        context.restore();
+    }
+
+    paintActivePatternedStroke(
+        context: CanvasRenderingContext2D,
+        pointsBuffer: PointBuffer,
+        anchorGeom: AnchorGeometry,
+        style: StrokeStyle,
+    ): void {
+        if (pointsBuffer.size === 0) return;
+        const points = pointsBuffer.toArray();
+        for (let i = 0; i < points.length; i += 4) {
+            points[i] = (points[i] - anchorGeom.originX) / anchorGeom.scaleWidth;
+            points[i + 1] = (points[i + 1] - anchorGeom.originY) / anchorGeom.scaleWidth;
+        }
+        drawPatternedStrokePath(
+            context,
+            points,
+            anchorGeom.originX,
+            anchorGeom.scaleWidth,
+            anchorGeom.originY,
+            style,
+        );
+    }
+
+    paintRemoteElementIncremental(element: CanvasElement, host: InkRendererHost): boolean {
+        const zoom = host.getZoom();
+        const scroll = host.getCurrentScroll();
+        if (host.isDestroyed() || host.isLiveTransforming() || this.renderDirty || host.isReadonly() || element.type !== 'stroke' || !this.lastPaintState) {
+            return false;
+        }
+        if (this.lastPaintState.zoom !== zoom || this.lastPaintState.sx !== scroll.left || this.lastPaintState.sy !== scroll.top) {
+            return false;
+        }
+        const viewportEl = host.getViewport();
+        const width = Math.max(1, viewportEl.clientWidth);
+        const height = Math.max(1, viewportEl.clientHeight);
+        const canvases = host.getCanvases();
+        if (canvases.dry.width <= 0 || canvases.dry.height <= 0) return false;
+
+        const ratioX = canvases.wet.width / width;
+        const ratioY = canvases.wet.height / height;
+        const transform = [ratioX * zoom, 0, 0, ratioY * zoom, -ratioX * scroll.left, -ratioY * scroll.top] as const;
+
+        const isDark = isDarkTheme();
+        const contexts = host.getContexts();
+        host.beginPaintGeomCache();
+        try {
+            const geom = host.getElementAnchorGeometry(element.blockId, element.anchorText);
+            if (this.isHighlighter(element)) {
+                contexts.highlighterDry.save();
+                contexts.highlighterDry.setTransform(...transform);
+                this.paintHighlighterStroke(element as StrokeElement, contexts.highlighterDry, geom, isDark);
+                contexts.highlighterDry.restore();
+            } else {
+                contexts.dry.save();
+                contexts.dry.setTransform(...transform);
+                this.paintElement(element, contexts.dry, geom, zoom, host.getDpr(), host.metrics?.sprite);
+                contexts.dry.restore();
+            }
+            return true;
+        } catch {
+            return false;
+        } finally {
+            host.endPaintGeomCache();
+        }
+    }
+
+    paintActive(host: InkRendererHost): void {
+        const tool = host.getTool();
+        const contexts = host.getContexts();
+        const context = contexts.wet;
+        const points = host.getPoints();
+        const zoom = host.getZoom();
+        const style = host.getStyle();
+
+        if (tool === 'eraser' || host.isBarrelActive()) {
+            this.paintEraserReticle(context, points, host.getEraserRadius(), host.getEraserMode(), zoom);
+            return;
+        }
+
+        const snapPreview = host.getSnapPreview();
+        if (snapPreview && (tool === 'pen' || tool === 'highlighter')) {
+            this.paintSnapPreview(context, snapPreview, style, zoom);
+            return;
+        }
+
+        const bounds = host.getDocumentContentBounds();
+        const forbiddenY = bounds.contentTop > 0 ? bounds.contentTop - DEFAULT_INK_LIMITS.topMarginPx : -Infinity;
+        const isDark = isDarkTheme();
+        const activeStart = host.getActiveStart();
+        const activeAnchor = host.getActiveAnchor();
+
+        context.save();
+        if (activeAnchor && activeAnchor.blockId.startsWith('space:')) {
+            const geom = host.getElementAnchorGeometry(activeAnchor.blockId);
+            context.beginPath();
+            context.rect(geom.originX, geom.originY, geom.scaleWidth, geom.boxHeight);
+            context.clip();
+        }
+
+        if (tool === 'shape') {
+            if (activeStart && points.size > 0) {
+                const shapeTool = host.getShapeToolState();
+                const shapeType = shapeTool.shapeType || host.getShapeType() || 'rectangle';
+                const shapePlugin = getShapePlugin(shapeType);
+                const lastDocPt = { x: points.getX(points.size - 1), y: points.getY(points.size - 1) };
+
+                let geom: ShapeRenderGeometry;
+                if (shapePlugin.id === 'blob') {
+                    host.setActiveAlignmentGuides([]);
+                    const rawPts = host.readActivePoints();
+                    geom = rawPts.length >= 2
+                        ? buildBlobGeometryFromPoints(rawPts)
+                        : shapePlugin.normalizeGeometry({ x0: activeStart.x, y0: activeStart.y, x1: lastDocPt.x, y1: lastDocPt.y });
+                } else {
+                    const snaps = host.resolveConnectorSnaps(shapeType, activeStart, lastDocPt);
+                    let endPtX = snaps.end?.x ?? lastDocPt.x;
+                    let endPtY = snaps.end?.y ?? lastDocPt.y;
+                    if (!snaps.end && !host.isShiftDown()) {
+                        const tol = 6 / zoom;
+                        const refPoints = host.getAllReferencePoints();
+                        refPoints.push({ x: activeStart.x, y: activeStart.y });
+                        const ptGuide = computePointAlignmentGuides({ x: endPtX, y: endPtY }, refPoints, tol);
+                        if (ptGuide.deltaY !== 0) endPtY = ptGuide.snappedPoint.y;
+                        if (ptGuide.deltaX !== 0) endPtX = ptGuide.snappedPoint.x;
+                        host.setActiveAlignmentGuides(ptGuide.guides);
+                    } else if (snaps.end) {
+                        host.setActiveAlignmentGuides([]);
+                    }
+
+                    const regularize = !snaps.start && !snaps.end && Boolean(shapeTool.regularize || host.isShiftDown());
+                    geom = shapePlugin.normalizeGeometry({
+                        x0: snaps.start?.x ?? activeStart.x,
+                        y0: snaps.start?.y ?? activeStart.y,
+                        x1: endPtX,
+                        y1: endPtY,
+                        regularize,
+                    });
+                    this.paintSnapTargets(context, [snaps.start, snaps.end], zoom, (id) => host.findShapeById(id), (s) => host.getShapeDocGeometry(s));
+                }
+
+                const styleConfig: ShapeStyleConfig = {
+                    strokeColor: shapeTool.color || style.color,
+                    strokeWidth: shapeTool.width || style.width,
+                    strokePattern: shapeTool.pattern || style.pattern,
+                    strokeOpacity: shapeTool.opacity !== undefined ? shapeTool.opacity : style.opacity,
+                    fillEnabled: shapeTool.fillEnabled,
+                    fillColor: shapeTool.fillColor || shapeTool.color || style.color,
+                    fillOpacity: shapeTool.fillOpacity,
+                    fillPattern: shapeTool.fillPattern,
+                    fillDensity: shapeTool.fillDensity,
+                };
+                shapePlugin.renderCanvas(context, geom, styleConfig);
+            }
+            context.restore();
+            return;
+        }
+
+        const straighten = host.isStraightenLines();
+        const prediction = host.getPrediction();
+
+        if (tool === 'highlighter') {
+            context.globalCompositeOperation = isDark ? 'screen' : 'multiply';
+            context.strokeStyle = style.color;
+            context.lineWidth = style.width;
+            context.globalAlpha = style.opacity || 0.45;
+            context.lineCap = style.lineCap ?? 'round';
+            context.lineJoin = 'round';
+
+            if (points.size === 1) {
+                const isForbidden = bounds.contentTop > 0 && points.getY(0) < forbiddenY;
+                if (!isForbidden) {
+                    context.beginPath();
+                    context.arc(points.getX(0), points.getY(0), style.width / 2, 0, Math.PI * 2);
+                    context.fillStyle = style.color;
+                    context.fill();
+                }
+            } else if (points.size > 1) {
+                context.beginPath();
+                context.moveTo(points.getX(0), points.getY(0));
+                for (let i = 1; i < points.size; i++) {
+                    context.lineTo(points.getX(i), points.getY(i));
+                }
+                context.stroke();
+            }
+
+            if (!straighten && prediction.active && points.size > 0) {
+                const isPredForbidden = bounds.contentTop > 0 && prediction.point.y < forbiddenY;
+                if (!isPredForbidden) {
+                    context.beginPath();
+                    context.moveTo(points.getX(points.size - 1), points.getY(points.size - 1));
+                    context.lineTo(prediction.point.x, prediction.point.y);
+                    context.stroke();
+                }
+            }
+            context.restore();
+            return;
+        }
+
+        const activeStyle: StrokeStyle = { ...style, profile: host.getPenProfileId() };
+        if (style.pattern !== 'solid') {
+            if (activeAnchor && points.size > 0) {
+                const anchorGeom = host.getElementAnchorGeometry(activeAnchor.blockId, activeAnchor.text);
+                this.paintActivePatternedStroke(context, points, anchorGeom, activeStyle);
+            }
+            context.setLineDash([]);
+            context.restore();
+            return;
+        }
+
+        if (activeAnchor) {
+            const rawPoints = host.readActivePoints();
+            const validRuns = splitStrokeIntoValidRuns(rawPoints, bounds.contentTop, DEFAULT_INK_LIMITS.topMarginPx);
+            if (!straighten && validRuns.length === 1 && validRuns[0].length === rawPoints.length) {
+                const canvases = host.getCanvases();
+                const scroll = host.getCurrentScroll();
+                const boxClip = activeAnchor.blockId.startsWith('space:')
+                    ? host.getElementAnchorGeometry(activeAnchor.blockId)
+                    : null;
+                const baked = bakeLiveStrokeSegment(
+                    host.getLiveBakeState(),
+                    context,
+                    validRuns[0],
+                    activeStyle,
+                    host.getPenProfileId(),
+                    canvases.wet.width,
+                    canvases.wet.height,
+                    zoom,
+                    scroll.left,
+                    scroll.top,
+                    host.getDpr(),
+                    boxClip,
+                );
+                if (!baked) {
+                    for (const run of validRuns) renderContinuousSolidStroke(context, run, activeStyle);
+                }
+            } else {
+                for (const run of validRuns) renderContinuousSolidStroke(context, run, activeStyle);
+            }
+        }
+        context.restore();
+
+        if (!straighten && prediction.active && points.size > 0) {
+            context.save();
+            const isPredForbidden = bounds.contentTop > 0 && prediction.point.y < forbiddenY;
+            if (isPredForbidden) {
+                context.strokeStyle = 'rgba(140, 149, 159, 0.35)';
+                context.globalAlpha = 1;
+                context.setLineDash([6, 10]);
+            } else {
+                context.strokeStyle = style.color;
+                context.globalAlpha = style.opacity * 0.55;
+                context.setLineDash([3, 3]);
+            }
+            context.lineWidth = style.width;
+            context.beginPath();
+            context.moveTo(points.getX(points.size - 1), points.getY(points.size - 1));
+            context.lineTo(prediction.point.x, prediction.point.y);
+            context.stroke();
+            context.restore();
+        }
+    }
+
+    paintInner(host: InkRendererHost): void {
+        if (host.isDestroyed()) return;
+        const zoom = host.getZoom();
+        if (host.getLastAppliedZoom() !== zoom) host.applyContentZoom();
+        const scroll = host.getCurrentScroll();
+        this.positionLayer(host.getLayer(), host.isFocusMode(), scroll.left, scroll.top);
+
+        const viewportEl = host.getViewport();
+        const width = Math.max(1, viewportEl.clientWidth);
+        const height = Math.max(1, viewportEl.clientHeight);
+        const canvases = host.getCanvases();
+        const contexts = host.getContexts();
+        const ratioX = canvases.wet.width / width;
+        const ratioY = canvases.wet.height / height;
+        const sTop = scroll.top;
+        const sLeft = scroll.left;
+        const transform = [ratioX * zoom, 0, 0, ratioY * zoom, -ratioX * sLeft, -ratioY * sTop] as const;
+
+        contexts.wet.setTransform(1, 0, 0, 1, 0, 0);
+        contexts.wet.clearRect(0, 0, canvases.wet.width, canvases.wet.height);
+
+        if (this.renderDirty) {
+            contexts.dry.setTransform(1, 0, 0, 1, 0, 0);
+            contexts.dry.clearRect(0, 0, canvases.dry.width, canvases.dry.height);
+            contexts.highlighterDry.setTransform(1, 0, 0, 1, 0, 0);
+            contexts.highlighterDry.clearRect(0, 0, canvases.highlighterDry.width, canvases.highlighterDry.height);
+
+            contexts.dry.setTransform(...transform);
+            contexts.highlighterDry.setTransform(...transform);
+
+            const buffer = 200;
+            const visible = host.queryVisible({
+                minX: (sLeft - buffer) / zoom,
+                minY: (sTop - buffer) / zoom,
+                maxX: (sLeft + width + buffer) / zoom,
+                maxY: (sTop + height + buffer) / zoom,
+            });
+            visible.sort((a, b) => a.zIndex - b.zIndex);
+            const isDark = isDarkTheme();
+            const isPreview = host.isReadonly() || !!host.getScroller().closest('.markdown-preview-view');
+            const dpr = host.getDpr();
+            for (const element of visible) {
+                if (isPreview && element.blockId?.startsWith('space:')) {
+                    const spaceEl = host.findSpaceElementById(element.blockId.slice(6));
+                    if (spaceEl?.querySelector('.apolo-box-preview-svg')) continue;
+                }
+                const geom = host.getElementAnchorGeometry(element.blockId, element.anchorText);
+                if (this.isHighlighter(element)) {
+                    this.paintHighlighterStroke(element as StrokeElement, contexts.highlighterDry, geom, isDark);
+                } else {
+                    this.paintElement(element, contexts.dry, geom, zoom, dpr, host.metrics?.sprite);
+                }
+            }
+            this.renderDirty = false;
+        }
+
+        contexts.dry.setTransform(1, 0, 0, 1, 0, 0);
+        contexts.wet.setTransform(...transform);
+
+        if (host.getPoints().size > 0 && host.getActiveStart() && !host.isMovingSelection() && !host.hasHandleDrag()) {
+            if (host.getTool() === 'lasso') {
+                this.paintLasso(contexts.wet, host.getLassoMode(), host.getActiveStart(), host.getPoints());
+            } else {
+                this.paintActive(host);
+            }
+        }
+
+        host.paintRemoteOverlay(contexts.wet);
+
+        const hoverPort = host.getHoverSnapPort();
+        if (hoverPort && !host.getActiveStart() && !host.hasHandleDrag() && host.getTool() === 'shape' && !getShapePlugin(host.getShapeType()).isClosed) {
+            this.paintSnapTargets(contexts.wet, [hoverPort], zoom, (id) => host.findShapeById(id), (s) => host.getShapeDocGeometry(s));
+        }
+
+        if (host.hasSelection()) host.paintSelection();
+        this.paintAlignmentGuides(contexts.wet, host.getActiveAlignmentGuides(), zoom);
+        contexts.wet.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    paint(host: InkRendererHost): void {
+        if (host.isDestroyed() || host.isLiveTransforming()) return;
+        host.beginPaintGeomCache();
+        try {
+            if (host.metrics) host.metrics.time(host.isFocusMode() ? 'focusPaint' : 'paint', () => this.paintInner(host));
+            else this.paintInner(host);
+            host.metrics?.painted(performance.now());
+        } finally {
+            host.endPaintGeomCache();
+        }
+        const scroll = host.getCurrentScroll();
+        this.lastPaintState = { zoom: host.getZoom(), sx: scroll.left, sy: scroll.top };
     }
 
     destroy(): void {
