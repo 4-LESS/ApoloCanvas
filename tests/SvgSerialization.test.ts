@@ -306,4 +306,46 @@ describe('Phase 3D.4 · SVG serialization and preview reference suite', () => {
         isolatedCache.clear();
         assert.strictEqual(isolatedCache.size, 0);
     });
+
+    test('3D.10: computeBoxPreviewSvgHash detects interior trajectory and pressure-only edits with identical endpoints and bounds', () => {
+        const strokeA = makeStroke({
+            id: 'same-id-preview',
+            points: [0.1, 0.1, 0.5, 0, 0.25, 0.15, 0.5, 16, 0.4, 0.25, 0.5, 32],
+            bounds: { minX: 0.1, minY: 0.1, maxX: 0.4, maxY: 0.25 },
+        });
+        const strokeDifferentInterior = makeStroke({
+            id: 'same-id-preview',
+            points: [0.1, 0.1, 0.5, 0, 0.30, 0.22, 0.5, 16, 0.4, 0.25, 0.5, 32],
+            bounds: { minX: 0.1, minY: 0.1, maxX: 0.4, maxY: 0.25 },
+        });
+        const strokeDifferentPressure = makeStroke({
+            id: 'same-id-preview',
+            points: [0.1, 0.1, 0.15, 0, 0.25, 0.15, 0.95, 16, 0.4, 0.25, 0.2, 32],
+            bounds: { minX: 0.1, minY: 0.1, maxX: 0.4, maxY: 0.25 },
+        });
+
+        const meta: BoxSvgRenderMeta = { isDarkTheme: true };
+        const hashA = computeBoxPreviewSvgHash('box-p', [strokeA], 800, 500, meta);
+        const hashInterior = computeBoxPreviewSvgHash('box-p', [strokeDifferentInterior], 800, 500, meta);
+        const hashPressure = computeBoxPreviewSvgHash('box-p', [strokeDifferentPressure], 800, 500, meta);
+
+        assert.notStrictEqual(hashA, hashInterior, 'Preview hash must invalidate when interior points change');
+        assert.notStrictEqual(hashA, hashPressure, 'Preview hash must invalidate when pressure changes');
+
+        // Shape interior geometry (controlPoint / pathNodes) changes must also invalidate preview hash
+        const shapeA = makeShape({
+            id: 'curve-1',
+            shapeType: 'arrow',
+            controlPoint: { x: 0.25, y: 0.15 },
+        });
+        const shapeB = makeShape({
+            id: 'curve-1',
+            shapeType: 'arrow',
+            controlPoint: { x: 0.30, y: 0.25 },
+        });
+        assert.notStrictEqual(
+            computeBoxPreviewSvgHash('box-p', [shapeA], 800, 500, meta),
+            computeBoxPreviewSvgHash('box-p', [shapeB], 800, 500, meta),
+        );
+    });
 });

@@ -3,7 +3,7 @@ import { getPenPlugin, type PenSvgOutput } from '../../engine/pens/index.ts';
 import { escapeXml, type CachedStrokeSvg } from './SvgTypes.ts';
 
 /** Computes a fast, allocation-free 32-bit FNV-1a fingerprint over stroke point coordinates and pressures. */
-function computePointsFingerprint(data: readonly number[]): number {
+export function computePointsFingerprint(data: readonly number[]): number {
     let h = 0x811c9dc5;
     for (let i = 0; i < data.length; i++) {
         // Quantize float coordinates/pressure to 1e-5 so identical points hash identically while any geometry change invalidates.

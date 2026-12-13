@@ -6,7 +6,7 @@ import {
     shapeElementToGeometry,
 } from '../../engine/shapes/index.ts';
 import { sanitizeBoxId } from '../ApnoteBundle.ts';
-import { defaultStrokeSvgCache, type StrokeSvgCache } from './StrokeSvgCache.ts';
+import { computePointsFingerprint, defaultStrokeSvgCache, type StrokeSvgCache } from './StrokeSvgCache.ts';
 import { escapeXml, fnv1aUpdate, type BoxSvgRenderMeta } from './SvgTypes.ts';
 
 export function stripTransientElementProps(elements: readonly CanvasElement[]): CanvasElement[] {
@@ -214,11 +214,9 @@ export function computeBoxPreviewSvgHash(
         hash = fnv1aUpdate(hash, `:${el.bounds.minX},${el.bounds.minY},${el.bounds.maxX},${el.bounds.maxY}`);
         if (el.type === 'stroke') {
             const pts = el.points;
-            const len = pts.length;
-            const mid = Math.floor(len / 4) * 4;
             hash = fnv1aUpdate(
                 hash,
-                `:${len}:${pts[0] ?? ''},${pts[1] ?? ''},${pts[mid] ?? ''},${pts[mid + 1] ?? ''},${pts[len - 4] ?? ''},${pts[len - 3] ?? ''}`,
+                `:${pts.length}:${computePointsFingerprint(pts).toString(16)}`,
             );
         } else {
             hash = fnv1aUpdate(

@@ -17,6 +17,7 @@ import {
     sanitizeLoadedShapeElement,
 } from '../engine/shapes/index.ts';
 import { resolveDomDarkTheme, syncBoxPreviewSvg } from './svg/BoxSvgPreview.ts';
+import { StrokeSvgCache } from './svg/StrokeSvgCache.ts';
 import { parseBoxSvg } from './svg/SvgParser.ts';
 import {
     computeBoxPreviewSvgHash,
@@ -311,6 +312,7 @@ export class PersistenceQueue {
     private readonly cacheFingerprintByPageId = new Map<string, string>();
     private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
     private readonly cachedBoxInputStamp = new Map<string, string>();
+    private readonly strokeSvgCache = new StrokeSvgCache();
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private boxRegistries?: BoxRegistryManager;
     private readonly app: App;
@@ -378,6 +380,7 @@ export class PersistenceQueue {
         try {
             await this.saves.close();
         } finally {
+            this.strokeSvgCache.clear();
             await this.journal?.close();
         }
     }
@@ -1025,7 +1028,7 @@ export class PersistenceQueue {
                 continue;
             }
             const svgStart = guard.profile ? performance.now() : 0;
-            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta, this.strokeSvgCache);
             guard.profile?.finish('svg', svgStart);
             if (guard.stamps[boxSvgPath] !== guard.stamp(boxSvgContent)) {
                 this.markSelfWrite(boxSvgPath);
@@ -1251,7 +1254,7 @@ export class PersistenceQueue {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getBoxSvgPath(split.mdPath, boxId);
             const svgStart = guard.profile ? performance.now() : 0;
-            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
+            const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta, this.strokeSvgCache);
             guard.profile?.finish('svg', svgStart);
             await guard.read(boxSvgPath);
             await guard.write(boxSvgPath, boxSvgContent, true);
