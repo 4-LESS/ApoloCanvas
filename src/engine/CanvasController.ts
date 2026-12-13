@@ -7454,64 +7454,11 @@ export class CanvasController {
     }
 
     private paintLasso(): void {
-        this.context.save();
-        this.context.strokeStyle = '#2F6BFF';
-        this.context.lineWidth = 1.5;
-        this.context.setLineDash([6, 4]);
-        this.context.beginPath();
-
-        if (this.lassoMode === 'rect' && this.activeStart) {
-            const endX = this.points.getX(this.points.size - 1);
-            const endY = this.points.getY(this.points.size - 1);
-            const rx = Math.min(this.activeStart.x, endX);
-            const ry = Math.min(this.activeStart.y, endY);
-            const rw = Math.abs(endX - this.activeStart.x);
-            const rh = Math.abs(endY - this.activeStart.y);
-            this.context.fillStyle = 'rgba(47, 107, 255, 0.08)';
-            this.context.fillRect(rx, ry, rw, rh);
-            this.context.strokeRect(rx, ry, rw, rh);
-        } else {
-            this.context.moveTo(this.points.getX(0), this.points.getY(0));
-            for (let i = 1; i < this.points.size; i++) this.context.lineTo(this.points.getX(i), this.points.getY(i));
-            this.context.stroke();
-        }
-        this.context.restore();
+        this.renderer.paintLasso(this.context, this.lassoMode, this.activeStart, this.points);
     }
 
     private paintAlignmentGuides(): void {
-        if (!this.activeAlignmentGuides || this.activeAlignmentGuides.length === 0) return;
-        const ctx = this.context;
-        ctx.save();
-        ctx.strokeStyle = '#00C8FF';
-        ctx.lineWidth = 1.25 / this.zoom;
-        ctx.setLineDash([4 / this.zoom, 3 / this.zoom]);
-        ctx.beginPath();
-        for (const g of this.activeAlignmentGuides) {
-            if (g.axis === 'x') {
-                ctx.moveTo(g.position, g.from);
-                ctx.lineTo(g.position, g.to);
-            } else {
-                ctx.moveTo(g.from, g.position);
-                ctx.lineTo(g.to, g.position);
-            }
-        }
-        ctx.stroke();
-
-        // Render reference point indicator dots (Fusion 360 style)
-        for (const g of this.activeAlignmentGuides) {
-            if (g.refPoint) {
-                const r = 3 / this.zoom;
-                ctx.beginPath();
-                ctx.arc(g.refPoint.x, g.refPoint.y, r, 0, Math.PI * 2);
-                ctx.fillStyle = '#00C8FF';
-                ctx.fill();
-                ctx.strokeStyle = '#FFFFFF';
-                ctx.lineWidth = 1 / this.zoom;
-                ctx.setLineDash([]);
-                ctx.stroke();
-            }
-        }
-        ctx.restore();
+        this.renderer.paintAlignmentGuides(this.context, this.activeAlignmentGuides, this.zoom);
     }
 
     private paintSelection(): void {
@@ -7522,208 +7469,22 @@ export class CanvasController {
         }
         const bounds = this.getSelectionDocBounds();
         if (!bounds) return;
-        const padding = 6;
-        const x = bounds.minX - padding;
-        const y = bounds.minY - padding;
-        const w = bounds.maxX - bounds.minX + padding * 2;
-        const h = bounds.maxY - bounds.minY + padding * 2;
-
-        this.context.save();
-        const strokeW = 1.5 / this.zoom;
-        const handleStrokeW = 2 / this.zoom;
-        const rCorner = 6 / this.zoom;
-        const rMid = 5 / this.zoom;
-
-        // Bounding rect
-        this.context.fillStyle = 'rgba(47, 107, 255, 0.06)';
-        this.context.strokeStyle = '#2F6BFF';
-        this.context.lineWidth = strokeW;
-        this.context.fillRect(x, y, w, h);
-        this.context.strokeRect(x, y, w, h);
-
-        // 8 control handles
-        const handles = [
-            { x: x, y: y, r: rCorner },
-            { x: x + w, y: y, r: rCorner },
-            { x: x, y: y + h, r: rCorner },
-            { x: x + w, y: y + h, r: rCorner },
-            { x: x + w / 2, y: y, r: rMid },
-            { x: x + w / 2, y: y + h, r: rMid },
-            { x: x, y: y + h / 2, r: rMid },
-            { x: x + w, y: y + h / 2, r: rMid },
-        ];
-        for (const hp of handles) {
-            this.context.beginPath();
-            this.context.arc(hp.x, hp.y, hp.r, 0, Math.PI * 2);
-            this.context.fillStyle = '#FFFFFF';
-            this.context.fill();
-            this.context.lineWidth = handleStrokeW;
-            this.context.strokeStyle = '#2F6BFF';
-            this.context.stroke();
-        }
-        this.context.restore();
+        this.renderer.paintSelectionBox(this.context, bounds, this.zoom);
     }
 
     /** Selection chrome of a single shape: light outline plus its parametric control handles. */
     private paintShapeSelection(shape: ShapeElement): void {
-        const plugin = getShapePlugin(shape.shapeType);
-        const geom = this.getShapeDocGeometry(shape);
-        const norm = plugin.normalizeGeometry(geom);
-        const ctx = this.context;
-        const accent = '#2F6BFF';
-        const padding = 6;
-
-        ctx.save();
-        const rot = norm.rotation || shape.rotation || 0;
-        if (rot !== 0) {
-            const cx = (norm.x0 + norm.x1) / 2;
-            const cy = (norm.y0 + norm.y1) / 2;
-            ctx.translate(cx, cy);
-            ctx.rotate(rot);
-            ctx.translate(-cx, -cy);
-        }
-        ctx.strokeStyle = accent;
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 1 / this.zoom;
-        ctx.setLineDash([4 / this.zoom, 3 / this.zoom]);
-        const rMinX = Math.min(norm.x0, norm.x1);
-        const rMaxX = Math.max(norm.x0, norm.x1);
-        const rMinY = Math.min(norm.y0, norm.y1);
-        const rMaxY = Math.max(norm.y0, norm.y1);
-        if (shape.shapeType !== 'line' && shape.shapeType !== 'arrow') {
-            ctx.strokeRect(
-                rMinX - padding,
-                rMinY - padding,
-                rMaxX - rMinX + padding * 2,
-                rMaxY - rMinY + padding * 2,
-            );
-        }
-        ctx.restore();
-        ctx.save();
-
-        // Bezier guides: endpoints / nodes → control points
-        if (shape.shapeType === 'line' || shape.shapeType === 'arrow') {
-            const nodes = getLinearPathNodes(geom);
-            ctx.save();
-            ctx.strokeStyle = '#00A3FF';
-            ctx.globalAlpha = 0.65;
-            ctx.lineWidth = 1 / this.zoom;
-            ctx.setLineDash([3 / this.zoom, 3 / this.zoom]);
-            for (const node of nodes) {
-                if (node.handleIn) {
-                    ctx.beginPath();
-                    ctx.moveTo(node.x, node.y);
-                    ctx.lineTo(node.handleIn.x, node.handleIn.y);
-                    ctx.stroke();
-                }
-                if (node.handleOut) {
-                    ctx.beginPath();
-                    ctx.moveTo(node.x, node.y);
-                    ctx.lineTo(node.handleOut.x, node.handleOut.y);
-                    ctx.stroke();
-                }
-            }
-            ctx.restore();
-        } else if (norm.controlPoint) {
-            ctx.beginPath();
-            ctx.moveTo(norm.x0, norm.y0);
-            ctx.lineTo(norm.controlPoint.x, norm.controlPoint.y);
-            ctx.lineTo(norm.x1, norm.y1);
-            ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
-
         const activeHandleId = this.handleDrag?.elementId === shape.id ? this.handleDrag.handleId : '';
-        const radius = 6 / this.zoom;
-        const diamond = 7 / this.zoom;
-        const handles = plugin.getControlHandles(geom);
-
-        // Rotation stem line if 'rotate' handle exists
-        const rotHandle = handles.find(h => h.kind === 'rotate');
-        if (rotHandle) {
-            const minX = Math.min(norm.x0, norm.x1);
-            const maxX = Math.max(norm.x0, norm.x1);
-            const minY = Math.min(norm.y0, norm.y1);
-            const midX = (minX + maxX) / 2;
-            const cx = (norm.x0 + norm.x1) / 2;
-            const cy = (norm.y0 + norm.y1) / 2;
-            const stemStart = rot !== 0
-                ? rotatePoint(midX, minY, cx, cy, rot)
-                : { x: midX, y: minY };
-
-            ctx.save();
-            ctx.strokeStyle = accent;
-            ctx.lineWidth = 1.5 / this.zoom;
-            ctx.setLineDash([2 / this.zoom, 2 / this.zoom]);
-            ctx.beginPath();
-            ctx.moveTo(stemStart.x, stemStart.y);
-            ctx.lineTo(rotHandle.x, rotHandle.y);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        for (const handle of handles) {
-            const isActive = handle.id === activeHandleId;
-            ctx.beginPath();
-            if (handle.kind === 'curve' || handle.kind === 'radius' || handle.kind === 'param') {
-                // Diamond accent handle for curvature / corner radius / 3D params
-                ctx.moveTo(handle.x, handle.y - diamond);
-                ctx.lineTo(handle.x + diamond, handle.y);
-                ctx.lineTo(handle.x, handle.y + diamond);
-                ctx.lineTo(handle.x - diamond, handle.y);
-                ctx.closePath();
-                ctx.fillStyle = isActive ? '#FFFFFF' : accent;
-                ctx.fill();
-                ctx.strokeStyle = isActive ? accent : '#FFFFFF';
-            } else if (handle.kind === 'bezier-in' || handle.kind === 'bezier-out') {
-                const rBez = 4.5 / this.zoom;
-                ctx.arc(handle.x, handle.y, isActive ? rBez * 1.3 : rBez, 0, Math.PI * 2);
-                ctx.fillStyle = isActive ? '#00A3FF' : '#FFFFFF';
-                ctx.fill();
-                ctx.strokeStyle = '#00A3FF';
-            } else if (handle.kind === 'segment-mid') {
-                const rMid = 4 / this.zoom;
-                ctx.arc(handle.x, handle.y, isActive ? rMid * 1.3 : rMid, 0, Math.PI * 2);
-                ctx.fillStyle = isActive ? accent : '#FFFFFF';
-                ctx.fill();
-                ctx.strokeStyle = accent;
-            } else if (handle.kind === 'rotate') {
-                const rRot = 6.5 / this.zoom;
-                ctx.arc(handle.x, handle.y, isActive ? rRot * 1.3 : rRot, 0, Math.PI * 2);
-                ctx.fillStyle = isActive ? accent : '#FFFFFF';
-                ctx.fill();
-                ctx.strokeStyle = accent;
-            } else {
-                ctx.arc(handle.x, handle.y, isActive ? radius * 1.3 : radius, 0, Math.PI * 2);
-                ctx.fillStyle = isActive ? accent : '#FFFFFF';
-                ctx.fill();
-                ctx.strokeStyle = accent;
-            }
-            ctx.lineWidth = 2 / this.zoom;
-            ctx.stroke();
-        }
-        ctx.restore();
-
-        if (this.handleDrag?.elementId === shape.id && this.handleDrag.snap) {
-            this.paintSnapTargets([this.handleDrag.snap]);
-        }
-
-        // Highlight exact electrical terminal snap ports when an electrical component is selected
-        if (plugin.category?.startsWith('electrical')) {
-            ctx.save();
-            const pinR = 3.2 / this.zoom;
-            ctx.fillStyle = '#00A3FF';
-            ctx.strokeStyle = '#FFFFFF';
-            ctx.lineWidth = 1.5 / this.zoom;
-            for (const port of plugin.getSnapPorts(geom)) {
-                ctx.beginPath();
-                ctx.arc(port.x, port.y, pinR, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
+        const dragSnap = this.handleDrag?.elementId === shape.id ? (this.handleDrag.snap ?? null) : null;
+        this.renderer.paintShapeSelection(
+            this.context,
+            shape,
+            this.getShapeDocGeometry(shape),
+            this.zoom,
+            activeHandleId,
+            dragSnap,
+            (hits) => this.paintSnapTargets(hits),
+        );
     }
 
     // Touch gesture handling (Pinch-to-zoom & 2-finger navigation scroll with 1-finger palm rejection)
