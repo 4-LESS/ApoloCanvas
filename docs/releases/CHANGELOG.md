@@ -1,5 +1,19 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Fase 3 (Arquitectura)
+- Extracción incremental de responsabilidades desde `CanvasController` hacia módulos independientes y modularización de `styles.css`.
+
+## 0.2.2 · Desarrollo local · Hitos 2.3.2–2.3.5 + Live Sync Tailscale
+- **Rendimiento (2.3.2–2.3.5)**:
+  - Índice espacial incremental al finalizar trazos simples (`SpatialGrid`), evitando reconstrucciones completas de 8.000 trazos.
+  - Persistencia incremental de SVGs por caja (`cachedBoxInputStamp` en `PersistenceQueue`), evitando regenerar cajas intactas.
+  - Caché gráfica acotada LRU (`BoundedStrokeCache`, 64 MiB) con liberación inmediata de bitmaps.
+  - Reutilización del fondo congelado de Focus al salir cuando coinciden revisión, geometría, scroll, zoom y tema.
+  - Historial incremental (`HistoryManager`) con entradas O(1) para trazos simples y fallback de instantáneas.
+- **Live Sync sobre Tailscale (Experimental)**:
+  - Hub WebSocket independiente (`scripts/live-sync-hub.mjs`) con conexión global permanente y cambio instantáneo de sala por nota.
+  - Emparejamiento en 1 paso (`obsidian://apolo-live-sync`), tinta en vivo con ventana de gracia, pintado incremental remoto, CRDT Markdown en tiempo real (`Yjs` + CodeMirror 6) y Single-Writer Lease.
+
 ## 0.2.1 · Desarrollo local · Hito 2.3.1
 
 - Identificación de la build en el manifiesto, el informe y el comando de verificación.
