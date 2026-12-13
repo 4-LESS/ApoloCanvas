@@ -493,8 +493,3 @@
   max-width: 100%;
   box-sizing: border-box;
 }
-.apolo-estuche-popover .fill-swatch-row button.fill-swatch {
-  all: unset;
-  appearance: none;
-  -webkit-appearance: none;
-  position: relative;
