@@ -15,7 +15,8 @@ hooks.deregister();
 
 function fixture() {
     const attachedNotes: string[] = [];
-    const reads: ReturnType<typeof Promise.withResolvers<boolean>>[] = [];
+    let room = '';
+    let ext: any;
     let path = 'A.md';
     let attached: any = null;
     const controller = {
@@ -32,7 +33,7 @@ function fixture() {
     };
     const mockApi = {
         version: 1 as const,
-        registerExtension: () => () => {},
+        registerExtension: (e: any) => { ext = e; return () => {}; },
         getContext: () => ({
             deviceId: 'dev_test',
             deviceName: 'Test PC',
@@ -41,8 +42,8 @@ function fixture() {
             isHostingHub: true,
             isWriter: true,
             shouldSuppressVaultWrites: false,
-            currentNoteId: null,
-            currentNotePath: '',
+            currentNoteId: room || null,
+            currentNotePath: room,
             peers: [],
             writerDeviceId: 'dev_test',
             rttMs: 4,
@@ -65,15 +66,6 @@ function fixture() {
                     'apolo-live-sync': { api: mockApi },
                 },
             },
-            vault: {
-                adapter: {
-                    exists() {
-                        const read = Promise.withResolvers<boolean>();
-                        reads.push(read);
-                        return read.promise;
-                    },
-                },
-            },
         }) as any,
     });
     coordinator.start();
@@ -81,30 +73,29 @@ function fixture() {
         path = note;
         return coordinator.bindActiveNoteToLiveSync({ editor: {} } as any, { path } as any);
     }
-    return { coordinator, attachedNotes, reads, bind, attached: () => attached };
+    return { coordinator, attachedNotes, bind, confirm(note: string) { room = note; ext.onRoomState(note, note, mockApi.getContext()); }, attached: () => attached };
 }
 
-test('late A and B lookups cannot replace a reopened A', async () => {
+test('A to B to A stays local until a matching confirmed room exists', async () => {
     const f = fixture();
-    const requests = [f.bind('A.md'), f.bind('B.md'), f.bind('A.md')];
-    f.reads[2].resolve(false);
-    await requests[2];
-    f.reads[0].resolve(false);
-    f.reads[1].resolve(false);
-    await Promise.all(requests);
-    assert.deepEqual(f.attachedNotes, ['A.md']);
-    assert.ok(f.attached());
-    f.coordinator.destroy();
+    f.confirm('A.md');
+    await f.bind('B.md');
     assert.equal(f.attached(), null);
+    f.confirm('A.md');
+    assert.equal(f.attached(), null);
+    f.confirm('B.md');
+    await f.bind('A.md');
+    assert.equal(f.attached(), null);
+    f.confirm('A.md');
+    assert.deepEqual(f.attachedNotes, ['A.md', 'B.md', 'A.md']);
+    f.coordinator.destroy();
 });
 
-test('destroy during room lookup prevents a late attach', async () => {
+test('destroy prevents a late room callback from attaching', async () => {
     const f = fixture();
-    const pending = f.bind('A.md');
+    await f.bind('A.md');
     f.coordinator.destroy();
-    f.reads[0].resolve(false);
-    await pending;
-    assert.deepEqual(f.attachedNotes, []);
+    f.confirm('A.md');
     assert.equal(f.attached(), null);
 });
 

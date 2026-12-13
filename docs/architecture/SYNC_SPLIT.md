@@ -7,3 +7,5 @@ Canvas mantiene la tinta y el guardado local. Apolo Live Sync gestiona la red y 
 - A.1 · Transporte y Yjs retirados de Canvas. La integración usa la API v1. Se reconciliaron dependencias y lockfile. (d57031378f70)
 
 - A.2 · Paneles de la misma ruta comparten documento, historial y sesión. Cada vista conserva índice y selección. Se verificaron dos ediciones consecutivas y recarga desde disco en 10 pruebas de DocumentSession. (7e8ffd6bf629)
+
+- A.3 · Canvas permanece local hasta que Sync confirme la ruta montada. Se retiró la resolución especulativa por manifiesto. Pruebas de A → B → A y descarga aprobadas. (2fbf1e072f1d)

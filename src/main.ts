@@ -1047,7 +1047,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             if (prevActiveLeaf !== this.activeLeaf || this.liveSync.liveSyncSession?.notePath !== activeEntry.filePath) {
                 void this.liveSync.bindActiveNoteToLiveSync(activeEntry.view, activeEntry.view.file);
             }
-        } else if (!activeEntry) {
+        } else {
             this.liveSync.detachActiveNoteLiveSync();
         }
 

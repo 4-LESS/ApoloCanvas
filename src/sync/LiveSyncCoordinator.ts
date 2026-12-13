@@ -1,5 +1,4 @@
 import type { App, EventRef, MarkdownView, TFile } from 'obsidian';
-import { getV2ManifestPath, parseApoloManifestV2 } from '../io/ApnoteBundle.ts';
 import {
     APOLO_LIVE_SYNC_READY_EVENT,
     APOLO_LIVE_SYNC_UNLOAD_EVENT,
@@ -8,7 +7,6 @@ import {
     type LiveSyncExtensionContext,
 } from './ApoloLiveSyncApi.ts';
 import { LiveSyncSession, type LiveSyncSessionBridge } from './LiveSyncSession.ts';
-import { NoteBinding } from './NoteBinding.ts';
 
 const CHANNEL_ID = 'apolo-canvas';
 
@@ -30,7 +28,6 @@ interface LiveSyncHost {
  */
 export class LiveSyncCoordinator {
     private readonly host: LiveSyncHost;
-    private readonly pending = new NoteBinding();
     private api: ApoloLiveSyncApi | null = null;
     private unregisterExtension: (() => void) | null = null;
     private readyRef: EventRef | null = null;
@@ -92,26 +89,23 @@ export class LiveSyncCoordinator {
         this.api = api;
         this.unregisterExtension = api.registerExtension({
             channel: CHANNEL_ID,
-            resolveNoteId: (file) => this.resolveRoomNoteId(file),
             onConnectionStateChange: (state, ctx) => {
-                this.liveSyncSession?.handleConnectionStateChange(state, ctx);
+                if (state !== 'connected') this.detachActiveNoteLiveSync();
+                else this.currentSession(ctx)?.handleConnectionStateChange(state, ctx);
             },
             onRoomState: (noteId, notePath, ctx) => {
-                if (this.liveSyncSession && this.liveSyncSession.noteId === noteId) {
-                    this.liveSyncSession.handleRoomState(ctx);
-                } else if (this.host.mountedMode() === 'source' && this.host.mountedFilePath() === notePath) {
-                    this.attachSessionForRoom(noteId, notePath, ctx);
-                    this.liveSyncSession?.handleRoomState(ctx);
-                }
+                if (!this.matchesRoom(ctx) || ctx.currentNoteId !== noteId || ctx.currentNotePath !== notePath) return;
+                this.attachSessionForRoom(noteId, notePath, ctx);
+                this.liveSyncSession?.handleRoomState(ctx);
             },
             onPeersChange: (event, peer, ctx) => {
-                this.liveSyncSession?.handlePeersChange(event, peer, ctx);
+                this.currentSession(ctx)?.handlePeersChange(event, peer, ctx);
             },
             onRoleChange: (isWriter, _suppress, ctx) => {
-                this.liveSyncSession?.handleRoleChange(isWriter, ctx);
+                this.currentSession(ctx)?.handleRoleChange(isWriter, ctx);
             },
             onMessage: (_fromDeviceId, payload, ctx) => {
-                this.liveSyncSession?.handleIncomingMessage(payload, ctx);
+                this.currentSession(ctx)?.handleIncomingMessage(payload, ctx);
             },
             onRoomLeave: () => {
                 this.detachActiveNoteLiveSync();
@@ -126,37 +120,26 @@ export class LiveSyncCoordinator {
         this.api = null;
     }
 
-    async resolveRoomNoteId(file: TFile): Promise<string | null> {
-        const manifestPath = getV2ManifestPath(file.path);
-        try {
-            if (await this.host.app().vault.adapter.exists(manifestPath)) {
-                const raw = await this.host.app().vault.adapter.read(manifestPath);
-                const parsed = parseApoloManifestV2(raw);
-                if (parsed?.noteId) return parsed.noteId;
-            }
-        } catch (err) {
-            console.warn('[ApoloCanvas] Live Sync could not read V2 manifest:', err);
-        }
-        return null;
+    private matchesRoom(ctx: LiveSyncExtensionContext): boolean {
+        return !!this.api && !!ctx.currentNoteId && ctx.isConnected &&
+            this.host.mountedMode() === 'source' && this.host.mountedFilePath() === ctx.currentNotePath;
+    }
+
+    private currentSession(ctx: LiveSyncExtensionContext): LiveSyncSession | null {
+        const session = this.liveSyncSession;
+        return this.matchesRoom(ctx) && this.owner === this.host.controller() &&
+            session?.noteId === ctx.currentNoteId && session?.notePath === ctx.currentNotePath ? session : null;
     }
 
     async bindActiveNoteToLiveSync(_view: MarkdownView, file: TFile): Promise<void> {
-        if (!this.api) return;
-        const controller = this.host.controller();
-        if (!controller || this.host.mountedMode() !== 'source' || file.path !== this.host.mountedFilePath()) {
+        const ctx = this.api?.getContext(CHANNEL_ID);
+        if (!ctx?.currentNoteId || !this.matchesRoom(ctx) || file.path !== ctx.currentNotePath) {
+            this.detachActiveNoteLiveSync();
             return;
         }
-        const ctx = this.api.getContext(CHANNEL_ID);
-        if (!ctx.currentNoteId || ctx.currentNotePath !== file.path) {
-            const req = this.pending.begin();
-            const resolved = (await this.resolveRoomNoteId(file)) ?? ('path:' + file.path.replace(/\\/g, '/').toLowerCase());
-            if (!this.pending.isCurrent(req) || !this.api) return;
-            const latestCtx = this.api.getContext(CHANNEL_ID);
-            if (this.host.controller() !== controller || this.host.mountedFilePath() !== file.path) return;
-            this.attachSessionForRoom(latestCtx.currentNoteId ?? resolved, file.path, latestCtx);
-            return;
-        }
+        if (this.currentSession(ctx)) return;
         this.attachSessionForRoom(ctx.currentNoteId, file.path, ctx);
+        this.liveSyncSession?.handleRoomState(ctx);
     }
 
     private attachSessionForRoom(noteId: string, notePath: string, ctx: LiveSyncExtensionContext): void {
@@ -164,7 +147,7 @@ export class LiveSyncCoordinator {
         if (!controller || this.host.mountedMode() !== 'source' || this.host.mountedFilePath() !== notePath) {
             return;
         }
-        if (this.liveSyncSession && this.liveSyncSession.noteId === noteId && this.owner === controller) {
+        if (this.liveSyncSession && this.liveSyncSession.noteId === noteId && this.liveSyncSession.notePath === notePath && this.owner === controller) {
             this.liveSyncSession.updateContext(ctx);
             return;
         }
@@ -181,7 +164,6 @@ export class LiveSyncCoordinator {
     }
 
     detachActiveNoteLiveSync(): void {
-        this.pending.cancel();
         const current = this.liveSyncSession;
         this.liveSyncSession = null;
         if (current) {
