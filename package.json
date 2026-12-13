@@ -1,6 +1,6 @@
 {
   "name": "apolo-canvas",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "High-performance digital ink and diagramming for Obsidian",
   "main": "main.js",
   "scripts": {
