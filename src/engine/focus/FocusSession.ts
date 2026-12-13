@@ -60,10 +60,8 @@ export interface FocusSessionHost {
     cancelMotion(): void;
     clearWheelCommitTimer(): void;
     clearSurfaceInteraction(): void;
-    markFocusBoundary(): void;
-    clearFocusBoundary(): void;
-    canUndo(): boolean;
-    canRedo(): boolean;
+    readonly history: { markFocusBoundary(): void; clearFocusBoundary(): void };
+    readonly availability: { canUndo(): boolean; canRedo(): boolean };
     setToolbarFocusBounds(bounds: HTMLElement | null): void;
     setToolbarHistory(canUndo: boolean, canRedo: boolean): void;
     recalculateToolbarLayout(): void;
@@ -199,7 +197,7 @@ export class FocusSession {
 
         const scroller = host.surface.scroller;
         this.scroll = { top: scroller.scrollTop, left: scroller.scrollLeft };
-        host.markFocusBoundary();
+        host.history.markFocusBoundary();
         this.wasPenEnabled = host.getPenEnabled();
         if (!this.wasPenEnabled) host.setSurfacePen(true);
 
@@ -378,12 +376,12 @@ export class FocusSession {
         scroller.appendChild(host.surface.layer);
         this.view = null;
         this.boxId = null;
-        host.clearFocusBoundary();
+        host.history.clearFocusBoundary();
         if (!fade) view.destroy();
 
         host.surface.uiRoot.classList.remove('is-apolo-focusing');
         host.setToolbarFocusBounds(null);
-        host.setToolbarHistory(host.canUndo(), host.canRedo());
+        host.setToolbarHistory(host.availability.canUndo(), host.availability.canRedo());
         if (!this.wasPenEnabled) host.setSurfacePen(false);
         host.setZoomPill(host.getNoteZoom());
         host.clearBlockPositionCache();

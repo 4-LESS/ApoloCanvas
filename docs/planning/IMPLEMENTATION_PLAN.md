@@ -99,7 +99,7 @@ Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completa
 
 ## Fase 3C · Deuda técnica priorizada
 
-El [Plan 3C](../architecture/PHASE_3C_PLAN.md) parte de `94f138e` y organiza los contratos Host, la extensión de espacios, main.ts, los paneles de herramientas y Live Sync en once pasos verificables. Cada paso incluye su documentación y commit local. Avance 3C hasta el hito 3C.1 con 597 pruebas aprobadas y build 7d93c11011c1.
+El [Plan 3C](../architecture/PHASE_3C_PLAN.md) parte de `94f138e` y organiza los contratos Host, la extensión de espacios, main.ts, los paneles de herramientas y Live Sync en once pasos verificables. Cada paso incluye su documentación y commit local. Avance 3C hasta el hito 3C.2 con 597 pruebas aprobadas y build 6e83b69e3c03.
 
 ## Fase 4 · Preparación de versión estable
 
