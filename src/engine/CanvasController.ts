@@ -84,7 +84,7 @@ import { SpatialGrid } from './spatial/SpatialGrid.ts';
 import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
 import { HistoryManager } from './HistoryManager.ts';
 import { CameraController } from './camera/CameraController.ts';
-import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } from './focus/FocusSession.ts';
+import { FocusSession, type FocusCameraState, type FocusSessionHost } from './focus/FocusSession.ts';
 import { InputController } from './input/InputController.ts';
 import { InkRenderer } from './render/InkRenderer.ts';
 import { DocumentSession } from './document/DocumentSession.ts';
@@ -129,7 +129,7 @@ import {
 } from '../ui/favorites/FavoritesStore.ts';
 import { LassoMenu } from '../ui/LassoMenu.ts';
 import { BoxMenu, type BoxMenuState } from '../ui/BoxMenu.ts';
-import { FocusView, type FocusBookmark } from '../ui/FocusView.ts';
+import type { FocusView } from '../ui/FocusView.ts';
 import { ZoomPill } from '../ui/ZoomPill.ts';
 import { clampZoom } from './ViewportMath.ts';
 import { Toast } from '../ui/Toast.ts';
@@ -287,12 +287,10 @@ export class CanvasController {
     private lassoMenu: LassoMenu | null = null;
     private zoomPill: ZoomPill | null = null;
     private _focus?: FocusSession;
+    private focusHost?: FocusSessionHost;
     private get focus(): FocusSession { return this._focus ??= new FocusSession(); }
     private get focusView(): FocusView | null { return this.focus.view; }
     private set focusView(v: FocusView | null) { this.focus.view = v; }
-    private get focusInitialBottom(): number { return this.focus.initialBottom; }
-    private set focusInitialBottom(v: number) { this.focus.initialBottom = v; }
-    private get focusBookmarks() { return this.focus.bookmarks; }
     private _docSession?: DocumentSession;
     private get docSession(): DocumentSession { return this._docSession ??= new DocumentSession(this.document); }
     private get historyManager(): HistoryManager { return this.docSession.history; }
@@ -300,10 +298,6 @@ export class CanvasController {
     private liveSync: LiveSyncSession | null = null;
     private activeLiveStrokeId = '';
     private liveSyncBeforeElements: CanvasElement[] | null = null;
-    private get focusWasPenEnabled(): boolean { return this.focus.wasPenEnabled; }
-    private set focusWasPenEnabled(v: boolean) { this.focus.wasPenEnabled = v; }
-    private get focusScroll(): { top: number; left: number } { return this.focus.scroll; }
-    private set focusScroll(v: { top: number; left: number }) { this.focus.scroll = v; }
     private get focusedBoxId(): string | null { return this.focus.boxId; }
     private set focusedBoxId(v: string | null) { this.focus.boxId = v; }
     private get focusCamera(): FocusCameraState { return this.focus.camera; }
@@ -1737,16 +1731,6 @@ export class CanvasController {
         this.refreshMetrics();
     }
 
-    private get transitionBytes(): number { return this.focus.transitionBytes; }
-    private set transitionBytes(v: number) { this.focus.transitionBytes = v; }
-    private get backgroundBytes(): number { return this.focus.backgroundBytes; }
-    private set backgroundBytes(v: number) { this.focus.backgroundBytes = v; }
-
-    private layerCopyBytes(): number {
-        return 4 * (this.dryCanvas.width * this.dryCanvas.height +
-            this.highlighterDryCanvas.width * this.highlighterDryCanvas.height);
-    }
-
     diagnosticReport(includeProfile = true) {
         if (!this.metrics) return;
         const bytes = (canvas: HTMLCanvasElement | null) => canvas ? canvas.width * canvas.height * 4 : 0;
@@ -1755,7 +1739,7 @@ export class CanvasController {
         const breakdownBytes = {
             layers: bytes(this.canvas) + bytes(this.dryCanvas) + bytes(this.highlighterDryCanvas),
             live: bytes(this.liveBakeState.liveBakeCanvas),
-            cache, transitions: this.transitionBytes + this.backgroundBytes,
+            cache, transitions: this.focus.totalMemoryBytes,
         };
         let visibleStrokes = 0;
         // paintInner includes a 200px prefetch margin. Report only the screen rectangle.
@@ -2287,25 +2271,82 @@ export class CanvasController {
         }
     };
 
+    private getFocusHost(): FocusSessionHost {
+        return this.focusHost ??= {
+            isReadonly: () => Boolean(this.options.readonly),
+            isDestroyed: () => this.destroyed,
+            hasActiveStroke: () => Boolean(this.activeStart),
+            getNoteZoom: () => this.noteZoom,
+            getCurrentZoom: () => this.zoom,
+            getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
+            getScroller: () => this.scroller,
+            getUiRoot: () => this.uiRoot,
+            getLayer: () => this.layer,
+            getCanvas: () => this.canvas,
+            getFreezeSources: () => [this.highlighterDryCanvas, this.dryCanvas],
+            getLayerCopyBytes: () => 4 * (
+                this.dryCanvas.width * this.dryCanvas.height
+                + this.highlighterDryCanvas.width * this.highlighterDryCanvas.height
+            ),
+            getDocumentUpdatedAt: () => this.document.updatedAt ?? 0,
+            isDarkTheme: () => typeof globalThis.document !== 'undefined' ? isDarkTheme() : false,
+            findSpaceElementById: (boxId) => this.findSpaceElementById(boxId),
+            getInitialBoxHeight: (boxId, source) => BoxRegistry.getHeight(boxId) ?? source.offsetHeight,
+            getStoredBoxHeight: (boxId) => BoxRegistry.getHeight(boxId) ?? this.document.boxes?.[boxId]?.height ?? 120,
+            getBoxInkBottom: (boxId) => this.getBoxInkBottom(boxId),
+            getToolbarSlot: () => this.toolbar?.getSlot() ?? this.toolbarSlot,
+            getPenEnabled: () => this.penEnabled,
+            setSurfacePen: (value) => this.setSurfacePen(value),
+            isBoxMenuOpen: () => Boolean(this.boxMenu?.isOpen()),
+            hideBoxMenu: () => this.boxMenu?.hide(),
+            openBoxMenuFor: (boxId, anchor) => this.openBoxMenuFor(boxId, anchor),
+            isEstucheOpen: () => Boolean(this.estuche?.isOpen()),
+            closeEstuche: () => this.estuche?.close(),
+            shouldCommitActiveStrokeOnExit: () => this.tool !== 'shape' || this.barrelActive || this.movingSelection,
+            commitActiveStroke: () => this.commitActiveStroke(),
+            onCanvasContextMenu: this.onCanvasContextMenu,
+            cancelMotion: () => this.cancelMotion(),
+            clearWheelCommitTimer: () => this.camera.clearWheelCommitTimer(),
+            clearSurfaceInteraction: () => this.clearSurfaceInteraction(),
+            markFocusBoundary: () => this.historyManager.markFocusBoundary(),
+            clearFocusBoundary: () => this.historyManager.clearFocusBoundary(),
+            canUndo: () => this.canUndo(),
+            canRedo: () => this.canRedo(),
+            setToolbarFocusBounds: (bounds) => this.toolbar?.setFocusBounds(bounds),
+            setToolbarHistory: (canUndo, canRedo) => this.toolbar?.setHistory(canUndo, canRedo),
+            recalculateToolbarLayout: () => this.toolbar?.recalculateLayout(),
+            setZoomPill: (zoom) => this.zoomPill?.setZoom(zoom),
+            updateLassoMenuViewport: (zoom, scrollLeft, scrollTop) => this.lassoMenu?.updateViewport(zoom, scrollLeft, scrollTop),
+            setZoomAnimRaf: (raf) => { this.zoomAnimRaf = raf; },
+            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
+            schedulePaint: () => this.schedulePaint(),
+            paint: () => this.paint(),
+            resize: () => this.resize(),
+            rebuildIndex: () => this.rebuildIndex(),
+            clearBlockPositionCache: () => this.blockPositionCache.clear(),
+            onBoxHeightGrown: (boxId, neededHeight) => {
+                this.applyBoxHeight(boxId, neededHeight);
+                this.queueSpaceMutation({ type: 'update', id: boxId, height: neededHeight });
+                this.persistSoon();
+            },
+            flushPersistence: () => {
+                void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
+            },
+            metrics: this.metrics ? {
+                time: (name, fn) => this.metrics!.profile.time(name, fn),
+                finish: (name, start) => this.metrics!.profile.finish(name, start),
+                mark: (event) => this.metrics!.mark(event),
+                onFocusEntry: () => { this.metrics!.focusEntries++; },
+            } : undefined,
+        };
+    }
+
     private applyFocusedBoxCamera(): void {
-        const view = this.focusView;
-        if (!view) return;
-        this.metrics?.mark(this.focusCamera.zoom === view.projection.camera.zoom ? 'pan' : 'zoom');
-        this.focusCamera = view.project(this.focusCamera).camera;
-        this.zoomPill?.setZoom(this.focusCamera.zoom);
-        this.lassoMenu?.updateViewport(this.zoom, this.currentScrollLeft, this.currentScrollTop);
-        this.renderDirty = true;
-        this.schedulePaint();
+        this.focus.applyCamera(this.getFocusHost());
     }
 
     private animateFocusZoom(target: number): void {
-        if (!this.focusView || this.activeStart) return;
-        this.cancelMotion();
-        this.focus.animateZoom(
-            target,
-            () => this.applyFocusedBoxCamera(),
-            (raf) => { this.zoomAnimRaf = raf; },
-        );
+        this.focus.animateZoomForHost(target, this.getFocusHost());
     }
 
     private stepZoom(dir: number): void {
@@ -2971,7 +3012,7 @@ export class CanvasController {
         if (this.destroyed) return;
         if (this.focusView) this.closeBoxFullscreen();
         this.pendingText = undefined;
-        this.focusBookmarks.clear();
+        this.focus.clearBookmarks();
         this.clearSurfaceInteraction();
         // Undo snapshots belong to the version that was just replaced.
         this.historyManager.clear();
@@ -3332,6 +3373,7 @@ export class CanvasController {
         this.liveSync = null;
         if (this.destroyed) return;
         if (this.focusedBoxId) this.closeBoxFullscreen();
+        this.focus.destroy();
         if (this.metrics) this.persistence.clearProfile?.(this.metrics.profile);
         this.metrics?.stop();
         this.metrics = undefined;
@@ -4802,88 +4844,8 @@ export class CanvasController {
         return hit;
     }
 
-    private get noteInkPreview(): HTMLElement | null { return this.focus.noteInkPreview; }
-    private set noteInkPreview(v: HTMLElement | null) { this.focus.noteInkPreview = v; }
-    private get focusBackgroundState(): FocusBackgroundSnapshot | null { return this.focus.backgroundState; }
-    private set focusBackgroundState(v: FocusBackgroundSnapshot | null) { this.focus.backgroundState = v; }
-
-    /** Keep committed ink visible while the interactive canvases change parent and size. */
-    private freezeInk(parent: HTMLElement): HTMLElement {
-        const start = this.metrics ? performance.now() : 0;
-        const preview = document.createElement('div');
-        preview.className = this.layer.className;
-        preview.setAttribute('aria-hidden', 'true');
-        preview.style.cssText = this.layer.style.cssText;
-        preview.style.pointerEvents = 'none';
-        for (const src of [this.highlighterDryCanvas, this.dryCanvas]) {
-            const copy = document.createElement('canvas');
-            copy.className = src.className;
-            copy.style.cssText = src.style.cssText;
-            copy.width = src.width;
-            copy.height = src.height;
-            if (src.width && src.height) copy.getContext('2d')?.drawImage(src, 0, 0);
-            preview.appendChild(copy);
-        }
-        parent.appendChild(preview);
-        this.metrics?.profile.finish('freeze', start);
-        return preview;
-    }
-
     private openBoxFullscreen(boxId: string): void {
-        if (this.metrics) return this.metrics.profile.time('focusEnter', () => this.openBoxFullscreenInner(boxId));
-        return this.openBoxFullscreenInner(boxId);
-    }
-
-    private openBoxFullscreenInner(boxId: string): void {
-        if (this.options.readonly || this.focusView || this.activeStart || this.destroyed) return;
-        const source = this.findSpaceElementById(boxId);
-        if (!source) return;
-        this.cancelMotion();
-        this.camera.clearWheelCommitTimer();
-        this.boxMenu?.hide();
-        this.estuche?.close();
-        this.clearSurfaceInteraction();
-        this.focusScroll = { top: this.scroller.scrollTop, left: this.scroller.scrollLeft };
-        this.historyManager.markFocusBoundary();
-        this.focusWasPenEnabled = this.penEnabled;
-        if (!this.penEnabled) this.setSurfacePen(true);
-        const width = Math.max(1, source.getBoundingClientRect().width / this.noteZoom || source.offsetWidth);
-        const height = BoxRegistry.getHeight(boxId) ?? source.offsetHeight;
-        this.focusedBoxId = boxId;
-        const view = new FocusView(source, width, height, this.toolbar?.getSlot() ?? this.toolbarSlot,
-            () => this.leaveFocus(), () => this.layoutFocus(), this.focusBookmarks.get(boxId));
-        if (this.metrics) { this.metrics.focusEntries++; this.metrics.mark('focus'); }
-        this.focusView = view;
-        this.focusInitialBottom = this.getBoxInkBottom(boxId);
-        view.settings.addEventListener('click', () => {
-            if (this.boxMenu?.isOpen()) this.boxMenu.hide();
-            else this.openBoxMenuFor(boxId, view.settings);
-        });
-        this.focusCamera = view.projection.camera;
-        if (view.canAnimate) {
-            this.noteInkPreview = this.freezeInk(this.scroller);
-            this.backgroundBytes = this.layerCopyBytes();
-            this.focusBackgroundState = this.noteInkPreview ? {
-                updatedAt: this.document.updatedAt ?? 0,
-                zoom: this.zoom,
-                scrollTop: this.focusScroll.top,
-                scrollLeft: this.focusScroll.left,
-                width: this.scroller.clientWidth,
-                height: this.scroller.clientHeight,
-                dark: typeof globalThis.document !== 'undefined' ? isDarkTheme() : false,
-            } : null;
-        } else {
-            this.focusBackgroundState = null;
-        }
-        view.viewport.appendChild(this.layer);
-        this.uiRoot.classList.add('is-apolo-focusing');
-        this.toolbar?.setFocusBounds(view.bounds);
-        this.toolbar?.setHistory(false, false);
-        this.canvas.addEventListener('contextmenu', this.onCanvasContextMenu, true);
-        window.addEventListener('keydown', this.onFocusEsc, true);
-        this.layoutFocus();
-        this.rebuildIndex();
-        this.paint();
+        this.focus.open(boxId, this.getFocusHost());
     }
 
     private clearSurfaceInteraction(): void {
@@ -4908,133 +4870,19 @@ export class CanvasController {
     }
 
     private reserveFocusSpace(bottom: number): void {
-        const view = this.focusView;
-        if (!view) return;
-        const oldHeight = view.height;
-        view.reserveSpace(bottom);
-        if (view.height === oldHeight) return;
-        this.focusCamera.panY += (view.height - oldHeight) * this.zoom / 2;
-        this.applyFocusedBoxCamera();
+        this.focus.reserveSpace(bottom, this.getFocusHost());
     }
 
     private layoutFocus(): void {
-        if (!this.focusView || this.destroyed) return;
-        this.cancelMotion();
-        const bookmark = this.focusView.bookmark();
-        this.focusView.reserveSpace(0);
-        this.focusCamera = this.focusView.restoreCamera(bookmark);
-        this.toolbar?.recalculateLayout();
-        this.applyFocusedBoxCamera();
-        this.resize();
+        this.focus.layout(this.getFocusHost());
     }
 
-    private readonly onFocusEsc = (event: KeyboardEvent): void => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (this.boxMenu?.isOpen()) this.boxMenu.hide();
-        else if (this.estuche?.isOpen()) this.estuche.close();
-        else this.leaveFocus();
-    };
-
     private leaveFocus(): void {
-        if (!this.focusView || !this.focusedBoxId) return;
-        this.cancelMotion();
-        this.closeBoxFullscreen(true);
+        this.focus.leave(this.getFocusHost());
     }
 
     private closeBoxFullscreen(animate = false): void {
-        if (this.metrics && this.focusView) return this.metrics.profile.time('focusExit', () => this.closeBoxFullscreenInner(animate));
-        return this.closeBoxFullscreenInner(animate);
-    }
-
-    private closeBoxFullscreenInner(animate = false): void {
-        const view = this.focusView;
-        if (!view) return;
-        this.cancelMotion();
-        this.metrics?.mark('focus');
-        if (this.focusedBoxId) this.focusBookmarks.set(this.focusedBoxId, view.bookmark());
-        if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
-        this.boxMenu?.hide();
-        const id = this.focusedBoxId;
-        let boxHeightChanged = false;
-        if (id) {
-            const bottom = this.getBoxInkBottom(id);
-            const needed = Math.min(3000, Math.ceil(bottom + 24));
-            const previous = BoxRegistry.getHeight(id) ?? this.document.boxes?.[id]?.height ?? 120;
-            if (bottom > this.focusInitialBottom && bottom > previous && needed > previous) {
-                boxHeightChanged = true;
-                this.applyBoxHeight(id, needed);
-                this.queueSpaceMutation({ type: 'update', id, height: needed });
-                this.persistSoon();
-            }
-        }
-        this.clearSurfaceInteraction();
-        this.estuche?.close();
-        window.removeEventListener('keydown', this.onFocusEsc, true);
-        this.canvas.removeEventListener('contextmenu', this.onCanvasContextMenu, true);
-        const fade = animate && view.canAnimate;
-        const canReuseBackground = !boxHeightChanged && this.canReuseFocusBackground();
-        const reusablePreview = canReuseBackground ? this.noteInkPreview : null;
-        if (!canReuseBackground) {
-            this.noteInkPreview?.remove();
-        }
-        this.noteInkPreview = null;
-        this.focusBackgroundState = null;
-        this.backgroundBytes = 0;
-        const exitBytes = fade ? this.layerCopyBytes() : 0;
-        if (fade) {
-            this.freezeInk(view.viewport);
-            this.transitionBytes += exitBytes;
-        }
-        this.scroller.appendChild(this.layer);
-        this.focusView = null;
-        this.focusedBoxId = null;
-        this.historyManager.clearFocusBoundary();
-        if (!fade) view.destroy();
-        this.uiRoot.classList.remove('is-apolo-focusing');
-        this.toolbar?.setFocusBounds(null);
-        this.toolbar?.setHistory(this.canUndo(), this.canRedo());
-        if (!this.focusWasPenEnabled) this.setSurfacePen(false);
-        this.zoomPill?.setZoom(this.noteZoom);
-        this.blockPositionCache.clear();
-        this.resize();
-        this.scroller.scrollTop = this.focusScroll.top;
-        this.scroller.scrollLeft = this.focusScroll.left;
-        this.rebuildIndex();
-        if (reusablePreview && this.restoreFrozenInk(reusablePreview)) {
-            reusablePreview.remove();
-            this.renderDirty = false;
-        } else {
-            reusablePreview?.remove();
-            this.renderDirty = true;
-            this.paint();
-        }
-        if (fade) {
-            const rect = id ? this.findSpaceElementById(id)?.getBoundingClientRect() : undefined;
-            view.leave(rect, () => {
-                this.transitionBytes -= exitBytes;
-                view.destroy();
-            });
-        }
-        void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
-    }
-
-    private canReuseFocusBackground(): boolean {
-        const dark = typeof globalThis.document !== 'undefined' ? isDarkTheme() : false;
-        return this.focus.canReuseBackground({
-            updatedAt: this.document.updatedAt ?? 0,
-            zoom: this.zoom,
-            scrollTop: this.focusScroll.top,
-            scrollLeft: this.focusScroll.left,
-            width: this.scroller.clientWidth,
-            height: this.scroller.clientHeight,
-            dark,
-        });
-    }
-
-    private restoreFrozenInk(preview: HTMLElement): boolean {
-        return this.focus.restoreFrozenInk(preview, this.canvas);
+        this.focus.close(animate, this.getFocusHost());
     }
 
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
