@@ -97,6 +97,10 @@ Revisar primero los módulos extraídos y sus resultados en 2.3. En 3.2 completa
 
 [Fase 3B](../architecture/PHASE_3B.md) implementada y verificada en escritorio. El documento describe los diez hitos, la migración de los comandos internos, la medición de rendimiento y los límites del análisis. Pendientes las [pruebas en tablet](../releases/TABLET_TESTS.md) y la validación de Live Sync entre PC y tablet.
 
+## Fase 3C · Deuda técnica priorizada
+
+El [Plan 3C](../architecture/PHASE_3C_PLAN.md) parte de `94f138e` y organiza los contratos Host, la extensión de espacios, main.ts, los paneles de herramientas y Live Sync en once pasos verificables. Cada paso incluye su documentación y commit local. La implementación sigue pendiente.
+
 ## Fase 4 · Preparación de versión estable
 
 - [x] Documentar instalación personal, ubicación real de datos, recuperación y límites conocidos en [README](../../README.md). Crear el [registro de cambios](../releases/CHANGELOG.md).
