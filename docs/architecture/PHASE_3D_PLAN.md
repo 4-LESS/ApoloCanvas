@@ -1,6 +1,6 @@
 # Fase 3D propuesta · Aislamiento de cajas y persistencia SVG
 
-**Estado** · **Completada (3D.1–3D.7)**. Base 3C en `66a21b7`; cierre 3D en build reproducible `42addf66a225` (619/619 pruebas, 0 ciclos estáticos). Queda pendiente la [validación física en tablet](../releases/TABLET_TESTS.md) (conservar `4467404ac803` como referencia).
+**Estado** · **Completada y estabilizada (3D.1–3D.11)**. Base 3C en `66a21b7`; cierre 3D en build reproducible `b261ba41309c` (624/624 pruebas, 0 ciclos estáticos). Queda pendiente la [validación física en tablet](../releases/TABLET_TESTS.md) (conservar `4467404ac803` como referencia).
 
 ## Evidencia y alcance
 
@@ -35,6 +35,15 @@ La cola conserva la decisión de cuándo y dónde escribir. La construcción del
 |---|---|---|
 | [x] 3D.6 | `refactor(settings): extract settings tab` · Trasladar ApoloCanvasSettingsTab a src/ui/settings y pasar solo operaciones necesarias. | 619/619 pruebas, build `a6340e67987e`, 0 ciclos estáticos. `src/main.ts` reducido de 1.553 a 1.098 líneas; `SettingsHost` acotado a 11 miembros y `ColorPaletteHost` a 3 miembros sin referencias de vuelta a `main.ts`. |
 | [x] 3D.7 | `refactor(types): split domain declarations` · Separar tinta, herramientas, cajas y favoritos por dominio. Conservar types.ts como punto de reexportación. Separar constantes de ejecución de importaciones solo de tipos. | 619/619 pruebas, build reproducible `42addf66a225` (dos builds consecutivas con SHA-256 idéntico en `main.js`, `styles.css` y `manifest.json`), 0 ciclos estáticos. Declaraciones separadas en `src/core/types/{boxes,tools,favorites,ink,defaults}.ts` con barrel `src/core/types.ts` y cero ciclos hacia el índice. |
+
+## D · Estabilización tras auditoría (3D.8–3D.11)
+
+| Hito | Trabajo y commit | Evidencia de cierre |
+|---|---|---|
+| [x] 3D.8 | `fix(boxes): count editor and reading view leases and rehydrate cached docs` (`3ba9444`) · Adquisición/liberación contabilizada en `ApoloSpaceSyncController` (CM6) y `MarkdownRenderChild` (modo lectura); rehidratación al recargar desde caché y al montar controlador. | 621/621 pruebas, build `4d97e688e851`. Destruir el controlador conserva el registro mientras siga abierto el editor CM6; cerrar la última vista vacía y libera el registro sin fugas tras 40 ciclos abrir/cerrar. |
+| [x] 3D.9 | `fix(persistence): snapshot complete box metadata at stage time` (`8fc9751`) · `PersistenceQueue.stage()` captura el snapshot completo de `boxes` al encolar; `buildBoxRenderMeta()` deja de consultar `boxRegistries` vivos durante `flush()`. | 623/623 pruebas, build `db5af84b92c3`. Mutar o destruir el registro tras encolar y renombrar la nota con escritura pendiente preservan el snapshot original y el destino correcto. |
+| [x] 3D.10 | `fix(svg): hash full stroke points in preview cache and scope persistence cache` (`a93bba1`) · `computeBoxPreviewSvgHash()` comparte `computePointsFingerprint()` con `StrokeSvgCache`; `PersistenceQueue` usa una instancia aislada de `StrokeSvgCache`. | 624/624 pruebas, build `b261ba41309c`. Cambios en puntos interiores, presión y geometría interior de formas invalidan el hash de vista previa. |
+| [x] 3D.11 | `docs(phase-3d): update tablet protocol and final stabilization audit` · Verificación completa (624/624 pruebas, 2 builds reproducibles con SHA-256 idéntico, Graphify sobre `src` sin ciclos) y sincronización de `TABLET_TESTS.md` a build `b261ba41309c`. | Build reproducible `b261ba41309c`, 0 ciclos estáticos (`[]`), `CanvasController` grado 94 / 1.427 líneas, `PersistenceQueue` 1.333 líneas, `main.ts` 1.128 líneas. |
 
 ## Verificación y registro por hito
 

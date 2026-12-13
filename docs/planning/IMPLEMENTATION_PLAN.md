@@ -103,7 +103,7 @@ El [Plan 3C](../architecture/PHASE_3C_PLAN.md) se completó hasta 3C.11 con 602 
 
 ## Fase 3D · Aislamiento de cajas y persistencia SVG
 
-Completada (3D.1–3D.7) según [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md) con 619 pruebas aprobadas, 0 colecciones estáticas en `BoxRegistry`, serialización SVG aislada en `src/io/svg/` (`PersistenceQueue.ts` en 1.283 líneas), pestaña de ajustes extraída a `src/ui/settings/` (`main.ts` en 1.098 líneas), tipos divididos por dominio en `src/core/types/`, 0 ciclos estáticos y build reproducible `42addf66a225`. Queda la [validación en tablet](../releases/TABLET_TESTS.md).
+Completada y estabilizada (3D.1–3D.11) según [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md) con 624 pruebas aprobadas, 0 colecciones estáticas en `BoxRegistry`, leases contabilizados en controlador/CM6/lectura, snapshot completo de metadatos en `stage()`, serialización SVG aislada en `src/io/svg/` con huella completa en vista previa, pestaña de ajustes extraída a `src/ui/settings/`, tipos por dominio en `src/core/types/`, 0 ciclos estáticos y build reproducible `b261ba41309c`. Queda la [validación en tablet](../releases/TABLET_TESTS.md).
 
 ## Fase 4 · Preparación de versión estable
 
@@ -140,4 +140,4 @@ Para cerrar cada hito actualizar la versión de desarrollo en manifest.json, pac
 | 2026-12-13 | Fase 3.5 · 91e6765 | v0.3.0 · a3e01d9970c1 · DocumentSession (891 líneas) extraído; CanvasController en 6,320 líneas; Graphify DocumentSession grado 11 → 55 · 583 pruebas | Extracción profunda de 3.6 EditorAdapter; validación manual 2.3.6/2.4/2.5 en tablet |
 | 2026-12-13 | Fase 3.6 · a908a87 | v0.3.0 · e550ab4469e2 · EditorAdapter (733 líneas) extraído; CanvasController en 5,775 líneas; Graphify EditorAdapter grado 25 · 587 pruebas · **Fase 3 (3.1–3.7) completada** | Poda opcional de wrappers privados residuales; validación manual 2.3.6/2.4/2.5 en tablet |
 | 2026-12-13 | Fase 3B | v0.3.0 · 7663c399470c · 596 pruebas · 1.426 líneas · grado 93 sobre src | Validación física y Live Sync en dos dispositivos |
-| 2026-12-13 | Fase 3D (3D.1–3D.7) | v0.3.0 · 42addf66a225 (reproducible) · 619 pruebas · 0 ciclos · `BoxRegistry` por documento, `src/io/svg/`, `src/ui/settings/`, `src/core/types/` | Validación física en Galaxy Tab y Live Sync entre dispositivos |
+| 2026-12-13 | Fase 3D (3D.1–3D.11) | v0.3.0 · b261ba41309c (reproducible) · 624 pruebas · 0 ciclos · `BoxRegistry` con leases por vista, snapshot en `stage()`, `src/io/svg/`, `src/ui/settings/`, `src/core/types/` | Validación física en Galaxy Tab y Live Sync entre dispositivos |
