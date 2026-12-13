@@ -8,6 +8,8 @@ import {
     computeBoxPreviewSvgHash,
     type BoxSvgRenderMeta,
 } from '../src/io/PersistenceQueue.ts';
+import { StrokeSvgCache } from '../src/io/svg/StrokeSvgCache.ts';
+import { renderBoxSvg as renderBoxSvgDirect } from '../src/io/svg/SvgSerializer.ts';
 import type { CanvasElement, PageDocument, ShapeElement, StrokeElement } from '../src/core/types.ts';
 
 function makeStroke(overrides: Partial<StrokeElement> = {}): StrokeElement {
@@ -278,5 +280,30 @@ describe('Phase 3D.4 · SVG serialization and preview reference suite', () => {
         assert.ok(parsedA && parsedB);
         assert.strictEqual((parsedA.elements[0] as StrokeElement).points[0], 0.05);
         assert.strictEqual((parsedB.elements[0] as StrokeElement).points[0], 0.55);
+    });
+
+    test('StrokeSvgCache never collides on identical id + start point + pointLength with different trajectory', () => {
+        const sharedCache = new StrokeSvgCache();
+        const strokeA = makeStroke({
+            id: 'same-id-same-start',
+            points: [0.1, 0.1, 0.5, 0, 0.2, 0.15, 0.5, 16, 0.3, 0.2, 0.5, 32],
+            bounds: { minX: 0.1, minY: 0.1, maxX: 0.3, maxY: 0.2 },
+        });
+        const strokeB = makeStroke({
+            id: 'same-id-same-start',
+            points: [0.1, 0.1, 0.5, 0, 0.6, 0.75, 0.5, 16, 0.9, 0.85, 0.5, 32],
+            bounds: { minX: 0.1, minY: 0.1, maxX: 0.9, maxY: 0.85 },
+        });
+
+        const svgA = renderBoxSvgDirect('box-1', [strokeA], 800, 280, { isDarkTheme: true }, sharedCache);
+        const svgB = renderBoxSvgDirect('box-1', [strokeB], 800, 280, { isDarkTheme: true }, sharedCache);
+        assert.notStrictEqual(svgA, svgB, 'Strokes with identical id and start point but different trajectory must never collide');
+
+        const isolatedCache = new StrokeSvgCache();
+        const svgBFromCold = renderBoxSvgDirect('box-1', [strokeB], 800, 280, { isDarkTheme: true }, isolatedCache);
+        assert.strictEqual(svgB, svgBFromCold, 'Warm cache and isolated cold cache must produce identical SVG');
+        assert.strictEqual(isolatedCache.size, 1);
+        isolatedCache.clear();
+        assert.strictEqual(isolatedCache.size, 0);
     });
 });

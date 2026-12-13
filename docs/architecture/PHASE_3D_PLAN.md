@@ -1,6 +1,6 @@
 # Fase 3D propuesta · Aislamiento de cajas y persistencia SVG
 
-**Estado** · En ejecución (Bloque A completado: 3D.1–3D.3). Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
+**Estado** · En ejecución (Bloques A y B completados: 3D.1–3D.5). Base 3C en `66a21b7`. La [validación física de 3C](../releases/TABLET_TESTS.md) sigue abierta. Conservar la build `4467404ac803` como referencia para distinguir regresiones.
 
 ## Evidencia y alcance
 
@@ -25,7 +25,7 @@ Migrar cada ruta de lectura junto con su escritura. Si un paso intermedio necesi
 | Hito | Trabajo y commit previsto | Evidencia para cerrar |
 |---|---|---|
 | [x] 3D.4 | `test(svg): capture serialization and preview behavior` · Fijar casos de referencia para SVG de página y caja, XML escapado, tema claro y oscuro, fondo personalizado, cuadrícula, trazos, formas, resaltador y compatibilidad con archivos anteriores. | 618/618 pruebas (`tests/SvgSerialization.test.ts`, 9 casos de referencia: `renderSvg`, `renderBoxSvg`, temas claro/oscuro, fondos, cuadrículas, trazos de presión/patrón/resaltador, formas rotadas, escape XML, `parseBoxSvg`, `computeBoxPreviewSvgHash`, inmutabilidad de entradas y trazos con mismo ID y geometría distinta). |
-| [ ] 3D.5 | `refactor(svg): separate serialization from persistence and preview` · Extraer renderizado y lectura a src/io/svg. Resolver tema y metadatos antes de llamar. Separar syncBoxPreviewSvg en un adaptador DOM. Aislar la caché de trazos por operación o documento y validar su invalidación. Conservar las exportaciones usadas por consumidores actuales. | Ejecutar sin DOM ni Obsidian. Mismos datos generan el mismo SVG y hash independientemente de la nota activa y la caché. Comprobar conflicto, recuperación, rename y cola de guardado. Medir tiempos con caché fría y caliente. |
+| [x] 3D.5 | `refactor(svg): separate serialization from persistence and preview` · Extraer renderizado y lectura a src/io/svg. Resolver tema y metadatos antes de llamar. Separar syncBoxPreviewSvg en un adaptador DOM. Aislar la caché de trazos por operación o documento y validar su invalidación. Conservar las exportaciones usadas por consumidores actuales. | 619/619 pruebas, build `38bdddec407a`, 0 ciclos estáticos. `PersistenceQueue.ts` reducido de 1.764 a 1.283 líneas; `src/io/svg/{SvgTypes,StrokeSvgCache,SvgSerializer,SvgParser,BoxSvgPreview}.ts` sin dependencias al DOM ni a `BoxRegistry` en serializador/parser/caché; corregida colisión de caché por ID con huella de puntos completa (`computePointsFingerprint`). |
 
 La cola conserva la decisión de cuándo y dónde escribir. La construcción del SVG recibe datos explícitos y las vistas aplican el resultado al DOM. Detenerse aquí si los cambios opcionales carecen de beneficio concreto.
 

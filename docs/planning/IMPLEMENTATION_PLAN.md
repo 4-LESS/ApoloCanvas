@@ -103,7 +103,7 @@ El [Plan 3C](../architecture/PHASE_3C_PLAN.md) se completó hasta 3C.11 con 602 
 
 ## Fase 3D · Aislamiento de cajas y persistencia SVG
 
-En ejecución según [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md). Bloque A (3D.1–3D.3) completado con 609 pruebas aprobadas, 0 colecciones estáticas en `BoxRegistry`, 0 ciclos estáticos y build `6a53995da68a`.
+En ejecución según [PHASE_3D_PLAN.md](../architecture/PHASE_3D_PLAN.md). Bloques A y B (3D.1–3D.5) completados con 619 pruebas aprobadas, 0 colecciones estáticas en `BoxRegistry`, serialización SVG aislada en `src/io/svg/` (`PersistenceQueue.ts` en 1.283 líneas), 0 ciclos estáticos y build `38bdddec407a`.
 
 ## Fase 4 · Preparación de versión estable
 
