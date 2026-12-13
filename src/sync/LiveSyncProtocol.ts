@@ -67,6 +67,7 @@ export interface AuthOkMessage {
     noteId?: string;
     peers: PeerInfo[];
     writerDeviceId?: string | null;
+    mdSeedDeviceId?: string | null;
     serverTime: number;
 }
 
@@ -96,6 +97,7 @@ export interface RoomStateMessage {
     noteId: string;
     peers: PeerInfo[];
     writerDeviceId: string | null;
+    mdSeedDeviceId?: string | null;
 }
 
 export interface RoomClaimWriterMessage {
@@ -111,6 +113,7 @@ export interface PeerEventMessage {
     peer: PeerInfo;
     peers: PeerInfo[];
     writerDeviceId?: string | null;
+    mdSeedDeviceId?: string | null;
 }
 
 export interface PingPongMessage {

@@ -560,7 +560,14 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.registerEditorExtension(createMarkdownLiveSyncExtension((cmView): MarkdownLiveSync | null => {
-            if (this.liveSyncViewCm === cmView && this.liveSyncSession?.markdown) {
+            if (!this.liveSyncSession?.markdown) return null;
+            if (this.liveSyncViewCm === cmView) {
+                return this.liveSyncSession.markdown;
+            }
+            const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+            const activeCm = (activeView?.editor as any)?.cm as EditorView | undefined;
+            if (activeView?.file?.path === this.mountedFilePath && activeCm === cmView) {
+                this.liveSyncViewCm = cmView;
                 return this.liveSyncSession.markdown;
             }
             return null;
@@ -1409,6 +1416,9 @@ export default class ApoloCanvasPlugin extends Plugin {
     /** Reloads the currently mounted note's ink in-place when Syncthing updates its `.apolo/` or SVG files. */
     private async handleExternalNoteChange(mdPath: string): Promise<void> {
         if (this.isShuttingDown || this.mountedFilePath !== mdPath) return;
+        // While Live Sync is connected for this note, in-memory CRDT state is authoritative;
+        // reloading stale Syncthing files would cause stroke flicker and exit Focus mode.
+        if (this.liveSyncSession?.isConnected && this.liveSyncSession.notePath === mdPath) return;
         if (this.controller?.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
 
         const file = this.app.vault.getAbstractFileByPath(mdPath);
@@ -1759,7 +1769,9 @@ export default class ApoloCanvasPlugin extends Plugin {
         const names = s.peers.map(p => p.deviceName).join(', ') || 'ninguno';
         const rtt = s.rttMs !== null ? `${s.rttMs} ms` : 'midiendo...';
         const role = s.isWriter ? 'Escritor (guarda al vault)' : 'Colaborador (sin conflictos Syncthing)';
-        const md = s.markdownSynced ? 'Markdown en vivo: OK' : 'Markdown en vivo: esperando';
+        const md = s.markdownSynced
+            ? `Markdown en vivo: OK (tx:${s.mdTx} / rx:${s.mdRx})`
+            : 'Markdown en vivo: esperando';
         new Notice(
             `Live Sync (${s.state})\nRol: ${role}\n${md}\nDispositivos (${s.peers.length}): ${names}\nRTT: ${rtt}`,
             7000,

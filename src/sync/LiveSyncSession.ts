@@ -36,6 +36,8 @@ export interface LiveSyncSessionStatus {
     rttMs: number | null;
     lastAckedRev: number;
     markdownSynced: boolean;
+    mdTx: number;
+    mdRx: number;
     detail?: string;
 }
 
@@ -138,16 +140,18 @@ export class LiveSyncSession {
                 }
                 this.emitStatus();
             },
-            onRoomState: (_noteId, _peers, writerDeviceId) => {
+            onRoomState: (_noteId, _peers, _writerDeviceId, mdSeedDeviceId) => {
                 const isWriter = this.client.isWriter;
+                const isMdSeed = this.client.isMdSeedAuthority;
                 this.notifyRoleIfChanged(isWriter);
                 this.engine.seedFromDocument(this.bridge.getDocument());
                 this.client.sendSyncHello(this.engine.buildHello());
-                this.markdown?.syncRole(isWriter, writerDeviceId);
+                this.markdown?.syncRole(isMdSeed, mdSeedDeviceId);
                 this.emitStatus();
             },
-            onPeersChange: (_peers, event, peer, writerDeviceId) => {
+            onPeersChange: (_peers, event, peer, _writerDeviceId, mdSeedDeviceId) => {
                 const isWriter = this.client.isWriter;
+                const isMdSeed = this.client.isMdSeedAuthority;
                 this.notifyRoleIfChanged(isWriter);
                 if (event === 'join') {
                     this.client.sendSyncHello(this.engine.buildHello(peer.deviceId));
@@ -155,7 +159,7 @@ export class LiveSyncSession {
                     if (this.overlay.clearPeer(peer.deviceId)) {
                         this.bridge.requestLiveRepaint();
                     }
-                    this.markdown?.syncRole(isWriter, writerDeviceId);
+                    this.markdown?.syncRole(isMdSeed, mdSeedDeviceId);
                 }
                 this.emitStatus();
             },
@@ -177,7 +181,7 @@ export class LiveSyncSession {
                 }
             },
             onMdSync: (msg: MdSyncMessage) => {
-                this.markdown?.handleIncomingSync(msg.phase, msg.payloadB64, msg.deviceId, this.client.isWriter);
+                this.markdown?.handleIncomingSync(msg.phase, msg.payloadB64, msg.deviceId, this.client.isMdSeedAuthority);
                 this.emitStatus();
             },
             onMdUpdate: (msg: MdUpdateMessage) => {
@@ -217,6 +221,8 @@ export class LiveSyncSession {
             rttMs: this.client.rttMs,
             lastAckedRev: this.lastAckedRev,
             markdownSynced: this.markdown ? this.markdown.isSeeded : false,
+            mdTx: this.markdown ? this.markdown.stats.tx : 0,
+            mdRx: this.markdown ? this.markdown.stats.rx : 0,
             detail: this.statusDetail,
         };
     }

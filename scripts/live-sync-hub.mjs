@@ -264,6 +264,10 @@ export function createLiveSyncHub(options = {}) {
             room.writerDeviceId = null;
             electWriter(room);
         }
+        if (room.mdSeedDeviceId === client.deviceId) {
+            const firstRemaining = room.members.keys().next().value ?? null;
+            room.mdSeedDeviceId = firstRemaining;
+        }
         const peers = getPeersList(room);
         broadcastRoom(room, JSON.stringify({
             v: PROTOCOL_VERSION,
@@ -272,6 +276,7 @@ export function createLiveSyncHub(options = {}) {
             peer: peerSummary(client),
             peers,
             writerDeviceId: room.writerDeviceId,
+            mdSeedDeviceId: room.mdSeedDeviceId,
         }));
         if (room.members.size === 0) {
             rooms.delete(noteId);
@@ -282,6 +287,7 @@ export function createLiveSyncHub(options = {}) {
                 noteId,
                 peers,
                 writerDeviceId: room.writerDeviceId,
+                mdSeedDeviceId: room.mdSeedDeviceId,
             }));
         }
         if (!quiet) {
@@ -299,6 +305,7 @@ export function createLiveSyncHub(options = {}) {
                     noteId,
                     peers: getPeersList(room),
                     writerDeviceId: room.writerDeviceId,
+                    mdSeedDeviceId: room.mdSeedDeviceId,
                 }));
             }
             return;
@@ -309,12 +316,17 @@ export function createLiveSyncHub(options = {}) {
         }
         let room = rooms.get(noteId);
         if (!room) {
-            room = { members: new Map(), writerDeviceId: null };
+            room = { members: new Map(), writerDeviceId: null, mdSeedDeviceId: null };
             rooms.set(noteId, room);
         }
         client.noteId = noteId;
         client.joinedAt = Date.now();
         room.members.set(client.deviceId, client);
+        // The first device in the room is the immutable Y.Doc seed authority until it leaves,
+        // preventing split Yjs histories when a Desktop writer joins after a mobile device.
+        if (!room.mdSeedDeviceId || !room.members.has(room.mdSeedDeviceId)) {
+            room.mdSeedDeviceId = client.deviceId;
+        }
 
         if (room.writerDeviceId && room.writerDeviceId !== client.deviceId) {
             const curWriter = room.members.get(room.writerDeviceId);
@@ -331,6 +343,7 @@ export function createLiveSyncHub(options = {}) {
             noteId,
             peers,
             writerDeviceId: room.writerDeviceId,
+            mdSeedDeviceId: room.mdSeedDeviceId,
         }));
         broadcastRoom(room, JSON.stringify({
             v: PROTOCOL_VERSION,
@@ -339,6 +352,7 @@ export function createLiveSyncHub(options = {}) {
             peer: peerSummary(client),
             peers,
             writerDeviceId: room.writerDeviceId,
+            mdSeedDeviceId: room.mdSeedDeviceId,
         }), client.deviceId);
         broadcastRoom(room, JSON.stringify({
             v: PROTOCOL_VERSION,
@@ -346,6 +360,7 @@ export function createLiveSyncHub(options = {}) {
             noteId,
             peers,
             writerDeviceId: room.writerDeviceId,
+            mdSeedDeviceId: room.mdSeedDeviceId,
         }), client.deviceId);
 
         if (!quiet) {
@@ -478,11 +493,14 @@ export function createLiveSyncHub(options = {}) {
                 if (typeof msg.noteId === 'string' && msg.noteId) {
                     let room = rooms.get(msg.noteId);
                     if (!room) {
-                        room = { members: new Map(), writerDeviceId: null };
+                        room = { members: new Map(), writerDeviceId: null, mdSeedDeviceId: null };
                         rooms.set(msg.noteId, room);
                     }
                     authedClient.noteId = msg.noteId;
                     room.members.set(authedClient.deviceId, authedClient);
+                    if (!room.mdSeedDeviceId || !room.members.has(room.mdSeedDeviceId)) {
+                        room.mdSeedDeviceId = authedClient.deviceId;
+                    }
                     electWriter(room);
                     const peers = getPeersList(room);
                     ws.send(JSON.stringify({
@@ -493,6 +511,7 @@ export function createLiveSyncHub(options = {}) {
                         noteId: authedClient.noteId,
                         peers,
                         writerDeviceId: room.writerDeviceId,
+                        mdSeedDeviceId: room.mdSeedDeviceId,
                         serverTime: Date.now(),
                     }));
                     broadcastRoom(room, JSON.stringify({
@@ -502,6 +521,7 @@ export function createLiveSyncHub(options = {}) {
                         peer: peerSummary(authedClient),
                         peers,
                         writerDeviceId: room.writerDeviceId,
+                        mdSeedDeviceId: room.mdSeedDeviceId,
                     }), authedClient.deviceId);
                 } else {
                     ws.send(JSON.stringify({
@@ -538,6 +558,7 @@ export function createLiveSyncHub(options = {}) {
                         noteId: authedClient.noteId,
                         peers: getPeersList(room),
                         writerDeviceId: room.writerDeviceId,
+                        mdSeedDeviceId: room.mdSeedDeviceId,
                     }));
                 }
                 return;

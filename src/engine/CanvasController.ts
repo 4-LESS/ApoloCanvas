@@ -1339,8 +1339,10 @@ export class CanvasController {
         this.toast?.show('Espacio eliminado');
     }
 
-    private applyBoxHeight(boxId: string, newHeight: number): void {
+    private applyBoxHeight(boxId: string, newHeight: number, emitLive = true): void {
         const clampedHeight = Math.max(120, Math.min(3000, newHeight));
+        const prevMeta = this.document.boxes?.[boxId] ? { ...this.document.boxes[boxId] } : null;
+        const prevHeight = prevMeta?.height ?? BoxRegistry.getHeight(boxId);
         BoxRegistry.setHeight(boxId, clampedHeight);
         if (!this.document.boxes) this.document.boxes = {};
         if (!this.document.boxes[boxId]) {
@@ -1356,6 +1358,18 @@ export class CanvasController {
             const embedParent = el.closest<HTMLElement>('.cm-embed-block');
             if (embedParent) {
                 embedParent.style.setProperty('min-height', `${clampedHeight}px`, 'important');
+            }
+        }
+
+        if (this.focusView && this.focusedBoxId === boxId) {
+            this.focusView.reserveSpace(clampedHeight);
+            this.layoutFocus();
+        }
+
+        if (prevHeight !== clampedHeight) {
+            this.blockPositionCache.clear();
+            if (emitLive && this.liveSync) {
+                this.liveSync.emitLocalBoxMeta(boxId, this.document.boxes[boxId], prevMeta);
             }
         }
 
@@ -3258,7 +3272,9 @@ export class CanvasController {
     }
 
     private paintRemoteElementIncremental(element: CanvasElement): boolean {
-        if (this.destroyed || this.renderDirty || this.options.readonly || !this.lastPaintState) return false;
+        if (this.destroyed || this.liveBase || this.renderDirty || this.options.readonly || element.type !== 'stroke' || !this.lastPaintState) {
+            return false;
+        }
         if (
             this.lastPaintState.zoom !== this.zoom
             || this.lastPaintState.sx !== this.currentScrollLeft
@@ -3331,8 +3347,8 @@ export class CanvasController {
                 needsFullRepaint = true;
                 touchedSurface = true;
             } else if (res.kind === 'box' && res.boxId && res.meta) {
-                BoxRegistry.setHeight(res.boxId, res.meta.height);
-                this.applyBoxHeight(res.boxId, res.meta.height);
+                this.applyBoxHeight(res.boxId, res.meta.height, false);
+                this.rebuildIndex();
                 needsFullRepaint = true;
                 touchedSurface = true;
             }

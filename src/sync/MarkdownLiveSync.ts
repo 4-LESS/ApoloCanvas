@@ -104,6 +104,8 @@ export class MarkdownLiveSync {
     private seeded = false;
     private applyingRemote = false;
     private destroyed = false;
+    private txCount = 0;
+    private rxCount = 0;
 
     constructor(adapter: MarkdownEditorAdapter, callbacks: MarkdownLiveSyncCallbacks) {
         this.adapter = adapter;
@@ -113,6 +115,7 @@ export class MarkdownLiveSync {
 
         this.ydoc.on('update', (update: Uint8Array, origin: unknown) => {
             if (this.destroyed || origin !== 'local') return;
+            this.txCount += 1;
             this.callbacks.onSendUpdate(uint8ToBase64(update));
         });
 
@@ -153,6 +156,10 @@ export class MarkdownLiveSync {
 
     get isSeeded(): boolean {
         return this.seeded;
+    }
+
+    get stats(): { tx: number; rx: number } {
+        return { tx: this.txCount, rx: this.rxCount };
     }
 
     /** Called when room state updates or on initial join. */
@@ -255,6 +262,7 @@ export class MarkdownLiveSync {
         const update = base64ToUint8(updateB64);
         if (update.length === 0) return;
         if (!this.seeded) this.seeded = true;
+        this.rxCount += 1;
         Y.applyUpdate(this.ydoc, update, 'remote');
     }
 

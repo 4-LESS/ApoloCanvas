@@ -19,8 +19,8 @@ export type LiveSyncConnectionState = 'disconnected' | 'connecting' | 'connected
 export interface LiveSyncClientCallbacks {
     onStateChange?: (state: LiveSyncConnectionState, detail?: string) => void;
     onAuthOk?: (peers: PeerInfo[], sessionId: string) => void;
-    onRoomState?: (noteId: string, peers: PeerInfo[], writerDeviceId: string | null) => void;
-    onPeersChange?: (peers: PeerInfo[], event: 'join' | 'leave', peer: PeerInfo, writerDeviceId: string | null) => void;
+    onRoomState?: (noteId: string, peers: PeerInfo[], writerDeviceId: string | null, mdSeedDeviceId: string | null) => void;
+    onPeersChange?: (peers: PeerInfo[], event: 'join' | 'leave', peer: PeerInfo, writerDeviceId: string | null, mdSeedDeviceId: string | null) => void;
     onStrokeLive?: (msg: StrokeLiveMessage) => void;
     onOpBatch?: (msg: OpBatchMessage) => void;
     onSyncHello?: (msg: SyncHelloMessage) => void;
@@ -66,6 +66,7 @@ export class LiveSyncClient {
     private activeRoleHint: SyncRoleHint;
     private peers: PeerInfo[] = [];
     private writerDeviceId: string | null = null;
+    private mdSeedDeviceId: string | null = null;
     private readonly outboundOpQueue: OpBatchMessage[] = [];
     private readonly maxQueuedBatches = 256;
 
@@ -103,6 +104,14 @@ export class LiveSyncClient {
         return this.writerDeviceId;
     }
 
+    get currentMdSeedDeviceId(): string | null {
+        return this.mdSeedDeviceId;
+    }
+
+    get isMdSeedAuthority(): boolean {
+        return this.state === 'connected' && this.mdSeedDeviceId === this.options.deviceId;
+    }
+
     get isWriter(): boolean {
         return this.state === 'connected' && this.writerDeviceId === this.options.deviceId;
     }
@@ -128,6 +137,7 @@ export class LiveSyncClient {
         this.clearHeartbeat();
         this.peers = [];
         this.writerDeviceId = null;
+        this.mdSeedDeviceId = null;
         this.lastRttMs = null;
         if (this.ws) {
             try {
@@ -153,6 +163,7 @@ export class LiveSyncClient {
         if (prevNoteId && prevNoteId !== noteId) {
             this.peers = [];
             this.writerDeviceId = null;
+            this.mdSeedDeviceId = null;
             this.outboundOpQueue.length = 0;
         }
         if (this.state === 'connected' && this.ws && this.ws.readyState === 1) {
@@ -172,6 +183,7 @@ export class LiveSyncClient {
         this.activeNotePath = '';
         this.peers = [];
         this.writerDeviceId = null;
+        this.mdSeedDeviceId = null;
         this.outboundOpQueue.length = 0;
         if (prev && this.state === 'connected' && this.ws && this.ws.readyState === 1) {
             this.safeSend({
@@ -322,6 +334,7 @@ export class LiveSyncClient {
             this.clearHeartbeat();
             this.peers = [];
             this.writerDeviceId = null;
+            this.mdSeedDeviceId = null;
             if (this.manuallyClosed || this.state === 'auth-error') {
                 if (this.state !== 'auth-error') this.setState('disconnected');
                 return;
@@ -336,6 +349,7 @@ export class LiveSyncClient {
                 this.reconnectAttempts = 0;
                 this.peers = msg.peers;
                 this.writerDeviceId = msg.writerDeviceId ?? null;
+                this.mdSeedDeviceId = msg.mdSeedDeviceId ?? msg.writerDeviceId ?? null;
                 this.setState('connected');
                 this.startHeartbeat();
                 // If activeNoteId was set while connecting (not yet joined in auth), join now
@@ -349,7 +363,7 @@ export class LiveSyncClient {
                     });
                 } else if (this.activeNoteId && msg.noteId === this.activeNoteId) {
                     this.flushQueuedOps();
-                    this.callbacks.onRoomState?.(this.activeNoteId, this.peers, this.writerDeviceId);
+                    this.callbacks.onRoomState?.(this.activeNoteId, this.peers, this.writerDeviceId, this.mdSeedDeviceId);
                 }
                 this.callbacks.onAuthOk?.(msg.peers, msg.sessionId);
                 break;
@@ -368,8 +382,9 @@ export class LiveSyncClient {
                 if (msg.noteId !== this.activeNoteId) return;
                 this.peers = msg.peers;
                 this.writerDeviceId = msg.writerDeviceId;
+                this.mdSeedDeviceId = msg.mdSeedDeviceId ?? msg.writerDeviceId;
                 this.flushQueuedOps();
-                this.callbacks.onRoomState?.(msg.noteId, msg.peers, msg.writerDeviceId);
+                this.callbacks.onRoomState?.(msg.noteId, msg.peers, msg.writerDeviceId, this.mdSeedDeviceId);
                 break;
 
             case 'peer:join':
@@ -379,11 +394,15 @@ export class LiveSyncClient {
                 if (msg.writerDeviceId !== undefined) {
                     this.writerDeviceId = msg.writerDeviceId;
                 }
+                if (msg.mdSeedDeviceId !== undefined) {
+                    this.mdSeedDeviceId = msg.mdSeedDeviceId;
+                }
                 this.callbacks.onPeersChange?.(
                     msg.peers,
                     msg.type === 'peer:join' ? 'join' : 'leave',
                     msg.peer,
                     this.writerDeviceId,
+                    this.mdSeedDeviceId,
                 );
                 break;
 

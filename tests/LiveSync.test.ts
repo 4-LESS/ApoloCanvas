@@ -574,6 +574,62 @@ describe('Tailscale Live Sync Hub end-to-end (multi-device WebSocket)', () => {
             // Tab claims writer role explicitly
             sessionTab.claimWriterRole();
             await waitFor(() => sessionTab!.isWriter === true && sessionPc!.isWriter === false);
+
+            // Reverse join order regression: Collaborator (Phone) joins Note 3 FIRST, then Writer (PC) joins
+            sessionPc.stop();
+            sessionTab.stop();
+            sessionPhone.stop();
+            const base3 = '# Orden Inverso\n';
+            const edPhone3 = makeMemoryEditor(base3);
+            const edPc3 = makeMemoryEditor(base3);
+            sessionPhone = new LiveSyncSession({
+                client: clientPhone,
+                deviceId: 'dev_phone',
+                deviceName: 'S25 FE',
+                roleHint: 'collaborator',
+                noteId: 'n_note_3',
+                notePath: 'Orden.md',
+                markdownAdapter: edPhone3.adapter,
+                bridge: {
+                    getDocument: () => makeDoc('Orden.md'),
+                    applyRemoteMutations: () => {},
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionPhone.start();
+            await waitFor(() => sessionPhone!.markdown?.isSeeded === true);
+            edPhone3.typeLocal(sessionPhone, edPhone3.getText().length, edPhone3.getText().length, 'Desde móvil\n');
+
+            sessionPc = new LiveSyncSession({
+                client: clientPc,
+                deviceId: 'dev_pc',
+                deviceName: 'PC Windows',
+                roleHint: 'writer',
+                noteId: 'n_note_3',
+                notePath: 'Orden.md',
+                markdownAdapter: edPc3.adapter,
+                bridge: {
+                    getDocument: () => makeDoc('Orden.md'),
+                    applyRemoteMutations: () => {},
+                    requestLiveRepaint: () => {},
+                    getFocusedBoxId: () => null,
+                },
+            });
+            sessionPc.start();
+            await waitFor(() =>
+                sessionPc!.isWriter === true
+                && sessionPc!.markdown?.isSeeded === true
+                && edPc3.getText() === edPhone3.getText()
+            );
+            assert.equal(edPc3.getText(), '# Orden Inverso\nDesde móvil\n');
+
+            // Now PC types and Phone receives immediately without duplication
+            edPc3.typeLocal(sessionPc, edPc3.getText().length, edPc3.getText().length, 'Desde PC\n');
+            await waitFor(() => edPhone3.getText() === edPc3.getText());
+            assert.equal(edPhone3.getText(), '# Orden Inverso\nDesde móvil\nDesde PC\n');
+            assert.ok(sessionPc.getStatus().mdTx >= 1);
+            assert.ok(sessionPhone.getStatus().mdRx >= 1);
         } finally {
             sessionPc?.stop();
             sessionTab?.stop();
