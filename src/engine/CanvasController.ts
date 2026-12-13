@@ -1278,7 +1278,6 @@ export class CanvasController {
             getShapeToolState: () => this.tools.toolState.shape,
             getDocumentContentBounds: () => this.getDocumentContentBounds(),
             getLiveBakeState: () => this.drawing.liveBakeState,
-            getPrediction: () => ({ active: this.drawing.hasPrediction, point: this.drawing.predictedPoint }),
             resolveConnectorSnaps: (shapeType, start, end) => this.docSession.resolveConnectorSnaps(shapeType, start, end, this.getDocHost()),
             getAllReferencePoints: () => this.docSession.getAllReferencePoints(this.getDocHost()),
             setActiveAlignmentGuides: (guides) => { this.shapes.activeAlignmentGuides = guides; },
@@ -1365,7 +1364,7 @@ export class CanvasController {
             getCanvas: () => this.canvas,
             getZoom: () => this.zoom,
             getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
-            cancelMotion: () => this.navigation.cancelMotion(),
+            navigation: this.navigation,
             resetCameraGesture: () => this.camera.resetGesture(),
             getSelectedShape: () => this.docSession.getSelectedShape(),
             findShapeAtDocPoint: (pt, tolerance) => this.docSession.findShapeAtDocPoint(pt, tolerance, this.getDocHost()),
@@ -1382,13 +1381,9 @@ export class CanvasController {
                 this.focus.camera.panY += dy;
                 this.focus.applyCamera(this.getFocusHost());
             },
-            startGesture: () => this.navigation.startGesture(),
-            updateGesture: () => this.navigation.updateGesture(),
             consumeTwoFingerTap: (wasPalmRejected) => this.camera.consumeTwoFingerTap(wasPalmRejected),
-            resetView: () => this.navigation.resetView(),
             twoFingerTapToggle: (x, y) => this.navigation.twoFingerTapToggle(x, y),
             isGestureDirty: () => this.camera.gestureDirty,
-            commitZoom: () => this.navigation.commitZoom(),
             markRenderDirtyAndSchedulePaint: () => {
                 this.renderer.renderDirty = true;
                 this.schedulePaint();

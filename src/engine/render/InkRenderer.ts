@@ -52,6 +52,8 @@ export interface InkRendererHost {
         readonly activeStart: Point | null;
         readonly activeAnchor: { blockId: string; text: string } | null;
         readonly points: PointBuffer;
+        readonly hasPrediction: boolean;
+        readonly predictedPoint: Point;
     };
     readonly tools: {
         readonly tool: ToolType;
@@ -103,7 +105,6 @@ export interface InkRendererHost {
     };
     getDocumentContentBounds(): { contentTop: number };
     getLiveBakeState(): LiveBakeState;
-    getPrediction(): { active: boolean; point: Point };
     resolveConnectorSnaps(shapeType: ShapeElement['shapeType'], start: Point, end: Point): { start: SnapPortHit | null; end: SnapPortHit | null };
     getAllReferencePoints(): Array<{ x: number; y: number }>;
     setActiveAlignmentGuides(guides: AlignmentGuide[]): void;
@@ -927,7 +928,7 @@ export class InkRenderer {
         }
 
         const straighten = host.tools.straightenLines;
-        const prediction = host.getPrediction();
+        const prediction = host.drawing;
 
         if (tool === 'highlighter') {
             context.globalCompositeOperation = isDark ? 'screen' : 'multiply';
@@ -954,12 +955,12 @@ export class InkRenderer {
                 context.stroke();
             }
 
-            if (!straighten && prediction.active && points.size > 0) {
-                const isPredForbidden = bounds.contentTop > 0 && prediction.point.y < forbiddenY;
+            if (!straighten && prediction.hasPrediction && points.size > 0) {
+                const isPredForbidden = bounds.contentTop > 0 && prediction.predictedPoint.y < forbiddenY;
                 if (!isPredForbidden) {
                     context.beginPath();
                     context.moveTo(points.getX(points.size - 1), points.getY(points.size - 1));
-                    context.lineTo(prediction.point.x, prediction.point.y);
+                    context.lineTo(prediction.predictedPoint.x, prediction.predictedPoint.y);
                     context.stroke();
                 }
             }
@@ -1010,9 +1011,9 @@ export class InkRenderer {
         }
         context.restore();
 
-        if (!straighten && prediction.active && points.size > 0) {
+        if (!straighten && prediction.hasPrediction && points.size > 0) {
             context.save();
-            const isPredForbidden = bounds.contentTop > 0 && prediction.point.y < forbiddenY;
+            const isPredForbidden = bounds.contentTop > 0 && prediction.predictedPoint.y < forbiddenY;
             if (isPredForbidden) {
                 context.strokeStyle = 'rgba(140, 149, 159, 0.35)';
                 context.globalAlpha = 1;
@@ -1025,7 +1026,7 @@ export class InkRenderer {
             context.lineWidth = style.width;
             context.beginPath();
             context.moveTo(points.getX(points.size - 1), points.getY(points.size - 1));
-            context.lineTo(prediction.point.x, prediction.point.y);
+            context.lineTo(prediction.predictedPoint.x, prediction.predictedPoint.y);
             context.stroke();
             context.restore();
         }

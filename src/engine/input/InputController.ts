@@ -44,7 +44,13 @@ export interface InputControllerHost {
     getCanvas(): HTMLCanvasElement;
     getZoom(): number;
     getCurrentScroll(): { left: number; top: number };
-    cancelMotion(): void;
+    readonly navigation: {
+        cancelMotion(): void;
+        startGesture(): void;
+        updateGesture(): void;
+        resetView(): void;
+        commitZoom(): void;
+    };
     resetCameraGesture(): void;
     getSelectedShape(): ShapeElement | null;
     findShapeAtDocPoint(pt: Point, tolerance: number): ShapeElement | null;
@@ -54,13 +60,9 @@ export interface InputControllerHost {
     applyLinearSlide(elementId: string, startGeom: ShapeRenderGeometry, segIdx: number, docPt: Point): boolean;
     commitLinearSlide(snapshot: HistorySnapshot): void;
     panFocusCamera(dx: number, dy: number): void;
-    startGesture(): void;
-    updateGesture(): void;
     consumeTwoFingerTap(wasPalmRejected: boolean): { x: number; y: number } | null;
-    resetView(): void;
     twoFingerTapToggle(x: number, y: number): void;
     isGestureDirty(): boolean;
-    commitZoom(): void;
     markRenderDirtyAndSchedulePaint(): void;
     startFling(vx: number, vy: number): void;
     dismissMenusOnDrawTap(): void;
@@ -150,7 +152,7 @@ export class InputController {
         const isPenGated = host.shouldRejectTouch();
         if (isPenGated) host.onTouchRejected();
         this.touches.set(event.pointerId, this.localTouch(event, host.getViewport()));
-        host.cancelMotion();
+        host.navigation.cancelMotion();
 
         if (this.touches.size === 1) {
             this.panSample = { t: performance.now(), vx: 0, vy: 0 };
@@ -228,7 +230,7 @@ export class InputController {
             this.lastSingleTouch = null;
             this.singleTouchPanned = false;
             try { host.getCanvas().setPointerCapture(event.pointerId); } catch { /* best effort */ }
-            host.startGesture();
+            host.navigation.startGesture();
         }
     }
 
@@ -291,7 +293,7 @@ export class InputController {
             event.preventDefault();
             this.singleTouchStartCoords = null;
             this.lastSingleTouch = null;
-            host.updateGesture();
+            host.navigation.updateGesture();
         }
     }
 
@@ -325,10 +327,10 @@ export class InputController {
         if (this.touches.size < 2) {
             const tapCenter = host.consumeTwoFingerTap(wasPalmRejected);
             if (tapCenter) {
-                if (host.getFocusedBoxId()) host.resetView();
+                if (host.getFocusedBoxId()) host.navigation.resetView();
                 else host.twoFingerTapToggle(tapCenter.x, tapCenter.y);
             } else {
-                if (host.isGestureDirty()) host.commitZoom();
+                if (host.isGestureDirty()) host.navigation.commitZoom();
                 else host.markRenderDirtyAndSchedulePaint();
             }
         }

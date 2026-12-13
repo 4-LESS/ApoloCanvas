@@ -18,14 +18,12 @@ function createInputHost(overrides: Partial<InputControllerHost> = {}) {
 
     const calls = {
         rejected: 0,
-        startGesture: 0,
-        updateGesture: 0,
-        resetView: 0,
         twoFingerTapToggle: 0,
         dismissMenus: 0,
         focusEditorAt: 0,
         panFocusCamera: [] as Array<{ dx: number; dy: number }>,
         fling: [] as Array<{ vx: number; vy: number }>,
+        startGesture: 0, updateGesture: 0, resetView: 0,
         resetCameraGesture: 0,
     };
 
@@ -42,7 +40,12 @@ function createInputHost(overrides: Partial<InputControllerHost> = {}) {
         getCanvas: () => canvas,
         getZoom: () => 1,
         getCurrentScroll: () => ({ left: scroller.scrollLeft, top: scroller.scrollTop }),
-        cancelMotion: () => {},
+        navigation: {
+            cancelMotion() {}, commitZoom() {},
+            startGesture() { calls.startGesture++; },
+            updateGesture() { calls.updateGesture++; },
+            resetView() { calls.resetView++; },
+        },
         resetCameraGesture: () => { calls.resetCameraGesture++; },
         getSelectedShape: () => null,
         findShapeAtDocPoint: () => null,
@@ -52,13 +55,9 @@ function createInputHost(overrides: Partial<InputControllerHost> = {}) {
         applyLinearSlide: () => false,
         commitLinearSlide: () => {},
         panFocusCamera: (dx, dy) => { calls.panFocusCamera.push({ dx, dy }); },
-        startGesture: () => { calls.startGesture++; },
-        updateGesture: () => { calls.updateGesture++; },
         consumeTwoFingerTap: () => null,
-        resetView: () => { calls.resetView++; },
         twoFingerTapToggle: () => { calls.twoFingerTapToggle++; },
         isGestureDirty: () => false,
-        commitZoom: () => {},
         markRenderDirtyAndSchedulePaint: () => {},
         startFling: (vx, vy) => { calls.fling.push({ vx, vy }); },
         dismissMenusOnDrawTap: () => { calls.dismissMenus++; },
