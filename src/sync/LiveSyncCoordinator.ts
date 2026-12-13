@@ -1,4 +1,4 @@
-import { App, MarkdownView, Notice, TFile } from 'obsidian';
+import { type App, MarkdownView, Notice, type TFile } from 'obsidian';
 import type { CanvasController } from '../engine/CanvasController.ts';
 import { getV2ManifestPath, parseApoloManifestV2 } from '../io/ApnoteBundle.ts';
 import { EditorView } from '@codemirror/view';

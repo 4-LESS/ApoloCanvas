@@ -57,6 +57,10 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | [x] 3C.10 · `refactor(phase-3c.10): isolate live sync lifecycle` | Extraer de main.ts la conexión global y el enlace por nota, con propietarios distintos para sus recursos. Conservar el protocolo y la autoridad del escritor. Proteger el cambio rápido de nota frente a enlaces asíncronos tardíos. | Simular A → B → A, fallo de conexión y descarga durante un enlace. Ejecutar LiveSync y el [ensayo entre dos dispositivos](LIVE_SYNC.md). Sin sesiones huérfanas ni tinta de otra nota. |
 | [ ] 3C.11 · `docs(phase-3c.11): record architecture and validation results` | Repetir auditoría, comparar los dos grafos con sus respectivas bases y registrar resultados y pendientes. | Revisar que el acoplamiento no se haya trasladado a otro módulo. Dos builds idénticos, cero ciclos estáticos de ejecución y resultados físicos identificados por build. |
 
+## Comprobación adicional tras 493dde1
+
+La prueba del coordinador ejecuta LiveSyncSession con un cliente local simulado. Comprueba respuestas tardías A → B → A, desconexión, fallo al unirse y reintento. La migración V2 se repite sobre el vault simulado. Las operaciones de perfil delegan el guardado a ToolController cuando hay una vista activa para evitar una escritura duplicada.
+
 ## Rutina por paso
 
 1. Revisar el estado de Git. Añadir o ejecutar la prueba que caracteriza el comportamiento anterior. Guardar la medición inicial del área que cambia.

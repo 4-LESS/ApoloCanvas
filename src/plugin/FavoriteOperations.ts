@@ -19,8 +19,9 @@ export class FavoriteOperations {
     }
 
     toggleActiveToolFavorite(): void {
-        if (this.host.tools()) {
-            this.host.tools()!.toggleFavorite();
+        const tools = this.host.tools();
+        if (tools) {
+            tools.toggleFavorite();
             return;
         }
         const tool = this.host.state().activeTool;
@@ -32,8 +33,9 @@ export class FavoriteOperations {
     }
 
     applyToolFavorite(preset: ToolFavoritePreset): void {
-        if (this.host.tools()) {
-            this.host.tools()!.applyToolFavoritePreset(preset);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.applyToolFavoritePreset(preset);
             return;
         }
         const st = this.host.state();
@@ -61,8 +63,9 @@ export class FavoriteOperations {
     }
 
     deleteToolFavorite(presetId: string): void {
-        if (this.host.tools()) {
-            this.host.tools()!.deleteToolFavoritePreset(presetId);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.deleteToolFavoritePreset(presetId);
             return;
         }
         const tool = this.host.state().activeTool;
@@ -72,8 +75,9 @@ export class FavoriteOperations {
     }
 
     reorderToolFavorites(fromIndex: number, toIndex: number): void {
-        if (this.host.tools()) {
-            this.host.tools()!.reorderToolFavorites(fromIndex, toIndex);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.reorderToolFavorites(fromIndex, toIndex);
             return;
         }
         const tool = this.host.state().activeTool;
@@ -83,8 +87,9 @@ export class FavoriteOperations {
     }
 
     switchToolFavoriteProfile(profileId: string): void {
-        if (this.host.tools()) {
-            this.host.tools()!.switchFavoriteProfile(profileId);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.switchFavoriteProfile(profileId);
             return;
         }
         if (this.host.state().activeTool === 'shape') switchShapeProfile(this.host.state(), profileId);
@@ -93,8 +98,9 @@ export class FavoriteOperations {
     }
 
     createToolFavoriteProfile(name: string): void {
-        if (this.host.tools()) {
-            this.host.tools()!.createFavoriteProfile(name);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.createFavoriteProfile(name);
             return;
         }
         if (this.host.state().activeTool === 'shape') createShapeProfile(this.host.state(), name);
@@ -121,44 +127,55 @@ export class FavoriteOperations {
     }
 
     async renameStrokeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.host.tools() ? this.host.tools()!.renameStrokeProfile(profileId, name) : renameStrokeProfile(this.host.state(), profileId, name);
-        await this.host.saveSettings();
+        const tools = this.host.tools();
+        if (tools) return tools.renameStrokeProfile(profileId, name);
+        const ok = renameStrokeProfile(this.host.state(), profileId, name);
+        if (ok) await this.host.saveSettings();
         return ok;
     }
 
     async deleteStrokeProfile(profileId: string): Promise<boolean> {
-        const ok = this.host.tools() ? this.host.tools()!.deleteStrokeProfile(profileId) : deleteStrokeProfile(this.host.state(), profileId);
-        await this.host.saveSettings();
+        const tools = this.host.tools();
+        if (tools) return tools.deleteStrokeProfile(profileId);
+        const ok = deleteStrokeProfile(this.host.state(), profileId);
+        if (ok) await this.host.saveSettings();
         return ok;
     }
 
     async createStrokeProfile(name: string): Promise<void> {
-        if (this.host.tools()) this.host.tools()!.createStrokeProfile(name);
-        else createStrokeProfile(this.host.state(), name);
+        const tools = this.host.tools();
+        if (tools) return tools.createStrokeProfile(name);
+        createStrokeProfile(this.host.state(), name);
         await this.host.saveSettings();
     }
 
     async renameShapeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.host.tools() ? this.host.tools()!.renameShapeProfile(profileId, name) : renameShapeProfile(this.host.state(), profileId, name);
-        await this.host.saveSettings();
+        const tools = this.host.tools();
+        if (tools) return tools.renameShapeProfile(profileId, name);
+        const ok = renameShapeProfile(this.host.state(), profileId, name);
+        if (ok) await this.host.saveSettings();
         return ok;
     }
 
     async deleteShapeProfile(profileId: string): Promise<boolean> {
-        const ok = this.host.tools() ? this.host.tools()!.deleteShapeProfile(profileId) : deleteShapeProfile(this.host.state(), profileId);
-        await this.host.saveSettings();
+        const tools = this.host.tools();
+        if (tools) return tools.deleteShapeProfile(profileId);
+        const ok = deleteShapeProfile(this.host.state(), profileId);
+        if (ok) await this.host.saveSettings();
         return ok;
     }
 
     async createShapeProfile(name: string): Promise<void> {
-        if (this.host.tools()) this.host.tools()!.createShapeProfile(name);
-        else createShapeProfile(this.host.state(), name);
+        const tools = this.host.tools();
+        if (tools) return tools.createShapeProfile(name);
+        createShapeProfile(this.host.state(), name);
         await this.host.saveSettings();
     }
 
     toggleSyncFavoriteProfiles(sync: boolean): void {
-        if (this.host.tools()) {
-            this.host.tools()!.toggleSyncFavoriteProfiles(sync);
+        const tools = this.host.tools();
+        if (tools) {
+            tools.toggleSyncFavoriteProfiles(sync);
             return;
         }
         this.host.state().syncFavoriteProfiles = sync;
@@ -174,7 +191,8 @@ export class FavoriteOperations {
     }
 
     cycleActiveToolFavorite(): boolean {
-        if (this.host.tools()) return this.host.tools()!.cycleActiveToolFavorite();
+        const tools = this.host.tools();
+        if (tools) return tools.cycleActiveToolFavorite();
         const tool = this.host.state().activeTool;
         if (tool === 'eraser' || tool === 'lasso') {
             this.host.state().activeTool = 'pen';
@@ -200,7 +218,8 @@ export class FavoriteOperations {
     }
 
     cycleActiveToolProfile(): boolean {
-        if (this.host.tools()) return this.host.tools()!.cycleActiveToolProfile();
+        const tools = this.host.tools();
+        if (tools) return tools.cycleActiveToolProfile();
         const isShape = this.host.state().activeTool === 'shape';
         const profiles = isShape ? this.host.state().shapeFavoriteProfiles : this.host.state().strokeFavoriteProfiles;
         const activeId = isShape ? this.host.state().activeShapeProfileId : this.host.state().activeStrokeProfileId;

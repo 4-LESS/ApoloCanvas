@@ -277,6 +277,10 @@ describe('Apolo v2 Satellite Architecture (Option B: .apolo/ local + central _ap
         assert.deepStrictEqual(report.errors, []);
         assert.deepStrictEqual(report.migrated, ['Universidad/Notas/01 Tema.md']);
 
+        const second = await migrateLegacyBundlesToV2(vault, '_apolo_assets');
+        assert.deepStrictEqual(second.migrated, []);
+        assert.deepStrictEqual(second.errors, []);
+
         // Unwrapped to flat v2
         assert.ok(files.has('Universidad/Notas/01 Tema.md'));
         assert.ok(!files.has(legacyMdPath));
