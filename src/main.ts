@@ -1,3 +1,4 @@
+import { FavoriteOperations } from './plugin/FavoriteOperations.ts';
 import { BUILD, buildLabel } from './diagnostics/BuildInfo.ts';
 import { createTabletScenes } from './diagnostics/TabletScenes.ts';
 import { DiagnosticsModal } from './ui/DiagnosticsModal.ts';
@@ -136,6 +137,12 @@ export const DEFAULT_SETTINGS: ApoloCanvasSettings = {
 
 export default class ApoloCanvasPlugin extends Plugin {
     settings: ApoloCanvasSettings = { ...DEFAULT_SETTINGS };
+    readonly favorites = new FavoriteOperations({
+        tools: () => this.controller?.tools,
+        state: () => this.settings.toolState,
+        saveSettings: () => this.saveSettings(),
+        debouncedSaveSettings: () => this.debouncedSaveSettings(),
+    });
     readonly eventBus = new EngineEventBus();
     private creatingScenes = false;
     private persistence!: PersistenceQueue;
@@ -532,7 +539,7 @@ export default class ApoloCanvasPlugin extends Plugin {
                 new Notice('Apolo: Pluma');
                 return;
             }
-            const count = this.controller ? this.controller.tools.getActiveToolFavoritesCount() : this.getActiveToolFavoritesCount();
+            const count = this.controller ? this.controller.tools.getActiveToolFavoritesCount() : this.favorites.getActiveToolFavoritesCount();
             if (count < 2) {
                 if (this.controller) {
                     this.controller.tools.toggleEstucheFavorites();
@@ -726,199 +733,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         void this.remountActiveEditor();
     }
 
-    toggleActiveToolFavorite(): void {
-        if (this.controller) {
-            this.controller.tools.toggleFavorite();
-            return;
-        }
-        const tool = this.settings.toolState.activeTool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        const list = getCanonicalFavorites(this.settings.toolState, tool);
-        const result = toggleFavoritePreset(list, { tool, ...this.settings.toolState[tool] } as any);
-        setCanonicalFavorites(this.settings.toolState, tool, result.updatedList);
-        this.debouncedSaveSettings();
-    }
-
-    applyToolFavorite(preset: ToolFavoritePreset): void {
-        if (this.controller) {
-            this.controller.tools.applyToolFavoritePreset(preset);
-            return;
-        }
-        const st = this.settings.toolState;
-        st.activeTool = preset.tool;
-        if (preset.tool === 'pen' || preset.tool === 'highlighter') {
-            const target = st[preset.tool];
-            target.profileId = preset.profileId;
-            target.color = preset.color;
-            target.width = preset.width;
-            target.opacity = preset.opacity;
-            target.pattern = preset.pattern;
-            if (preset.straightenLines !== undefined) target.straightenLines = preset.straightenLines;
-            if (preset.tool === 'pen' && preset.smoothing !== undefined) st.pen.smoothing = preset.smoothing;
-        } else if (preset.tool === 'shape') {
-            st.shape.shapeType = preset.shapeType;
-            st.shape.color = preset.color;
-            st.shape.width = preset.width;
-            st.shape.opacity = preset.opacity;
-            st.shape.pattern = preset.pattern;
-            if (preset.fillEnabled !== undefined) st.shape.fillEnabled = preset.fillEnabled;
-            if (preset.fillColor !== undefined) st.shape.fillColor = preset.fillColor;
-            if (preset.fillOpacity !== undefined) st.shape.fillOpacity = preset.fillOpacity;
-        }
-        this.debouncedSaveSettings();
-    }
-
-    deleteToolFavorite(presetId: string): void {
-        if (this.controller) {
-            this.controller.tools.deleteToolFavoritePreset(presetId);
-            return;
-        }
-        const tool = this.settings.toolState.activeTool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        setCanonicalFavorites(this.settings.toolState, tool, removeFavoriteById(getCanonicalFavorites(this.settings.toolState, tool), presetId));
-        this.debouncedSaveSettings();
-    }
-
-    reorderToolFavorites(fromIndex: number, toIndex: number): void {
-        if (this.controller) {
-            this.controller.tools.reorderToolFavorites(fromIndex, toIndex);
-            return;
-        }
-        const tool = this.settings.toolState.activeTool;
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return;
-        setCanonicalFavorites(this.settings.toolState, tool, reorderFavorites(getCanonicalFavorites(this.settings.toolState, tool), fromIndex, toIndex));
-        this.debouncedSaveSettings();
-    }
-
-    switchToolFavoriteProfile(profileId: string): void {
-        if (this.controller) {
-            this.controller.tools.switchFavoriteProfile(profileId);
-            return;
-        }
-        if (this.settings.toolState.activeTool === 'shape') switchShapeProfile(this.settings.toolState, profileId);
-        else switchStrokeProfile(this.settings.toolState, profileId);
-        this.debouncedSaveSettings();
-    }
-
-    createToolFavoriteProfile(name: string): void {
-        if (this.controller) {
-            this.controller.tools.createFavoriteProfile(name);
-            return;
-        }
-        if (this.settings.toolState.activeTool === 'shape') createShapeProfile(this.settings.toolState, name);
-        else createStrokeProfile(this.settings.toolState, name);
-        this.debouncedSaveSettings();
-    }
-
-    getStrokeFavoriteProfiles(): StrokeFavoriteProfile[] {
-        if (!Array.isArray(this.settings.toolState.strokeFavoriteProfiles) || this.settings.toolState.strokeFavoriteProfiles.length === 0) {
-            this.settings.toolState.strokeFavoriteProfiles = DEFAULT_STROKE_FAVORITE_PROFILES.map(sp => ({
-                ...sp, pen: [...sp.pen], highlighter: [...sp.highlighter],
-            }));
-        }
-        return this.settings.toolState.strokeFavoriteProfiles;
-    }
-
-    getShapeFavoriteProfiles(): ShapeFavoriteProfile[] {
-        if (!Array.isArray(this.settings.toolState.shapeFavoriteProfiles) || this.settings.toolState.shapeFavoriteProfiles.length === 0) {
-            this.settings.toolState.shapeFavoriteProfiles = DEFAULT_SHAPE_FAVORITE_PROFILES.map(shp => ({
-                ...shp, shape: [...shp.shape],
-            }));
-        }
-        return this.settings.toolState.shapeFavoriteProfiles;
-    }
-
-    async renameStrokeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.tools.renameStrokeProfile(profileId, name) : renameStrokeProfile(this.settings.toolState, profileId, name);
-        await this.saveSettings();
-        return ok;
-    }
-
-    async deleteStrokeProfile(profileId: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.tools.deleteStrokeProfile(profileId) : deleteStrokeProfile(this.settings.toolState, profileId);
-        await this.saveSettings();
-        return ok;
-    }
-
-    async createStrokeProfile(name: string): Promise<void> {
-        if (this.controller) this.controller.tools.createStrokeProfile(name);
-        else createStrokeProfile(this.settings.toolState, name);
-        await this.saveSettings();
-    }
-
-    async renameShapeProfile(profileId: string, name: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.tools.renameShapeProfile(profileId, name) : renameShapeProfile(this.settings.toolState, profileId, name);
-        await this.saveSettings();
-        return ok;
-    }
-
-    async deleteShapeProfile(profileId: string): Promise<boolean> {
-        const ok = this.controller ? this.controller.tools.deleteShapeProfile(profileId) : deleteShapeProfile(this.settings.toolState, profileId);
-        await this.saveSettings();
-        return ok;
-    }
-
-    async createShapeProfile(name: string): Promise<void> {
-        if (this.controller) this.controller.tools.createShapeProfile(name);
-        else createShapeProfile(this.settings.toolState, name);
-        await this.saveSettings();
-    }
-
-    toggleSyncFavoriteProfiles(sync: boolean): void {
-        if (this.controller) {
-            this.controller.tools.toggleSyncFavoriteProfiles(sync);
-            return;
-        }
-        this.settings.toolState.syncFavoriteProfiles = sync;
-        this.debouncedSaveSettings();
-    }
-
-    getActiveToolFavoritesCount(): number {
-        const tool = this.settings.toolState.activeTool;
-        if (tool === 'pen' || tool === 'highlighter' || tool === 'shape') {
-            return getCanonicalFavorites(this.settings.toolState, tool).length;
-        }
-        return 0;
-    }
-
-    cycleActiveToolFavorite(): boolean {
-        if (this.controller) return this.controller.tools.cycleActiveToolFavorite();
-        const tool = this.settings.toolState.activeTool;
-        if (tool === 'eraser' || tool === 'lasso') {
-            this.settings.toolState.activeTool = 'pen';
-            new Notice('Apolo: Pluma');
-            this.debouncedSaveSettings();
-            return true;
-        }
-        if (tool !== 'pen' && tool !== 'highlighter' && tool !== 'shape') return false;
-
-        const profile = tool === 'shape' ? getActiveShapeProfile(this.settings.toolState) : getActiveStrokeProfile(this.settings.toolState);
-        const list = getCanonicalFavorites(this.settings.toolState, tool);
-        if (!list || list.length < 2) {
-            new Notice(`${profile.name}: Sin favoritos para ciclar`);
-            return false;
-        }
-
-        const next = getNextFavoritePreset(list, { tool, ...this.settings.toolState[tool] } as any);
-        if (!next) return false;
-
-        this.applyToolFavorite(next.preset);
-        new Notice(`${profile.name} · Favorito ${next.index + 1}/${list.length}`);
-        return true;
-    }
-
-    cycleActiveToolProfile(): boolean {
-        if (this.controller) return this.controller.tools.cycleActiveToolProfile();
-        const isShape = this.settings.toolState.activeTool === 'shape';
-        const profiles = isShape ? this.settings.toolState.shapeFavoriteProfiles : this.settings.toolState.strokeFavoriteProfiles;
-        const activeId = isShape ? this.settings.toolState.activeShapeProfileId : this.settings.toolState.activeStrokeProfileId;
-        if (!profiles || profiles.length === 0) return false;
-        const currIdx = profiles.findIndex(p => p.id === activeId);
-        const nextProfile = profiles[currIdx !== -1 ? (currIdx + 1) % profiles.length : 0];
-        this.switchToolFavoriteProfile(nextProfile.id);
-        new Notice(`Perfil: ${nextProfile.name}`);
-        return true;
-    }
 
     private async reviewLocalInk(startup = false): Promise<void> {
         const recovery = this.persistence.recovery;
@@ -1057,7 +871,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             id: 'apolo-cycle-favorite-preset',
             name: 'Ciclar siguiente favorito de la herramienta activa',
             callback: () => {
-                this.cycleActiveToolFavorite();
+                this.favorites.cycleActiveToolFavorite();
             },
         });
 
@@ -1065,7 +879,7 @@ export default class ApoloCanvasPlugin extends Plugin {
             id: 'apolo-cycle-favorite-profile',
             name: 'Cambiar al siguiente perfil de favoritos de la herramienta activa',
             callback: () => {
-                this.cycleActiveToolProfile();
+                this.favorites.cycleActiveToolProfile();
             },
         });
 
@@ -1961,7 +1775,7 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
             .addToggle(toggle => toggle
                 .setValue(Boolean(this.plugin.settings.toolState?.syncFavoriteProfiles))
                 .onChange(async value => {
-                    this.plugin.toggleSyncFavoriteProfiles(value);
+                    this.plugin.favorites.toggleSyncFavoriteProfiles(value);
                     await this.plugin.saveSettings();
                 }));
 
@@ -2000,21 +1814,21 @@ class ApoloCanvasSettingsTab extends PluginSettingTab {
 
         renderProfileSection(
             'Perfiles de Trazos (Plumas y Marcadores)',
-            this.plugin.getStrokeFavoriteProfiles(),
+            this.plugin.favorites.getStrokeFavoriteProfiles(),
             'Añadir perfil de trazos',
             'Ej: Matemáticas',
-            (id, val) => this.plugin.renameStrokeProfile(id, val),
-            (id) => this.plugin.deleteStrokeProfile(id),
-            (name) => this.plugin.createStrokeProfile(name),
+            (id, val) => this.plugin.favorites.renameStrokeProfile(id, val),
+            (id) => this.plugin.favorites.deleteStrokeProfile(id),
+            (name) => this.plugin.favorites.createStrokeProfile(name),
         );
         renderProfileSection(
             'Perfiles de Formas',
-            this.plugin.getShapeFavoriteProfiles(),
+            this.plugin.favorites.getShapeFavoriteProfiles(),
             'Añadir perfil de formas',
             'Ej: Diagramas',
-            (id, val) => this.plugin.renameShapeProfile(id, val),
-            (id) => this.plugin.deleteShapeProfile(id),
-            (name) => this.plugin.createShapeProfile(name),
+            (id, val) => this.plugin.favorites.renameShapeProfile(id, val),
+            (id) => this.plugin.favorites.deleteShapeProfile(id),
+            (name) => this.plugin.favorites.createShapeProfile(name),
         );
 
         this.colorPaletteManager?.destroy();

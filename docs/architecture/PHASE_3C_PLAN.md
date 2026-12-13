@@ -40,7 +40,7 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
-| [ ] 3C.6 · `refactor(phase-3c.6): share favorite operations` | Revisar las rutas con y sin controlador de [main.ts](../../src/main.ts). Reutilizar FavoritesStore y ToolController para perfiles y favoritos. | Misma secuencia de altas, renombrado, borrado y ciclos con editor abierto o cerrado. Una sola escritura de ajustes por cambio. |
+| [x] 3C.6 · `refactor(phase-3c.6): share favorite operations` | Revisar las rutas con y sin controlador de [main.ts](../../src/main.ts). Reutilizar FavoritesStore y ToolController para perfiles y favoritos. | Misma secuencia de altas, renombrado, borrado y ciclos con editor abierto o cerrado. Una sola escritura de ajustes por cambio. |
 | [ ] 3C.7 · `refactor(phase-3c.7): separate commands and migrations` | Extraer el registro de comandos y la coordinación de migraciones a funciones con dependencias explícitas. Conservar la composición y la descarga en ApoloCanvasPlugin. | Comparar IDs, atajos y disponibilidad de comandos. Ejecutar migraciones dos veces sobre copias de prueba. Verificar cancelación y ausencia de escrituras en el vault real. |
 
 ### D · Separar paneles de herramientas
@@ -73,3 +73,4 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | 3C.3 | 2026-12-13 · tras 571dcd6 | 597 aprobadas · 26d82a4ccb4c | Grado CC 93 · 0 ciclos · 658.4 ms | Prueba física pendiente |
 | 3C.4 | 2026-12-13 · tras 0c66beb | 598 aprobadas · 55f7e65237e7 | Grado CC 93 · 0 ciclos | Prueba física pendiente |
 | 3C.5 | 2026-12-13 · tras 36e9b50 | 598 aprobadas · 7204b7b601dc | Grado CC 93 · 0 ciclos | Prueba física pendiente |
+| 3C.6 | 2026-12-13 · tras ddd2cdc | 598 aprobadas · 6a480ec09592 | Grado CC 93 · 0 ciclos | Prueba física pendiente |
