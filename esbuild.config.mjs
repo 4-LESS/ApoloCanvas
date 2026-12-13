@@ -2,8 +2,18 @@ import esbuild from 'esbuild';
 import process from 'node:process';
 import { builtinModules } from 'node:module';
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+
+function assembleStylesCss() {
+  if (!existsSync('src/styles')) return readFileSync('styles.css', 'utf8').replaceAll('\r\n', '\n');
+  const files = readdirSync('src/styles').filter(f => f.endsWith('.css')).sort();
+  const combined = files.map(f => readFileSync(`src/styles/${f}`, 'utf8').replaceAll('\r\n', '\n')).join('');
+  writeFileSync('styles.css', combined);
+  return combined;
+}
+
+const assembledCss = assembleStylesCss();
 
 const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -36,7 +46,7 @@ if (production) {
     const result = await context.rebuild();
     const code = result.outputFiles[0].text;
     if (!code.includes('__APOLO_DIGEST__')) throw Error('Falta la marca de build');
-    const digest = createHash('sha256').update(code).update(readFileSync('styles.css', 'utf8').replaceAll('\r\n', '\n'))
+    const digest = createHash('sha256').update(code).update(assembledCss)
       .digest('hex').slice(0, 12);
     writeFileSync('main.js', code.replaceAll('__APOLO_DIGEST__', digest));
     if (manifest.build !== digest) {

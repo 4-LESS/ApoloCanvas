@@ -1,0 +1,331 @@
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  max-width: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 26px;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch:hover {
+  transform: scale(1.08);
+}
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--bg, #111), 0 0 0 4px var(--muted, rgba(255, 255, 255, 0.4));
+  transform: none;
+}
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch-add {
+  all: unset;
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--apolo-text-faint, #6e7681);
+  box-shadow: inset 0 0 0 1px var(--apolo-border, rgba(255, 255, 255, 0.15));
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch-add:hover {
+  color: var(--apolo-text);
+  background: var(--apolo-card-hover);
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .apolo-estuche-popover,
+  .apolo-estuche-popover .context-tray,
+  .apolo-estuche-popover .fill-density,
+  .apolo-estuche-popover .shape-page button.shape-btn,
+  .apolo-estuche-popover .shape-pager button.dot.shape-pager-btn,
+  .apolo-estuche-popover .prop-bar button.prop-btn,
+  .apolo-estuche-popover .context-tray button.line-chip,
+  .apolo-estuche-popover .context-tray button.fill-chip,
+  .apolo-estuche-popover .dot {
+    transition: none !important;
+  }
+}
+
+/* Color Palette & History Manager in Settings */
+.apolo-color-palette-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  margin-bottom: 24px;
+  width: 100%;
+}
+
+.apolo-manager-section-desc {
+  font-size: 0.9em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+/* Collapsible Section Details & Summary */
+.apolo-settings-collapse {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: var(--background-secondary-alt);
+  overflow: hidden;
+}
+
+.apolo-settings-collapse summary.apolo-settings-summary {
+  padding: 10px 14px;
+  font-weight: 600;
+  font-size: 0.95em;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--background-secondary);
+  transition: background-color 0.15s ease;
+  list-style: none;
+}
+
+.apolo-settings-collapse summary.apolo-settings-summary::-webkit-details-marker {
+  display: none;
+}
+
+.apolo-settings-collapse summary.apolo-settings-summary:hover {
+  background: var(--background-modifier-hover);
+}
+
+.apolo-settings-collapse[open] summary.apolo-settings-summary {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.apolo-collapse-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.apolo-collapse-arrow {
+  font-size: 10px;
+  transition: transform 0.2s ease;
+  display: inline-block;
+  color: var(--text-muted);
+}
+
+.apolo-settings-collapse[open] .apolo-collapse-arrow {
+  transform: rotate(90deg);
+}
+
+.apolo-collapse-badge {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  background: var(--background-modifier-form-field);
+  border: 1px solid var(--background-modifier-border);
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.apolo-settings-collapse-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* History List & Row */
+.apolo-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apolo-history-row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+
+.apolo-history-tool-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 130px;
+  font-weight: 500;
+  font-size: 0.9em;
+}
+
+/* Palette Card */
+.apolo-settings-palette-card {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.apolo-settings-palette-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.apolo-palette-name-input {
+  flex: 1 1 140px;
+  font-size: 0.9em;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+.apolo-settings-palette-card-header .dropdown {
+  font-size: 0.85em;
+  padding: 4px 8px;
+}
+
+/* Reused Swatches Row in Settings */
+.apolo-settings-palette-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 2px 0;
+}
+
+.apolo-settings-palette-row.is-centered {
+  justify-content: center !important;
+}
+
+/* Swatch Circle Wrapper with subtle delete badge */
+.apolo-slot-circle-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.apolo-slot-del-badge {
+  all: unset;
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-error, #f44336);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.apolo-slot-circle-wrapper:hover .apolo-slot-del-badge,
+.apolo-slot-circle-wrapper:focus-within .apolo-slot-del-badge {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.is-mobile .apolo-slot-circle-wrapper .apolo-slot-del-badge,
+.is-tablet .apolo-slot-circle-wrapper .apolo-slot-del-badge {
+  opacity: 0.7;
+  pointer-events: auto;
+}
+
+/* ============================================================================
+ * Central SVG Assets Folder & Fallback Embed Cloaking (Native + Make.md)
+ * ============================================================================ */
+.apolo-satellite-hidden,
+.apolo-fallback-embed-hidden,
+.apolo-duplicate-space-hidden,
+.mk-path-tree .mk-tree-node.apolo-satellite-hidden,
+.mk-path-tree .mk-tree-wrapper.apolo-satellite-hidden {
+  display: none;
+}
+
+/* Dedicated paper sits outside the editor. Only the ink layer changes parents. */
+.apolo-focus-view,
+.apolo-ui.is-apolo-focusing {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.apolo-ui.is-apolo-focusing { z-index: 1001; pointer-events: none; }
+.apolo-focus-view {
+  background: var(--background-primary-alt, var(--background-primary));
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+}
+.apolo-focus-bounds {
+  position: absolute;
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+         env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.apolo-focus-viewport {
+  position: absolute;
+  inset: 64px 16px 16px;
+  overflow: hidden;
+  contain: strict;
+}
+.apolo-focus-bounds[data-slot="ml"] .apolo-focus-viewport { left: 88px; }
+.apolo-focus-bounds[data-slot="mr"] .apolo-focus-viewport { right: 88px; }
+.apolo-focus-bounds[data-slot="tc"] .apolo-focus-viewport { top: 86px; }
+.apolo-focus-bounds[data-slot="bc"] .apolo-focus-viewport { bottom: 86px; }
+.apolo-focus-bounds[data-slot="tc"] { top: calc(48px + env(safe-area-inset-top, 0px)); }
+.apolo-focus-viewport .apolo-focus-paper {
+  position: absolute !important;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+  margin: 0 !important;
+  transition: none;
+  border-radius: 8px !important;
+  background-origin: border-box;
+}
+.apolo-focus-viewport .apolo-focus-paper[data-apolo-accent="none"] {
+  border-left: 0 !important;
+}
+.apolo-focus-viewport .apolo-canvas-layer {
+  clip-path: inset(0 var(--apolo-paper-side, 0px) var(--apolo-paper-bottom, 0px));
+}
+.apolo-ui.is-apolo-focusing .apolo-zoom-pill {
+  right: max(16px, env(safe-area-inset-right, 0px));
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .apolo-canvas-toolbar { transition: none !important; }
+}

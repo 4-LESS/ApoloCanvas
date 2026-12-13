@@ -1,0 +1,1000 @@
+}
+.theme-light .line-chip,
+.theme-light .popover-line-chip,
+:root .line-chip,
+:root .popover-line-chip {
+  background: rgba(0, 0, 0, 0.04) !important;
+  color: var(--muted) !important;
+}
+.theme-dark .line-chip,
+.theme-dark .popover-line-chip {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--muted) !important;
+}
+.line-chip:hover:not(.is-active),
+.popover-line-chip:hover:not(.is-active) {
+  background: var(--card-hover) !important;
+  color: var(--text) !important;
+}
+.theme-light .line-chip:hover:not(.is-active),
+.theme-light .popover-line-chip:hover:not(.is-active),
+:root .line-chip:hover:not(.is-active),
+:root .popover-line-chip:hover:not(.is-active) {
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: var(--text) !important;
+}
+.theme-dark .line-chip:hover:not(.is-active),
+.theme-dark .popover-line-chip:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: var(--text) !important;
+}
+.line-chip.is-active,
+.popover-line-chip.is-active {
+  background: #eef3ff !important;
+  border: 1.5px solid #2f6bff !important;
+  color: #2f6bff !important;
+  box-shadow: none !important;
+}
+.theme-light .line-chip.is-active,
+.theme-light .popover-line-chip.is-active,
+:root .line-chip.is-active,
+:root .popover-line-chip.is-active {
+  background: #eef3ff !important;
+  border: 1.5px solid #2f6bff !important;
+  color: #2f6bff !important;
+}
+.theme-dark .line-chip.is-active,
+.theme-dark .popover-line-chip.is-active {
+  background: rgba(91, 140, 255, 0.18) !important;
+  border: 1.5px solid #5b8cff !important;
+  color: #5b8cff !important;
+}
+.line-chip .popover-line-chip-pill,
+.popover-line-chip .popover-line-chip-pill {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  border-radius: 8px;
+  color: inherit;
+  transition: color .15s;
+}
+.line-chip.is-active .popover-line-chip-pill,
+.popover-line-chip.is-active .popover-line-chip-pill {
+  color: var(--accent);
+}
+.line-chip .popover-line-bar,
+.popover-line-chip .popover-line-bar {
+  width: 100%;
+  height: 2.6px;
+  border-radius: 999px;
+  background-color: currentColor;
+  transition: background-color .15s, border-color .15s;
+}
+.line-chip.is-active .popover-line-bar,
+.popover-line-chip.is-active .popover-line-bar {
+  background-color: var(--accent);
+  color: var(--accent);
+}
+.line-chip .popover-line-bar.is-dashed,
+.popover-line-chip .popover-line-bar.is-dashed {
+  background: none;
+  border-top: 2.6px dashed currentColor;
+}
+.line-chip.is-active .popover-line-bar.is-dashed,
+.popover-line-chip.is-active .popover-line-bar.is-dashed {
+  border-top-color: var(--accent);
+}
+.line-chip .popover-line-bar.is-dotted,
+.popover-line-chip .popover-line-bar.is-dotted {
+  background: radial-gradient(circle, currentColor 1.3px, transparent 1.7px) left center / 6px 2.6px repeat-x;
+}
+.line-chip.is-active .popover-line-bar.is-dotted,
+.popover-line-chip.is-active .popover-line-bar.is-dotted {
+  background: radial-gradient(circle, var(--accent) 1.3px, transparent 1.7px) left center / 6px 2.6px repeat-x;
+}
+.line-chip svg,
+.popover-line-chip svg {
+  width: 100%;
+  height: 10px;
+  overflow: visible;
+}
+.line-chip line,
+.popover-line-chip line {
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.line-chip.is-active line,
+.popover-line-chip.is-active line {
+  stroke: var(--accent);
+}
+
+/* 4. Interruptor (Toggle) */
+.apolo-estuche-popover .toggle-row,
+.popover-toggle-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-height: 32px !important;
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+}
+.apolo-estuche-popover .toggle-label,
+.popover-toggle-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  flex: 1 1 auto;
+}
+.apolo-estuche-popover .switch,
+.popover-switch {
+  all: unset;
+  display: inline-block !important;
+  position: relative !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
+  border-radius: 999px !important;
+  background: #d1d5db !important;
+  cursor: pointer !important;
+  transition: background .16s ease !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  vertical-align: middle !important;
+}
+.theme-light .switch,
+.theme-light .popover-switch,
+:root .switch,
+:root .popover-switch {
+  background: #d1d5db !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+.theme-dark .switch,
+.theme-dark .popover-switch {
+  background: #3e424b !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+.apolo-estuche-popover .switch.is-on,
+.popover-switch.is-checked {
+  background: var(--accent, #2f6bff) !important;
+  border-color: var(--accent, #2f6bff) !important;
+}
+.theme-dark .switch.is-on,
+.theme-dark .popover-switch.is-checked {
+  background: #5b8cff !important;
+  border-color: #5b8cff !important;
+}
+.apolo-estuche-popover .switch:empty::after,
+.popover-switch-thumb {
+  content: "";
+  position: absolute !important;
+  top: 2px !important;
+  left: 2px !important;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px;
+  max-width: 16px;
+  min-height: 16px;
+  max-height: 16px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28) !important;
+  transition: transform .16s cubic-bezier(.2, .8, .2, 1) !important;
+  pointer-events: none !important;
+}
+.apolo-estuche-popover .switch.is-on:empty::after,
+.popover-switch.is-checked .popover-switch-thumb,
+.popover-switch.is-checked:empty::after {
+  transform: translateX(18px) !important;
+}
+
+/* 5. Paleta de Colores y Paginador Inferior */
+.apolo-estuche-popover .palette-block,
+.popover-palette-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+.apolo-estuche-popover .swatch-row,
+.apolo-estuche-popover .popover-swatches-row,
+.apolo-estuche-popover .swatch-row,
+.popover-swatches-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover .swatch-row.is-centered,
+.apolo-estuche-popover .popover-swatches-row.is-centered,
+.apolo-estuche-popover .swatch-row.is-centered,
+.popover-swatches-row.is-centered {
+  justify-content: center !important;
+  gap: 12px !important;
+}
+
+.apolo-estuche-popover button.swatch,
+.apolo-estuche-popover button.popover-swatch-circle,
+.apolo-color-picker-popover button.swatch,
+.apolo-color-picker-popover button.color-picker-recent-swatch,
+.apolo-estuche-popover .swatch,
+.apolo-estuche-popover .popover-swatch-circle,
+.apolo-estuche-popover .swatch,
+.popover-swatch-circle {
+  all: unset;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  max-width: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 26px;
+  flex-shrink: 0;
+  background: var(--c, var(--swatch-color, #2f6bff));
+  background-color: var(--c, var(--swatch-color, #2f6bff));
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12);
+  transition: transform .12s, box-shadow .12s;
+}
+
+.is-tablet .apolo-estuche-popover button.swatch,
+.is-tablet .apolo-estuche-popover button.popover-swatch-circle,
+.is-mobile .apolo-estuche-popover button.swatch,
+.is-mobile .apolo-estuche-popover button.popover-swatch-circle {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  max-width: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 26px;
+}
+
+.apolo-estuche-popover button.swatch:hover,
+.apolo-estuche-popover button.popover-swatch-circle:hover,
+.apolo-estuche-popover .swatch:hover,
+.popover-swatch-circle:hover {
+  transform: scale(1.08);
+}
+
+.apolo-estuche-popover button.swatch.is-active,
+.apolo-estuche-popover button.popover-swatch-circle.is-active,
+.apolo-estuche-popover .swatch.is-active,
+.popover-swatch-circle.is-active {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--muted);
+  transform: none;
+}
+.apolo-estuche-popover button.popover-swatch-circle.is-dashed-empty,
+.popover-swatch-circle.is-dashed-empty {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 1.5px dashed var(--muted) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: border-color .12s, transform .12s;
+}
+
+.apolo-estuche-popover button.popover-swatch-circle.is-dashed-empty:hover,
+.popover-swatch-circle.is-dashed-empty:hover {
+  border-color: var(--text) !important;
+  transform: scale(1.08);
+}
+
+.apolo-estuche-popover button.popover-swatch-circle.has-transparency,
+.popover-swatch-circle.has-transparency,
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch.has-transparency,
+.fill-swatch.has-transparency {
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.3) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.3) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.3) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.3) 75%) !important;
+  background-size: 8px 8px !important;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0 !important;
+}
+
+
+.popover-swatch-inner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: inherit;
+  background-color: inherit;
+  pointer-events: none;
+}
+
+.apolo-estuche-popover button.swatch-add,
+.apolo-estuche-popover button.popover-color-add,
+.apolo-estuche-popover .swatch-add,
+.apolo-estuche-popover .popover-color-add,
+.apolo-estuche-popover .swatch-add,
+.popover-color-add {
+  all: unset;
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border: 1.5px solid var(--muted);
+  cursor: pointer;
+  transition: color .12s, border-color .12s, background .12s;
+}
+
+.is-tablet .apolo-estuche-popover button.swatch-add,
+.is-tablet .apolo-estuche-popover button.popover-color-add,
+.is-mobile .apolo-estuche-popover button.swatch-add,
+.is-mobile .apolo-estuche-popover button.popover-color-add {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 24px;
+}
+
+.apolo-estuche-popover button.swatch-add:hover,
+.apolo-estuche-popover button.popover-color-add:hover,
+.apolo-estuche-popover .swatch-add:hover,
+.popover-color-add:hover {
+  color: var(--text);
+  border-color: var(--text);
+  background: var(--card-hover);
+}
+
+.apolo-estuche-popover button.dot,
+.apolo-estuche-popover button.dot-add,
+.apolo-estuche-popover button.apolo-kit-dot,
+.apolo-estuche-popover button.popover-pag-dot,
+.apolo-estuche-popover button.popover-header-dot,
+.is-tablet .apolo-estuche-popover button.dot,
+.is-tablet .apolo-estuche-popover button.dot-add,
+.is-mobile .apolo-estuche-popover button.dot,
+.is-mobile .apolo-estuche-popover button.dot-add,
+.is-tablet .apolo-estuche-popover button.popover-pag-dot,
+.is-mobile .apolo-estuche-popover button.popover-pag-dot {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+.apolo-estuche-popover button.popover-pag-clock,
+.apolo-estuche-popover button.is-clock-dot,
+.is-tablet .apolo-estuche-popover button.popover-pag-clock,
+.is-mobile .apolo-estuche-popover button.popover-pag-clock {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  max-width: 18px;
+  min-height: 18px;
+  max-height: 18px;
+  aspect-ratio: 1 / 1;
+}
+.apolo-estuche-popover .palette-footer,
+.popover-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.popover-pag-dot.is-clock-dot,
+.popover-pag-dot.popover-pag-clock,
+.popover-pag-dot:first-child {
+  all: unset !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 18px !important;
+  height: 18px !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  transition: color .12s ease !important;
+}
+.popover-pag-dot.is-clock-dot:hover,
+.popover-pag-dot.popover-pag-clock:hover,
+.popover-pag-dot:first-child:hover {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+.popover-pag-dot.is-clock-dot.is-active,
+.popover-pag-dot.popover-pag-clock.is-active,
+.popover-pag-dot:first-child.is-active {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--accent) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+.popover-dot-inner {
+  display: none !important;
+}
+.popover-pag-dot.is-new-page-dot {
+  all: unset !important;
+  box-sizing: border-box !important;
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 7px !important;
+  min-height: 7px !important;
+  border-radius: 50% !important;
+  border: 1px dashed var(--muted) !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  transition: border-color .15s ease, background .15s ease, width .15s ease !important;
+}
+.popover-pag-dot.is-new-page-dot:hover {
+  border-color: var(--text) !important;
+}
+.popover-pag-dot.is-new-page-dot.is-active {
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 7px !important;
+  min-height: 7px !important;
+  border-radius: 4px !important;
+  border: 1.5px dashed var(--text) !important;
+  background: transparent !important;
+}
+
+
+/* 6. Borrador */
+.eraser-modes-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 6px 2px;
+}
+
+.apolo-ui .eraser-radio-row,
+.eraser-radio-row {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  text-align: left;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--apolo-text);
+  transition: color 0.15s ease;
+}
+
+.eraser-radio-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--apolo-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.eraser-radio-row.is-active .eraser-radio-circle { border-color: var(--apolo-accent); }
+.eraser-radio-inner-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--apolo-accent);
+  transform: scale(0);
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.eraser-radio-row.is-active .eraser-radio-inner-dot { transform: scale(1); }
+.eraser-divider { height: 1px; background-color: var(--apolo-border-subtle); margin: 4px 0; }
+
+/* 7. Formas (botones del selector; estilos completos en "Apolo Estuche de Formas") */
+.shape-grid,
+.shape-grid-selector {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.apolo-ui .shape-btn,
+.apolo-ui .shape-grid-btn,
+.shape-btn,
+.shape-grid-btn {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 11px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.shape-btn:hover,
+.shape-grid-btn:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+
+.shape-btn:focus-visible,
+.shape-grid-btn:focus-visible {
+  outline: 2px solid var(--apolo-accent);
+  outline-offset: -2px;
+}
+
+.shape-btn.is-active,
+.shape-grid-btn.is-active {
+  background: var(--apolo-accent-subtle);
+  border-color: var(--apolo-accent-light);
+  color: var(--apolo-accent);
+}
+
+.shape-btn svg,
+.shape-grid-btn svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+}
+
+/* 8. Modal Selector de Color (.color-picker-popover) */
+.apolo-ui .color-picker-popover,
+.color-picker-popover {
+  position: fixed;
+  z-index: 9999;
+  width: 320px;
+  background: var(--apolo-bg);
+  color: var(--apolo-text);
+  border: 1px solid var(--apolo-border);
+  border-radius: 20px;
+  padding: 14px 14px 10px;
+  box-shadow: var(--apolo-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  scrollbar-width: none;
+}
+
+.color-picker-popover::-webkit-scrollbar {
+  display: none;
+}
+
+/* 1. Control Segmentado (Muestras / Espectro) */
+.color-picker-popover .color-picker-tabs,
+.color-picker-popover .seg-control {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--apolo-card);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.apolo-ui .color-picker-popover .color-picker-tab-btn,
+.color-picker-popover .color-picker-tab-btn,
+.color-picker-popover .seg-btn {
+  all: unset;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  user-select: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  box-sizing: border-box;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.color-picker-popover .color-picker-tab-btn:hover,
+.color-picker-popover .seg-btn:hover {
+  color: var(--apolo-text);
+}
+
+.apolo-ui .color-picker-popover .color-picker-tab-btn.is-active,
+.color-picker-popover .color-picker-tab-btn.is-active,
+.apolo-ui .color-picker-popover .seg-btn.is-active,
+.color-picker-popover .seg-btn.is-active {
+  background: #ffffff;
+  color: var(--apolo-text, #1e2330);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--apolo-border, rgba(0, 0, 0, 0.08));
+}
+
+.theme-dark .apolo-ui .color-picker-popover .color-picker-tab-btn.is-active,
+.theme-dark .color-picker-popover .color-picker-tab-btn.is-active,
+.theme-dark .apolo-ui .color-picker-popover .seg-btn.is-active,
+.theme-dark .color-picker-popover .seg-btn.is-active {
+  background: var(--apolo-bg, #25272d);
+  color: var(--apolo-text, #f3f4f6);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--apolo-border, rgba(255, 255, 255, 0.09));
+}
+
+.color-picker-popover button.color-picker-tab-btn,
+.color-picker-popover button.seg-btn,
+.is-tablet .color-picker-popover button.color-picker-tab-btn,
+.is-tablet .color-picker-popover button.seg-btn,
+.is-mobile .color-picker-popover button.color-picker-tab-btn,
+.is-mobile .color-picker-popover button.seg-btn {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 28px;
+}
+
+/* 2. Swatches Matrix 12x10 & Spectrum Viewport */
+.color-picker-popover .picker-viewport {
+  position: relative;
+  width: 100%;
+}
+
+.color-picker-popover .color-swatches-grid,
+.color-picker-popover .swatches-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: repeat(10, 20px);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--apolo-border);
+  user-select: none;
+  box-sizing: border-box;
+  position: relative;
+}
+
+.apolo-ui .color-picker-popover .color-matrix-cell,
+.color-picker-popover .color-matrix-cell,
+.color-picker-popover .cell {
+  all: unset;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--c, transparent);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.color-picker-popover .color-matrix-cell:hover,
+.color-picker-popover .cell:hover {
+  z-index: 1;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.apolo-ui .color-picker-popover .color-matrix-cell.is-selected,
+.color-picker-popover .color-matrix-cell.is-selected,
+.apolo-ui .color-picker-popover .cell.is-selected,
+.color-picker-popover .cell.is-selected {
+  z-index: 2;
+  box-shadow: inset 0 0 0 2px #ffffff, 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+  border-radius: 2px;
+}
+
+.color-picker-popover .spectrum-box {
+  position: relative;
+  height: 200px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--apolo-border);
+  cursor: crosshair;
+}
+
+/* 3. Fila de Muestra Activa + Campos Hex / Rojo / Verde / Azul */
+.color-picker-popover .color-readout-row,
+.color-picker-popover .color-meta-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+.color-picker-popover .active-preview-well {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--apolo-border);
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.18) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.18) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.18) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.18) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+  min-height: 38px;
+}
+
+.color-picker-popover .active-preview-fill {
+  position: absolute;
+  inset: 0;
+  transition: background 0.1s;
+}
+
+.color-picker-popover .meta-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 4px 5px;
+  border-radius: 9px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  transition: border-color 0.12s ease, background 0.12s ease;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.color-picker-popover .meta-field:focus-within {
+  border-color: var(--apolo-accent);
+  background: var(--apolo-accent-subtle);
+}
+
+.color-picker-popover .meta-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--apolo-text-muted);
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  margin-bottom: 2px;
+  user-select: none;
+}
+
+.color-picker-popover .meta-input {
+  all: unset;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--apolo-text);
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+/* 4. Slider de Transparencia */
+.color-picker-popover .transparency-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.color-picker-popover .transparency-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.color-picker-popover .section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--apolo-text-muted);
+  user-select: none;
+}
+
+.color-picker-popover .transparency-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--apolo-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.color-picker-popover .slider-track {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  touch-action: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.color-picker-popover .slider-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--apolo-card-hover);
+  background-image: radial-gradient(circle, var(--apolo-text-faint) 1.25px, transparent 1.5px);
+  background-size: 14px 100%;
+  background-position: 7px center;
+  background-repeat: repeat-x;
+  pointer-events: none;
+}
+
+.color-picker-popover .slider-fill {
+  display: none;
+}
+
+.color-picker-popover .slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--apolo-text);
+  color: var(--apolo-bg);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), 0 0 0 1.5px var(--apolo-bg);
+  user-select: none;
+  pointer-events: none;
+  z-index: 1;
+  transition: transform 0.1s ease;
+}
+
+.color-picker-popover .slider-track:hover .slider-thumb {
+  transform: translateY(-50%) scale(1.06);
+}
+
+/* 5. Fila de Recientes + Cuentagotas */
+.color-picker-popover .divider {
+  height: 1px;
+  background: var(--apolo-border);
+  margin: 0 -2px;
+}
+
+.color-picker-popover .recent-row,
+.color-picker-popover .color-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px;
+}
+
+.color-picker-popover .recent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.color-picker-popover button.swatch,
+.color-picker-popover button.color-quick-circle,
+.color-picker-popover button.color-picker-recent-swatch,
+.apolo-color-picker-popover button.swatch,
+.apolo-color-picker-popover button.color-quick-circle,
+.apolo-color-picker-popover button.color-picker-recent-swatch,
+.apolo-ui .color-picker-popover .color-quick-circle,
+.color-picker-popover .color-quick-circle,
+.color-picker-popover .swatch {
+  all: unset;
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  max-width: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 28px;
+  flex-shrink: 0;
+  background: var(--c, var(--quick-color));
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.is-tablet .color-picker-popover button.swatch,
+.is-tablet .color-picker-popover button.color-quick-circle,
+.is-mobile .color-picker-popover button.swatch,
+.is-mobile .color-picker-popover button.color-quick-circle,
+.is-tablet .apolo-color-picker-popover button.swatch,
+.is-tablet .apolo-color-picker-popover button.color-quick-circle,
+.is-mobile .apolo-color-picker-popover button.swatch,
+.is-mobile .apolo-color-picker-popover button.color-quick-circle {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  max-width: 28px;

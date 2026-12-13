@@ -1,0 +1,500 @@
+/* Pager del carrusel: flechas 18x18 + puntos que se expanden a píldora */
+.apolo-estuche-popover .shape-pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  margin: 0;
+}
+.apolo-estuche-popover .shape-pager-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.apolo-estuche-popover .shape-pager button.shape-pager-btn {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  cursor: pointer;
+  position: relative;
+}
+.apolo-estuche-popover .shape-pager button.shape-pager-btn::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+}
+.apolo-estuche-popover .shape-pager button.arrow.shape-pager-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apolo-text-muted);
+}
+.apolo-estuche-popover .shape-pager button.arrow.shape-pager-btn:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+.apolo-estuche-popover .shape-pager button.arrow.shape-pager-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+.apolo-estuche-popover .shape-pager button.dot.shape-pager-btn {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--apolo-text-faint);
+  opacity: 0.55;
+  transition: width 0.15s ease, opacity 0.15s ease, background-color 0.15s ease;
+}
+.apolo-estuche-popover .shape-pager button.dot.shape-pager-btn.is-active {
+  width: 16px;
+  background: var(--apolo-text);
+  opacity: 0.9;
+}
+
+.apolo-estuche-popover .pager,
+.apolo-favorites-drawer .pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 10px;
+  margin-top: 6px;
+}
+
+.apolo-estuche-popover .dot,
+.apolo-favorites-drawer .dot {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--fa);
+  opacity: 0.45;
+  cursor: pointer;
+  position: relative;
+  transition: width 0.15s ease, border-radius 0.15s ease, opacity 0.15s ease;
+}
+.apolo-estuche-popover .dot::before,
+.apolo-favorites-drawer .dot::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+}
+.apolo-estuche-popover .dot.on,
+.apolo-favorites-drawer .dot.on {
+  width: 13px;
+  border-radius: 3px;
+  background: var(--tx);
+  opacity: 0.9;
+}
+
+/* 2. Sliders (reutilizable: grosor y densidad) */
+.apolo-estuche-popover .sl {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  width: 100%;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover .shape-width-row {
+  width: 100%;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+}
+
+.apolo-estuche-popover .st {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--mu);
+  cursor: pointer;
+  position: relative !important;
+  overflow: hidden;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.apolo-estuche-popover .st:hover {
+  background: var(--ch);
+  color: var(--tx);
+}
+
+.apolo-estuche-popover .trk {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(128, 128, 128, 0.5) 1.2px, transparent 1.5px) 0 center / calc(100% / var(--n, 12)) 100% repeat-x, var(--ch);
+  cursor: pointer;
+  touch-action: none;
+}
+.apolo-estuche-popover .trk::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.apolo-estuche-popover .th {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tx);
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), 0 0 0 1.5px var(--bg);
+  user-select: none;
+  pointer-events: none;
+}
+
+.apolo-estuche-popover .sl.sm {
+  height: 22px;
+}
+.apolo-estuche-popover .sl.sm .trk {
+  height: 6px;
+}
+.apolo-estuche-popover .sl.sm .th {
+  width: 16px;
+  height: 16px;
+}
+
+/* 3. Barra de 3 controles [Línea ▾] [Relleno ▾] [1:1] */
+.apolo-estuche-popover .shape-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.apolo-estuche-popover .prop-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover .prop-bar button.prop-btn {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  height: 40px;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+.apolo-estuche-popover .prop-bar button.prop-btn:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+.apolo-estuche-popover .prop-bar button.prop-btn:focus-visible {
+  outline: 2px solid var(--apolo-accent);
+  outline-offset: -2px;
+}
+/* Disparador abierto: superficie elevada neutra */
+.apolo-estuche-popover .prop-bar button.prop-btn.is-open {
+  background: var(--apolo-bg-elevated);
+  border-color: var(--apolo-border);
+  color: var(--apolo-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+/* Formas abiertas (línea, flecha): el relleno no aplica */
+.apolo-estuche-popover .prop-bar button.prop-btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.apolo-estuche-popover .prop-bar button.prop-btn.is-toggle {
+  font-weight: 700;
+}
+.apolo-estuche-popover .prop-bar button.prop-btn.is-toggle.is-on {
+  background: var(--apolo-accent-subtle);
+  border-color: var(--apolo-accent-light);
+  color: var(--apolo-accent);
+}
+
+.apolo-estuche-popover .prop-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.apolo-estuche-popover .prop-line-preview {
+  width: 44px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: currentColor;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  display: block;
+}
+.apolo-estuche-popover .prop-line-preview.is-dashed {
+  background: none;
+  border-top: 3px dashed currentColor;
+}
+.apolo-estuche-popover .prop-line-preview.is-dotted {
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.8px) left center / 7px 3px repeat-x;
+  height: 3px;
+}
+.apolo-estuche-popover .prop-btn.has-fill .fg {
+  color: var(--fc, var(--apolo-text));
+}
+
+.apolo-estuche-popover .fg {
+  width: 24px;
+  height: 18px;
+  color: var(--apolo-text-muted);
+  display: block;
+}
+
+/* 4. Separadores y bandeja contextual plegable (animación de acordeón CSS Grid) */
+.apolo-estuche-popover .shape-controls {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.apolo-estuche-popover .shape-divider {
+  width: 100%;
+  height: 1px;
+  background: var(--apolo-border, rgba(255, 255, 255, 0.1));
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.apolo-estuche-popover .shape-divider-top {
+  margin: 10px 0;
+}
+.apolo-estuche-popover .shape-divider-bottom {
+  margin: 10px 0 2px 0;
+}
+
+.apolo-estuche-popover .context-tray {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+  overflow: hidden;
+  background: transparent;
+  box-sizing: border-box;
+  width: 100%;
+}
+.apolo-estuche-popover .context-tray.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.apolo-estuche-popover .context-tray[hidden] {
+  display: grid;
+}
+.apolo-estuche-popover .context-tray-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  box-sizing: border-box;
+  width: 100%;
+}
+.apolo-estuche-popover .tray-section[hidden],
+.apolo-estuche-popover .fill-detail[hidden] {
+  display: none !important;
+}
+
+.apolo-estuche-popover .fill-density {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s ease;
+  overflow: hidden;
+}
+.apolo-estuche-popover .fill-density.is-shown {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.apolo-estuche-popover .fill-density[hidden] {
+  display: grid;
+}
+.apolo-estuche-popover .density-inner {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.apolo-estuche-popover .tray-section,
+.apolo-estuche-popover .fill-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apolo-estuche-popover .line-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.apolo-estuche-popover .tray-fill-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.apolo-estuche-popover .context-tray button.fill-chip {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  height: 38px;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.apolo-estuche-popover .context-tray button.fill-chip:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+.apolo-estuche-popover .context-tray button.fill-chip.is-active {
+  background: var(--apolo-bg-elevated);
+  border-color: var(--apolo-border);
+  color: var(--apolo-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.apolo-estuche-popover .context-tray button.fill-chip.is-active:not(.is-off) {
+  color: var(--fc, var(--apolo-text));
+}
+.apolo-estuche-popover .context-tray button.fill-chip .fg {
+  color: inherit;
+}
+
+.apolo-estuche-popover .context-tray button.line-chip {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  height: 38px;
+  min-width: 0;
+  border-radius: 10px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.apolo-estuche-popover .context-tray button.line-chip:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+.apolo-estuche-popover .context-tray button.line-chip.is-active {
+  background: var(--apolo-bg-elevated) !important;
+  border-color: var(--apolo-border) !important;
+  color: var(--apolo-text, #ffffff) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2) !important;
+}
+.apolo-estuche-popover .context-tray button.line-chip .popover-line-chip-pill {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.apolo-estuche-popover .context-tray button.line-chip .popover-line-bar {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background-color: currentColor;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.apolo-estuche-popover .context-tray button.line-chip .popover-line-bar.is-dashed {
+  background: none;
+  border-top: 3px dashed currentColor;
+}
+.apolo-estuche-popover .context-tray button.line-chip .popover-line-bar.is-dotted {
+  background: radial-gradient(circle, currentColor 1.5px, transparent 1.8px) left center / 7px 3px repeat-x;
+  height: 3px;
+}
+.apolo-estuche-popover .context-tray button.line-chip.is-active .popover-line-bar {
+  background-color: var(--apolo-text, #ffffff) !important;
+  color: var(--apolo-text, #ffffff) !important;
+}
+.apolo-estuche-popover .context-tray button.line-chip.is-active .popover-line-bar.is-dashed {
+  background: none !important;
+  border-top: 3px dashed var(--apolo-text, #ffffff) !important;
+}
+.apolo-estuche-popover .context-tray button.line-chip.is-active .popover-line-bar.is-dotted {
+  background: radial-gradient(circle, var(--apolo-text, #ffffff) 1.5px, transparent 1.8px) left center / 7px 3px repeat-x !important;
+}
+
+/* Muestras de color del relleno (mismo tamaño y distribución que la fila de color principal) */
+.apolo-estuche-popover .fill-swatch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.apolo-estuche-popover .fill-swatch-row button.fill-swatch {
+  all: unset;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;

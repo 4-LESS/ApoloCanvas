@@ -1,0 +1,855 @@
+/* ==========================================================================
+   UI Kit Primitives (.apolo-ui scoped, zero !important)
+   ========================================================================== */
+
+/* 1. Icon Button */
+.apolo-ui .apolo-icon-btn,
+.apolo-icon-btn {
+  width: var(--apolo-touch-target, 44px);
+  height: var(--apolo-touch-target, 44px);
+  border-radius: var(--apolo-radius-md, 12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apolo-text);
+  background: transparent;
+  cursor: pointer;
+  transition: all var(--apolo-transition-fast, 0.12s ease);
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.apolo-ui .apolo-icon-btn:hover,
+.apolo-icon-btn:hover {
+  background: var(--apolo-bg-alt);
+  color: var(--apolo-text);
+}
+
+.apolo-ui .apolo-icon-btn.is-active,
+.apolo-icon-btn.is-active {
+  background: var(--apolo-accent-light);
+  color: var(--apolo-accent);
+}
+
+.apolo-ui .apolo-icon-btn.is-compact,
+.apolo-icon-btn.is-compact {
+  width: var(--apolo-touch-target-compact, 36px);
+  height: var(--apolo-touch-target-compact, 36px);
+}
+
+.apolo-ui .apolo-icon-btn.is-sm,
+.apolo-icon-btn.is-sm {
+  width: var(--apolo-touch-target-sm, 32px);
+  height: var(--apolo-touch-target-sm, 32px);
+}
+
+.apolo-ui .apolo-icon-btn.is-danger,
+.apolo-icon-btn.is-danger {
+  color: var(--apolo-danger);
+}
+
+.apolo-ui .apolo-icon-btn.is-danger:hover,
+.apolo-icon-btn.is-danger:hover {
+  background: var(--apolo-danger-light);
+}
+
+.apolo-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 2. Segmented Control */
+.apolo-ui .apolo-segmented,
+.apolo-segmented {
+  display: flex;
+  align-items: center;
+  background: var(--apolo-bg-alt);
+  border-radius: var(--apolo-radius-md, 12px);
+  padding: 3px;
+  gap: 2px;
+}
+
+.apolo-ui .apolo-segmented-btn,
+.apolo-segmented-btn {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: var(--apolo-radius-sm, 8px);
+  font-size: var(--apolo-font-ui-sm, 13px);
+  font-weight: 500;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all var(--apolo-transition-fast, 0.12s ease);
+}
+
+.apolo-ui .apolo-segmented-btn:hover,
+.apolo-segmented-btn:hover {
+  color: var(--apolo-text);
+}
+
+.apolo-ui .apolo-segmented-btn.is-active,
+.apolo-segmented-btn.is-active {
+  background: var(--apolo-bg);
+  color: var(--apolo-accent);
+  font-weight: 600;
+  box-shadow: var(--apolo-shadow-sm);
+}
+
+/* 3. Color Swatches Row */
+.apolo-ui .apolo-swatches-row,
+.apolo-swatches-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apolo-ui .apolo-swatch-btn,
+.apolo-swatch-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+  transition: transform var(--apolo-transition-fast, 0.12s ease), box-shadow var(--apolo-transition-fast, 0.12s ease);
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+}
+
+.apolo-ui .apolo-swatch-btn:hover,
+.apolo-swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.apolo-ui .apolo-swatch-btn.is-active,
+.apolo-swatch-btn.is-active {
+  transform: scale(1.04);
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28), 0 0 0 2px var(--apolo-bg), 0 0 0 3.5px var(--apolo-text-muted);
+}
+
+.apolo-ui .apolo-swatch-add-btn,
+.apolo-swatch-add-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--apolo-bg);
+  border: 1.5px dashed var(--apolo-text-muted);
+  color: var(--apolo-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--apolo-transition-fast, 0.12s ease);
+}
+
+.apolo-ui .apolo-swatch-add-btn:hover,
+.apolo-swatch-add-btn:hover {
+  border-color: var(--apolo-accent);
+  color: var(--apolo-accent);
+}
+
+/* 4. Slider Row */
+.apolo-ui .apolo-slider-row,
+.apolo-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.apolo-ui .apolo-slider-header,
+.apolo-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.apolo-ui .apolo-slider-label,
+.apolo-slider-label {
+  font-size: var(--apolo-font-ui-sm, 13px);
+  font-weight: 500;
+  color: var(--apolo-text);
+}
+
+.apolo-ui .apolo-slider-val,
+.apolo-slider-val {
+  font-size: var(--apolo-font-ui-sm, 13px);
+  font-weight: 600;
+  color: var(--apolo-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.apolo-ui .apolo-slider-input,
+.apolo-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--apolo-border);
+  outline: none;
+  cursor: pointer;
+  margin: 8px 0;
+}
+
+.apolo-ui .apolo-slider-input::-webkit-slider-thumb,
+.apolo-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--apolo-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform var(--apolo-transition-fast, 0.12s ease);
+}
+
+.apolo-ui .apolo-slider-input::-webkit-slider-thumb:hover,
+.apolo-slider-input::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+/* 5. Toggle Row */
+.apolo-ui .apolo-toggle-row,
+.apolo-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.apolo-ui .apolo-toggle-text-group,
+.apolo-toggle-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.apolo-ui .apolo-toggle-label,
+.apolo-toggle-label {
+  font-size: var(--apolo-font-ui, 14px);
+  font-weight: 500;
+  color: var(--apolo-text);
+}
+
+.apolo-ui .apolo-toggle-desc,
+.apolo-toggle-desc {
+  font-size: var(--apolo-font-caption, 12px);
+  color: var(--apolo-text-muted);
+}
+
+.apolo-ui .apolo-toggle-switch,
+.apolo-toggle-switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--apolo-border);
+  cursor: pointer;
+  transition: background var(--apolo-transition-fast, 0.12s ease);
+  flex-shrink: 0;
+}
+
+.apolo-ui .apolo-toggle-switch.is-checked,
+.apolo-toggle-switch.is-checked {
+  background: var(--apolo-accent);
+}
+
+.apolo-ui .apolo-toggle-thumb,
+.apolo-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform var(--apolo-transition-fast, 0.12s ease);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.apolo-ui .apolo-toggle-switch.is-checked .apolo-toggle-thumb,
+.apolo-toggle-switch.is-checked .apolo-toggle-thumb {
+  transform: translateX(18px);
+}
+
+/* 6. Option Card */
+.apolo-ui .apolo-option-card,
+.apolo-option-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--apolo-radius-md, 12px);
+  border: 1.5px solid var(--apolo-border);
+  background: var(--apolo-bg);
+  cursor: pointer;
+  text-align: left;
+  transition: all var(--apolo-transition-fast, 0.12s ease);
+  min-height: 64px;
+  box-sizing: border-box;
+}
+
+.apolo-ui .apolo-option-card:hover,
+.apolo-option-card:hover {
+  background: var(--apolo-bg-alt);
+}
+
+.apolo-ui .apolo-option-card.is-active,
+.apolo-option-card.is-active {
+  border-color: var(--apolo-accent);
+  background: var(--apolo-accent-subtle);
+}
+
+.apolo-ui .apolo-option-card-header,
+.apolo-option-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.apolo-ui .apolo-option-card-title,
+.apolo-option-card-title {
+  font-size: var(--apolo-font-ui-sm, 13px);
+  font-weight: 600;
+  color: var(--apolo-text);
+}
+
+.apolo-ui .apolo-option-card-desc,
+.apolo-option-card-desc {
+  font-size: var(--apolo-font-caption, 12px);
+  color: var(--apolo-text-muted);
+}
+
+/* 7. Section Label */
+.apolo-ui .apolo-section-label,
+.apolo-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--apolo-text-muted);
+  margin-bottom: 6px;
+}
+
+/* 8. Action Row & Buttons */
+.apolo-ui .apolo-action-row,
+.apolo-action-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.apolo-ui .apolo-action-btn,
+.apolo-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 10px 4px;
+  border-radius: var(--apolo-radius-md, 12px);
+  border: 1px solid var(--apolo-border);
+  background: var(--apolo-bg-alt);
+  color: var(--apolo-text);
+  cursor: pointer;
+  font-size: var(--apolo-font-caption, 12px);
+  font-weight: 500;
+  transition: all var(--apolo-transition-fast, 0.12s ease);
+  box-sizing: border-box;
+}
+
+.apolo-ui .apolo-action-btn:hover,
+.apolo-action-btn:hover {
+  background: var(--apolo-border);
+}
+
+.apolo-ui .apolo-action-btn.is-danger,
+.apolo-action-btn.is-danger {
+  color: var(--apolo-danger);
+  border-color: rgba(201, 42, 42, 0.25);
+  background: var(--apolo-danger-light);
+}
+
+.apolo-ui .apolo-action-btn.is-danger:hover,
+.apolo-action-btn.is-danger:hover {
+  background: rgba(201, 42, 42, 0.2);
+}
+
+.apolo-tool-estuche {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  border-radius: 22px;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+}
+
+.apolo-profile-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apolo-text);
+}
+
+.apolo-slider-label {
+  width: 140px;
+  font-weight: 600;
+  color: var(--apolo-text);
+  flex-shrink: 0;
+}
+
+.apolo-slider-input {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 6px;
+  margin: 0;
+  accent-color: var(--apolo-accent);
+  cursor: pointer;
+  background: var(--apolo-border);
+  border-radius: 3px;
+  outline: none;
+}
+
+.apolo-section-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--apolo-text);
+  margin-top: 14px;
+}
+
+.apolo-favorites-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Toggles */
+.apolo-toggle-row {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.apolo-toggle-row-text {
+  flex: 1;
+}
+
+.apolo-toggle-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--apolo-text);
+}
+
+.apolo-toggle-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--apolo-text-muted);
+}
+
+.apolo-switch-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.apolo-switch-track {
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--apolo-accent);
+  position: relative;
+  display: inline-block;
+  transition: background-color 0.2s ease;
+}
+
+.apolo-switch-btn.is-off .apolo-switch-track {
+  background: #9ca3af;
+}
+
+.theme-dark .apolo-switch-btn.is-off .apolo-switch-track {
+  background: #4b5563;
+}
+
+.apolo-switch-thumb {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.apolo-switch-btn.is-off .apolo-switch-thumb {
+  transform: translateX(-18px);
+}
+
+/* ==========================================================================
+   Lasso Floating Selection Bar, Anchor Pill & Style Popover
+   ========================================================================== */
+.apolo-lasso-menu-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--apolo-layer-popover);
+}
+
+.apolo-selection-floating-menu {
+  position: fixed;
+  z-index: var(--apolo-layer-popover);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--apolo-bg-elevated);
+  border: 1px solid var(--apolo-border);
+  border-radius: var(--apolo-radius-toolbar, 22px);
+  box-shadow: var(--apolo-shadow-md);
+  padding: 4px 6px;
+  box-sizing: border-box;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  user-select: none;
+  -webkit-user-select: none;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.apolo-selection-floating-menu::-webkit-scrollbar {
+  display: none;
+}
+
+.apolo-selection-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--apolo-border);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+.apolo-selection-action-btn {
+  border: none;
+  background: transparent;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--apolo-text);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.12s ease;
+  flex-shrink: 0;
+}
+
+.apolo-selection-action-btn svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+  transition: opacity 0.12s ease;
+}
+
+.apolo-selection-action-btn:hover {
+  background: var(--apolo-bg-alt);
+}
+
+.apolo-selection-action-btn:hover svg {
+  opacity: 1;
+}
+
+.apolo-selection-action-btn:active {
+  transform: scale(0.96);
+}
+
+.apolo-selection-action-btn.is-accent-link {
+  color: var(--apolo-purple);
+}
+
+.apolo-selection-action-btn.is-accent-link svg {
+  stroke: var(--apolo-purple);
+}
+
+.apolo-selection-action-btn.is-accent-link:hover {
+  background: var(--apolo-purple-light);
+}
+
+.apolo-selection-action-btn.is-active {
+  background: var(--apolo-bg-alt);
+  color: var(--apolo-primary);
+}
+
+.apolo-selection-action-btn.is-danger {
+  color: var(--apolo-danger);
+}
+
+.apolo-selection-action-btn.is-danger svg {
+  stroke: var(--apolo-danger);
+}
+
+.apolo-selection-action-btn.is-danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--apolo-danger);
+}
+
+.apolo-anchor-pill {
+  position: fixed;
+  z-index: var(--apolo-layer-popover);
+  pointer-events: none;
+  background: var(--apolo-bg-elevated);
+  border: 1px solid var(--apolo-border);
+  color: var(--apolo-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  border-radius: 12px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  box-shadow: var(--apolo-shadow-sm);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.apolo-anchor-pill svg {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.apolo-selection-style-popover {
+  position: fixed;
+  z-index: var(--apolo-layer-subpopover);
+  pointer-events: auto;
+  width: 280px;
+  border-radius: 18px;
+  padding: 14px;
+  background: var(--apolo-bg-elevated);
+  border: 1px solid var(--apolo-border);
+  box-shadow: var(--apolo-shadow-lg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.apolo-chips-row {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.apolo-style-chip {
+  border: 1px solid var(--apolo-border);
+  background: var(--apolo-bg-alt);
+  color: var(--apolo-text);
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.apolo-style-chip:hover {
+  background: var(--apolo-primary-light);
+  color: var(--apolo-primary);
+  border-color: var(--apolo-primary);
+}
+
+.apolo-selection-link-card {
+  position: fixed;
+  z-index: var(--apolo-layer-subpopover);
+  pointer-events: auto;
+  width: 300px;
+  border-radius: 18px;
+  padding: 14px;
+  background: var(--apolo-bg-elevated);
+  border: 1px solid var(--apolo-border);
+  box-shadow: var(--apolo-shadow-lg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.apolo-link-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--apolo-purple);
+}
+
+.apolo-link-card-desc {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--apolo-text-muted);
+}
+
+.apolo-link-card-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .apolo-selection-floating-menu {
+    gap: 1px;
+    padding: 3px 4px;
+    max-width: calc(100vw - 16px);
+  }
+  .apolo-selection-action-btn {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+  .apolo-selection-divider {
+    height: 14px;
+    margin: 0 2px;
+  }
+}
+
+.apolo-btn-primary {
+  border: none;
+  background: var(--apolo-accent);
+  color: #ffffff;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apolo-btn-ghost {
+  border: 1px solid var(--apolo-border);
+  background: transparent;
+  color: var(--apolo-text);
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+
+/* ==========================================================================
+   Zoom Pill Component
+   ========================================================================== */
+.apolo-zoom-pill {
+  position: fixed;
+  z-index: var(--apolo-layer-zoom);
+  pointer-events: auto;
+  right: 20px;
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  background: var(--apolo-bg);
+  border: 1px solid var(--apolo-border);
+  border-radius: 24px;
+  box-shadow: var(--apolo-shadow-md);
+  padding: 2px 6px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.apolo-zoom-btn {
+  border: none;
+  background: transparent;
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--apolo-text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.apolo-zoom-btn:hover {
+  background: var(--apolo-bg-alt);
+}
+
+.apolo-zoom-label {
+  min-width: 48px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apolo-text);
+  padding: 0 4px;
+}
+
+.apolo-zoom-fit-btn {
+  border: 1px solid var(--apolo-border);
+  background: transparent;
+  color: var(--apolo-text);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: 4px;
+}
+
+.apolo-zoom-fit-btn:hover {
+  background: var(--apolo-bg-alt);
+}
+
+/* ==========================================================================
+   Toast Notification Component
+   ========================================================================== */
+.apolo-toast {
+  position: fixed;
+  z-index: var(--apolo-layer-toast);
+  left: 50%;
+  bottom: 80px;
+  transform: translateX(-50%) translateY(20px);
+  max-width: min(600px, calc(100vw - 32px));
+  background: var(--apolo-text);
+  color: var(--apolo-bg);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  border-radius: 14px;
+  padding: 10px 18px;
+  box-shadow: var(--apolo-shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.apolo-toast.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+

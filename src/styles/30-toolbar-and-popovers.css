@@ -1,0 +1,1063 @@
+/* ==========================================================================
+   Apolo Canvas 2.0 - Mockup UI Suite: Popovers, Estuches & Color Picker
+   ========================================================================== */
+
+/* 1. Ranuras de color en Toolbar */
+.apolo-ui .apolo-color-slot-btn,
+.apolo-color-slot-btn {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  overflow: visible;
+}
+
+.apolo-color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  position: relative;
+}
+
+.apolo-color-slot-btn:hover .apolo-color-dot {
+  transform: scale(1.08);
+}
+
+.apolo-color-slot-btn.is-selected .apolo-color-dot,
+.apolo-color-slot-btn.is-active .apolo-color-dot {
+  outline: none;
+  transform: scale(1.02);
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.28), 0 0 0 2px var(--apolo-bg), 0 0 0 3.5px var(--apolo-text-muted);
+}
+
+/* 2. Botón único de grosor en Toolbar */
+.apolo-ui .apolo-thickness-trigger-btn,
+.apolo-thickness-trigger-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--apolo-tool-active-bg);
+  box-shadow: inset 0 0 0 1px var(--apolo-tool-active-border);
+}
+
+.apolo-thickness-trigger-btn.is-open {
+  background: var(--apolo-bg-alt);
+  box-shadow: 0 0 0 2px var(--apolo-accent);
+}
+
+.apolo-thickness-line-preview {
+  width: 20px;
+  border-radius: 999px;
+  background-color: var(--apolo-text);
+  transition: height 0.15s ease, background-color 0.15s ease;
+}
+
+/* 3. Animación e interactividad compartida */
+@keyframes apolo-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.apolo-popover-animated {
+  animation: apolo-popover-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 4. Popover flotante de grosor (.apolo-thickness-popover) */
+.apolo-ui .apolo-thickness-popover,
+.apolo-thickness-popover {
+  position: fixed;
+  z-index: var(--apolo-layer-popover, 30);
+  width: 310px;
+  background: var(--apolo-bg-elevated);
+  color: var(--apolo-text);
+  border: 1px solid var(--apolo-border);
+  border-radius: 28px;
+  padding: 10px 16px;
+  box-shadow: var(--apolo-shadow-lg);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+.apolo-ui .thickness-step-btn,
+.thickness-step-btn {
+  all: unset;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.apolo-ui .thickness-step-btn:hover,
+.thickness-step-btn:hover {
+  background: var(--apolo-bg-alt);
+  color: var(--apolo-text);
+}
+
+.thickness-slider-track-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+
+.thickness-slider-dots-bg {
+  position: absolute;
+  inset: 14px 6px;
+  background-image: radial-gradient(circle, var(--apolo-text-faint) 1.5px, transparent 1.5px);
+  background-size: 16px 8px;
+  background-repeat: repeat-x;
+  background-position: center;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.apolo-ui .thickness-slider-track-wrap .thickness-range-input,
+.thickness-slider-track-wrap .thickness-range-input,
+.thickness-range-input {
+  all: unset;
+  box-sizing: border-box;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: 1 1 100% !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: var(--apolo-border) !important;
+  background-color: var(--apolo-border) !important;
+  height: 10px !important;
+  border-radius: 5px !important;
+  outline: none !important;
+  cursor: pointer;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 0.45;
+  display: block;
+}
+
+.apolo-ui .thickness-slider-track-wrap .thickness-range-input::-webkit-slider-thumb,
+.thickness-slider-track-wrap .thickness-range-input::-webkit-slider-thumb,
+.thickness-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: grab !important;
+}
+
+.thickness-bubble-val {
+  position: absolute;
+  top: 2px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: var(--apolo-text);
+  color: var(--apolo-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: var(--apolo-shadow-md);
+  transition: transform 0.05s ease;
+}
+
+/* 5. Popovers de estuche (.apolo-estuche-popover) y Panel Base (.panel) */
+.apolo-ui .panel,
+.apolo-ui .apolo-estuche-popover,
+.apolo-estuche-popover.panel, .apolo-color-picker-popover.panel,
+.apolo-estuche-popover {
+  --bg: var(--apolo-bg);
+  --bg-alt: var(--apolo-bg-alt);
+  --text: var(--apolo-text);
+  --muted: var(--apolo-text-muted);
+  --faint: var(--apolo-text-faint);
+  --accent: var(--apolo-accent);
+  --accent-subtle: var(--apolo-accent-subtle);
+  --accent-light: var(--apolo-accent-light);
+  --border: var(--apolo-border);
+  --card: var(--apolo-card);
+  --card-hover: var(--apolo-card-hover);
+  --shadow: var(--apolo-shadow-lg);
+  --danger: var(--apolo-danger);
+
+  position: fixed;
+  z-index: var(--apolo-layer-popover, 30);
+  width: 320px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 14px 14px 12px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  scrollbar-width: none;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover::-webkit-scrollbar,
+.apolo-color-picker-popover.panel::-webkit-scrollbar {
+  display: none;
+}
+
+.apolo-ui .apolo-estuche-popover .apolo-popover-body,
+.apolo-estuche-popover .apolo-popover-body,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .estuche-body {
+  padding: 0;
+  overflow-y: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Botón de ícono estándar */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .ibtn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .ibtn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .ibtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .ibtn.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+/* Botón contador de favoritos (izquierda de cabecera) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-bookmark-btn,
+.popover-favs-btn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 7px 0 5px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+  box-sizing: border-box;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-bookmark-btn:hover,
+.popover-favs-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-bookmark-btn.is-active,
+.popover-favs-btn.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+
+.popover-favs-badge {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  line-height: 1;
+}
+
+/* ==========================================================================
+   Header & Icon Buttons Resets & Explicit SVG Dimensions (Strictly NO !important)
+   Neutralizes Obsidian Mobile button padding and forces explicit SVG sizes.
+   ========================================================================== */
+.apolo-estuche-popover button.ibtn,
+.apolo-estuche-popover button.popover-hdr-btn,
+.apolo-estuche-popover button.popover-icon-btn,
+.apolo-estuche-popover button.popover-close-btn,
+.apolo-estuche-popover button.popover-close,
+.apolo-estuche-popover button.arrow,
+.apolo-estuche-popover button.dot-add,
+.apolo-estuche-popover button.slider-step,
+.apolo-color-picker-popover button.ibtn,
+.is-mobile .apolo-estuche-popover button.ibtn,
+.is-mobile .apolo-estuche-popover button.popover-hdr-btn,
+.is-mobile .apolo-estuche-popover button.popover-icon-btn,
+.is-mobile .apolo-estuche-popover button.popover-close-btn,
+.is-mobile .apolo-estuche-popover button.popover-close,
+.is-mobile .apolo-estuche-popover button.arrow,
+.is-mobile .apolo-estuche-popover button.dot-add,
+.is-mobile .apolo-estuche-popover button.slider-step,
+.is-mobile .apolo-color-picker-popover button.ibtn,
+.is-tablet .apolo-estuche-popover button.ibtn,
+.is-tablet .apolo-estuche-popover button.popover-hdr-btn,
+.is-tablet .apolo-estuche-popover button.popover-icon-btn,
+.is-tablet .apolo-estuche-popover button.popover-close-btn,
+.is-tablet .apolo-estuche-popover button.popover-close,
+.is-tablet .apolo-estuche-popover button.arrow,
+.is-tablet .apolo-estuche-popover button.dot-add,
+.is-tablet .apolo-estuche-popover button.slider-step,
+.is-tablet .apolo-color-picker-popover button.ibtn {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  color: var(--apolo-text-muted, var(--muted));
+  cursor: pointer;
+}
+
+.apolo-estuche-popover button.ibtn,
+.apolo-estuche-popover button.popover-hdr-btn,
+.apolo-estuche-popover button.popover-icon-btn,
+.apolo-estuche-popover button.popover-close-btn,
+.apolo-estuche-popover button.popover-close,
+.is-mobile .apolo-estuche-popover button.ibtn,
+.is-mobile .apolo-estuche-popover button.popover-hdr-btn,
+.is-mobile .apolo-estuche-popover button.popover-icon-btn,
+.is-mobile .apolo-estuche-popover button.popover-close-btn,
+.is-mobile .apolo-estuche-popover button.popover-close,
+.is-tablet .apolo-estuche-popover button.ibtn,
+.is-tablet .apolo-estuche-popover button.popover-hdr-btn,
+.is-tablet .apolo-estuche-popover button.popover-icon-btn,
+.is-tablet .apolo-estuche-popover button.popover-close-btn,
+.is-tablet .apolo-estuche-popover button.popover-close {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 8px;
+}
+
+.apolo-estuche-popover button.hd-bookmark-btn,
+.is-mobile .apolo-estuche-popover button.hd-bookmark-btn,
+.is-tablet .apolo-estuche-popover button.hd-bookmark-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0 7px 0 5px;
+  margin: 0;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--apolo-text-muted, var(--muted));
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.apolo-estuche-popover button.ibtn:hover,
+.apolo-estuche-popover button.popover-hdr-btn:hover,
+.apolo-estuche-popover button.hd-bookmark-btn:hover,
+.is-mobile .apolo-estuche-popover button.ibtn:hover,
+.is-mobile .apolo-estuche-popover button.popover-hdr-btn:hover,
+.is-mobile .apolo-estuche-popover button.hd-bookmark-btn:hover,
+.is-tablet .apolo-estuche-popover button.ibtn:hover,
+.is-tablet .apolo-estuche-popover button.popover-hdr-btn:hover,
+.is-tablet .apolo-estuche-popover button.hd-bookmark-btn:hover {
+  background: var(--apolo-card-hover, var(--card-hover));
+  color: var(--apolo-text, var(--text));
+}
+
+.apolo-estuche-popover button.ibtn.is-active,
+.apolo-estuche-popover button.popover-hdr-btn.is-active,
+.apolo-estuche-popover button.hd-bookmark-btn.is-active,
+.is-mobile .apolo-estuche-popover button.ibtn.is-active,
+.is-mobile .apolo-estuche-popover button.popover-hdr-btn.is-active,
+.is-mobile .apolo-estuche-popover button.hd-bookmark-btn.is-active,
+.is-tablet .apolo-estuche-popover button.ibtn.is-active,
+.is-tablet .apolo-estuche-popover button.popover-hdr-btn.is-active,
+.is-tablet .apolo-estuche-popover button.hd-bookmark-btn.is-active {
+  background: var(--apolo-accent-subtle, var(--accent-subtle));
+  color: var(--apolo-accent, var(--accent));
+}
+
+.apolo-estuche-popover button.popover-star-btn.is-fav-saved,
+.is-mobile .apolo-estuche-popover button.popover-star-btn.is-fav-saved,
+.is-tablet .apolo-estuche-popover button.popover-star-btn.is-fav-saved {
+  color: #f59e0b;
+}
+
+/* Prevent inner SVGs from ever collapsing to 0x0 on mobile */
+.apolo-estuche-popover button svg,
+.apolo-color-picker-popover button svg,
+.is-mobile .apolo-estuche-popover button svg,
+.is-mobile .apolo-color-picker-popover button svg,
+.is-tablet .apolo-estuche-popover button svg,
+.is-tablet .apolo-color-picker-popover button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.apolo-estuche-popover button svg.sm,
+.apolo-estuche-popover .pager button svg,
+.apolo-estuche-popover button.slider-step svg,
+.apolo-estuche-popover button.swatch-add svg,
+.is-mobile .apolo-estuche-popover button svg.sm,
+.is-mobile .apolo-estuche-popover .pager button svg,
+.is-mobile .apolo-estuche-popover button.slider-step svg,
+.is-mobile .apolo-estuche-popover button.swatch-add svg,
+.is-tablet .apolo-estuche-popover button svg.sm,
+.is-tablet .apolo-estuche-popover .pager button svg,
+.is-tablet .apolo-estuche-popover button.slider-step svg,
+.is-tablet .apolo-estuche-popover button.swatch-add svg {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  flex: 0 0 14px;
+}
+
+.apolo-estuche-popover button.apolo-favorite-drag-handle svg,
+.apolo-estuche-popover button.grip svg,
+.is-mobile .apolo-estuche-popover button.apolo-favorite-drag-handle svg,
+.is-mobile .apolo-estuche-popover button.grip svg,
+.is-tablet .apolo-estuche-popover button.apolo-favorite-drag-handle svg,
+.is-tablet .apolo-estuche-popover button.grip svg {
+  width: 14px;
+  height: 18px;
+  min-width: 14px;
+  min-height: 18px;
+  flex: 0 0 14px;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Cabecera Unificada (3 columnas: 1fr auto 1fr) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd,
+.popover-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  margin-bottom: 12px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-left {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  min-width: 28px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-right,
+.popover-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 28px;
+  min-width: 58px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hd-center,
+.popover-title-container,
+.popover-title-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .title,
+.popover-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -.01em;
+  color: var(--text);
+}
+
+/* Botones de cabecera estándar */
+.apolo-ui .popover-hdr-btn,
+.popover-hdr-btn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+  box-sizing: border-box;
+}
+.popover-hdr-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+.popover-hdr-btn.is-active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.popover-hdr-btn.is-fav-saved {
+  color: #f59e0b;
+}
+
+/* Paginador (Perfiles y Paleta) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .pager,
+.popover-header-profile-dots,
+.apolo-kit-dots-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  user-select: none;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .pager .arrow,
+.apolo-kit-nav-btn {
+  all: unset;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+  box-sizing: border-box;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .pager .arrow:hover,
+.apolo-kit-nav-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .pager .arrow[disabled],
+.apolo-kit-nav-btn[disabled],
+.apolo-kit-nav-btn.is-disabled {
+  opacity: .35;
+  pointer-events: none;
+}
+
+.apolo-kit-dots-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot,
+.popover-header-dot,
+.apolo-kit-dot,
+.popover-pag-dot:not(.is-clock-dot):not(.popover-pag-clock):not(:first-child) {
+  all: unset !important;
+  box-sizing: border-box !important;
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 7px !important;
+  min-height: 7px !important;
+  border-radius: 50% !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: var(--muted) !important;
+  opacity: 0.55 !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  transition: width .15s ease, opacity .15s ease, background .15s ease, border-radius .15s ease !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot:hover,
+.popover-header-dot:hover,
+.apolo-kit-dot:hover,
+.popover-pag-dot:not(.is-clock-dot):not(.popover-pag-clock):not(:first-child):hover {
+  background: var(--text) !important;
+  opacity: 0.85 !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot.is-active,
+.popover-header-dot.is-active,
+.apolo-kit-dot.is-active,
+.popover-pag-dot:not(.is-clock-dot):not(.popover-pag-clock):not(:first-child).is-active {
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 7px !important;
+  min-height: 7px !important;
+  border-radius: 4px !important;
+  background: var(--text) !important;
+  opacity: 1 !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot-add,
+.popover-header-dot.is-add-dot,
+.apolo-kit-dot.is-add-dot {
+  all: unset !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  border-radius: 50% !important;
+  display: grid !important;
+  place-items: center !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: background .12s ease, color .12s ease !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot-add:hover,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .dot-add.is-active,
+.popover-header-dot.is-add-dot:hover,
+.popover-header-dot.is-add-dot.is-active,
+.apolo-kit-dot.is-add-dot:hover,
+.apolo-kit-dot.is-add-dot.is-active,
+.apolo-kit-dot.is-add-dot.is-next-hint {
+  color: var(--accent) !important;
+  background: var(--accent-subtle) !important;
+}
+
+/* 1. Selector de Puntas (4 columnas) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-grid,
+.popover-tools-selector {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 8px !important;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  height: auto;
+  align-items: center;
+  box-sizing: border-box;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn,
+.popover-tool-opt {
+  all: unset;
+  width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  border-radius: 14px !important;
+  padding: 8px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  background: var(--card) !important;
+  border: 1.5px solid transparent !important;
+  color: var(--muted) !important;
+  box-sizing: border-box !important;
+  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
+}
+.theme-light .tool-btn,
+.theme-light .popover-tool-opt,
+:root .tool-btn,
+:root .popover-tool-opt {
+  background: rgba(0, 0, 0, 0.04) !important;
+  color: var(--muted) !important;
+}
+.theme-dark .tool-btn,
+.theme-dark .popover-tool-opt {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--muted) !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn:hover:not(.is-active),
+.popover-tool-opt:hover:not(.is-active) {
+  background: var(--card-hover) !important;
+  color: var(--text) !important;
+}
+.theme-light .tool-btn:hover:not(.is-active),
+.theme-light .popover-tool-opt:hover:not(.is-active),
+:root .tool-btn:hover:not(.is-active),
+:root .popover-tool-opt:hover:not(.is-active) {
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: var(--text) !important;
+}
+.theme-dark .tool-btn:hover:not(.is-active),
+.theme-dark .popover-tool-opt:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: var(--text) !important;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn:focus-visible,
+.popover-tool-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn.is-active,
+.popover-tool-opt.is-active {
+  background: var(--accent-subtle) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+.theme-light .tool-btn.is-active,
+.theme-light .popover-tool-opt.is-active,
+:root .tool-btn.is-active,
+:root .popover-tool-opt.is-active {
+  background: #eef3ff !important;
+  border: 1.5px solid #2f6bff !important;
+  color: #2f6bff !important;
+}
+.theme-dark .tool-btn.is-active,
+.theme-dark .popover-tool-opt.is-active {
+  background: rgba(91, 140, 255, 0.18) !important;
+  border: 1.5px solid #5b8cff !important;
+  color: #5b8cff !important;
+}
+.popover-tool-opt .icon-wrap,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn .icon-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent !important;
+  pointer-events: none;
+}
+.popover-tool-opt.is-active .icon-wrap,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .tool-btn.is-active .icon-wrap {
+  color: inherit;
+  background: transparent !important;
+}
+
+/* 1B. Selector Simétrico de 2 Puntas de Marcador (.hl-tip-grid) */
+.apolo-estuche-popover .hl-tip-grid,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover button.hl-tip-btn,
+.apolo-estuche-popover .hl-tip-btn,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-btn {
+  all: unset;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+
+.is-tablet .apolo-estuche-popover button.hl-tip-btn,
+.is-mobile .apolo-estuche-popover button.hl-tip-btn {
+  padding: 0 12px;
+  min-height: 46px;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover button.hl-tip-btn:hover,
+.apolo-estuche-popover .hl-tip-btn:hover,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.apolo-estuche-popover button.hl-tip-btn:focus-visible,
+.apolo-estuche-popover .hl-tip-btn:focus-visible,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.apolo-estuche-popover button.hl-tip-btn.is-active,
+.apolo-estuche-popover .hl-tip-btn.is-active,
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-btn.is-active {
+  background: var(--accent-subtle);
+  border-color: var(--accent-light);
+  color: var(--accent);
+}
+
+.theme-light .apolo-estuche-popover button.hl-tip-btn.is-active,
+.theme-light .apolo-estuche-popover .hl-tip-btn.is-active,
+:root .apolo-estuche-popover button.hl-tip-btn.is-active,
+:root .apolo-estuche-popover .hl-tip-btn.is-active {
+  background: rgba(47, 107, 255, .08);
+  border-color: rgba(47, 107, 255, .24);
+  color: #2f6bff;
+}
+
+.theme-dark .apolo-estuche-popover button.hl-tip-btn.is-active,
+.theme-dark .apolo-estuche-popover .hl-tip-btn.is-active {
+  background: rgba(91, 140, 255, .12);
+  border-color: rgba(91, 140, 255, .30);
+  color: #5b8cff;
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-tip-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .hl-stroke-sample {
+  width: 34px;
+  height: 14px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+/* 2. Grupos de Control (Sliders) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .control-group,
+.popover-slider-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .section-label,
+.popover-slider-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+  margin-left: 2px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-row,
+.popover-slider-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-step,
+.popover-step-btn {
+  all: unset;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background .12s, color .12s;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-step:hover,
+.popover-step-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-track,
+.popover-track-wrap {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  width: 100%;
+  min-width: 0;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-track::before,
+.popover-track-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--apolo-card-hover, var(--card-hover));
+  background-image: radial-gradient(circle, var(--apolo-text-faint, var(--faint)) 1.25px, transparent 1.5px);
+  background-size: 14px 100%;
+  background-position: 7px center;
+  background-repeat: repeat-x;
+  pointer-events: none;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-fill {
+  display: none;
+}
+
+/* Pista de Opacidad con damero + gradiente del color activo (¡La burbuja NUNCA se vuelve transparente!) */
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-track.opacity-track::before,
+.popover-track-wrap.opacity-track::before {
+  height: 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  background-color: var(--bg-alt, rgba(128, 128, 128, 0.08));
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.22) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.22) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.22) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.22) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .opacity-track .opacity-gradient-layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--hl-color, var(--accent, #2f6bff)) 100%);
+  pointer-events: none;
+}
+
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .opacity-track .slider-fill {
+  display: none;
+}
+.popover-track-wrap input[type="range"].popover-range-native {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 100% !important;
+  height: 100% !important;
+  opacity: 0 !important;
+  cursor: pointer;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 2;
+}
+.popover-track-wrap input[type="range"].popover-range-native::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  cursor: pointer;
+}
+.popover-track-wrap input[type="range"].popover-range-native::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+  cursor: pointer;
+  border: none;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-thumb,
+.popover-bubble-val {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  max-width: 24px;
+  min-height: 24px;
+  max-height: 24px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--apolo-text, var(--text));
+  color: var(--apolo-bg, var(--bg));
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25), 0 0 0 1.5px var(--apolo-bg, var(--bg));
+  user-select: none;
+  pointer-events: none;
+  z-index: 1;
+  transition: transform .1s, background .12s;
+}
+:is(.apolo-estuche-popover, .apolo-color-picker-popover) .slider-track:hover .slider-thumb,
+.popover-track-wrap:hover .slider-thumb,
+.popover-track-wrap:hover .popover-bubble-val {
+  transform: translateY(-50%) scale(1.06);
+}
+
+/* 3. Patrones de Línea */
+.line-grid,
+.popover-lines-grid,
+.popover-line-styles-row {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.line-chip,
+.popover-line-chip {
+  all: unset;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  border-radius: 12px !important;
+  padding: 0 12px !important;
+  background: var(--card) !important;
+  border: 1.5px solid transparent !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  box-sizing: border-box !important;
+  transition: background .15s ease, border-color .15s ease, color .15s ease !important;

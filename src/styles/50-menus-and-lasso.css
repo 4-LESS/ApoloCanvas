@@ -1,0 +1,800 @@
+  min-height: 28px;
+  max-height: 28px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  flex: 0 0 28px;
+}
+
+.color-picker-popover .swatch:hover,
+.color-picker-popover .color-quick-circle:hover {
+  transform: scale(1.08);
+}
+
+.apolo-ui .color-picker-popover .swatch.is-active,
+.color-picker-popover .swatch.is-active,
+.apolo-ui .color-picker-popover .color-quick-circle.is-active,
+.color-picker-popover .color-quick-circle.is-active {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--apolo-accent, #2f6bff);
+}
+
+.theme-dark .apolo-ui .color-picker-popover .swatch.is-active,
+.theme-dark .color-picker-popover .swatch.is-active,
+.theme-dark .apolo-ui .color-picker-popover .color-quick-circle.is-active,
+.theme-dark .color-picker-popover .color-quick-circle.is-active {
+  box-shadow: 0 0 0 2px var(--apolo-bg, #25272d), 0 0 0 4px var(--apolo-accent, #5b8cff);
+}
+
+.apolo-ui .color-picker-popover .color-eyedropper-btn,
+.color-picker-popover .color-eyedropper-btn,
+.color-picker-popover .ibtn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+  box-sizing: border-box;
+}
+
+.color-picker-popover .color-eyedropper-btn:hover,
+.color-picker-popover .ibtn:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+
+.color-picker-popover .color-eyedropper-btn:focus-visible,
+.color-picker-popover .ibtn:focus-visible {
+  outline: 2px solid var(--apolo-accent);
+  outline-offset: 1px;
+}
+
+.color-picker-popover button.color-eyedropper-btn,
+.color-picker-popover button.ibtn,
+.is-tablet .color-picker-popover button.color-eyedropper-btn,
+.is-tablet .color-picker-popover button.ibtn,
+.is-mobile .color-picker-popover button.color-eyedropper-btn,
+.is-mobile .color-picker-popover button.ibtn {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  min-width: 30px;
+  min-height: 30px;
+}
+
+/* 6. Pie de Acciones (Cancelar | Listo) */
+.color-picker-popover .cp-footer,
+.color-picker-popover .color-picker-actions {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr;
+  align-items: center;
+  padding-top: 2px;
+  border-top: 1px solid var(--apolo-border);
+}
+
+.color-picker-popover .cp-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--apolo-border);
+}
+
+.apolo-ui .color-picker-popover .color-action-btn,
+.color-picker-popover .color-action-btn,
+.color-picker-popover .cp-action {
+  all: unset;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--apolo-text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.color-picker-popover .cp-action:hover,
+.color-picker-popover .color-action-btn:hover {
+  background: var(--apolo-card);
+  color: var(--apolo-text);
+}
+
+.apolo-ui .color-picker-popover .cp-action.primary,
+.color-picker-popover .cp-action.primary,
+.apolo-ui .color-picker-popover .color-action-btn.is-confirm,
+.color-picker-popover .color-action-btn.is-confirm {
+  color: var(--apolo-accent, #2f6bff);
+  font-weight: 600;
+}
+
+.apolo-ui .color-picker-popover .cp-action.primary:hover,
+.color-picker-popover .cp-action.primary:hover,
+.apolo-ui .color-picker-popover .color-action-btn.is-confirm:hover,
+.color-picker-popover .color-action-btn.is-confirm:hover {
+  background: var(--apolo-accent-subtle);
+}
+
+.color-picker-popover button.cp-action,
+.color-picker-popover button.color-action-btn,
+.is-tablet .color-picker-popover button.cp-action,
+.is-tablet .color-picker-popover button.color-action-btn,
+.is-mobile .color-picker-popover button.cp-action,
+.is-mobile .color-picker-popover button.color-action-btn {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 34px;
+}
+
+/* =========================================================================
+   6. Cajón de Favoritos (.apolo-favorites-drawer)
+   Grid 4 columnas: [glyph 20px] [preview 1fr] [size 16px] [grip 16px]
+   ========================================================================= */
+
+.apolo-favorites-drawer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.apolo-favorites-drawer .list,
+.apolo-favorites-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+.apolo-favorites-drawer .list.is-dragging-active,
+.apolo-favorites-list.is-dragging-active {
+  touch-action: none;
+  overflow: hidden;
+}
+.apolo-favorites-drawer .list::-webkit-scrollbar,
+.apolo-favorites-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.apolo-favorites-drawer .list::-webkit-scrollbar-thumb,
+.apolo-favorites-list::-webkit-scrollbar-thumb {
+  display: none;
+}
+
+/* Cuadrícula 2-columnas para favoritos de formas */
+.apolo-estuche-popover .list.is-shape-grid,
+.apolo-estuche-popover .apolo-favorites-list.is-shape-grid,
+.apolo-estuche-popover .shape-fav-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-y;
+  padding-right: 0;
+}
+.apolo-estuche-popover .list.is-shape-grid::-webkit-scrollbar,
+.apolo-estuche-popover .apolo-favorites-list.is-shape-grid::-webkit-scrollbar,
+.apolo-estuche-popover .shape-fav-grid::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.apolo-favorites-drawer .card,
+.apolo-favorite-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 28px;
+  align-items: center;
+  column-gap: 12px;
+  height: 48px;
+  padding: 0 12px 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+  box-sizing: border-box;
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, background .12s, border-color .12s, max-height 0.22s ease, margin 0.22s ease, padding 0.22s ease;
+}
+.apolo-favorites-drawer .card:hover,
+.apolo-favorites-drawer .card.is-hover,
+.apolo-favorite-card:hover {
+  background: var(--card-hover);
+}
+.apolo-favorites-drawer .card:focus-visible,
+.apolo-favorite-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.apolo-favorites-drawer .card.is-active,
+.apolo-favorite-card.is-active {
+  background: var(--accent-subtle);
+  border-color: var(--accent-light);
+}
+.theme-light .apolo-favorites-drawer .card.is-active,
+.theme-light .apolo-favorite-card.is-active,
+:root .apolo-favorites-drawer .card.is-active,
+:root .apolo-favorite-card.is-active {
+  background: #eef3ff;
+  border-color: rgba(47, 107, 255, 0.24);
+}
+.theme-dark .card.is-active,
+.theme-dark .apolo-favorite-card.is-active {
+  background: rgba(91, 140, 255, 0.18);
+  border-color: rgba(91, 140, 255, 0.30);
+}
+
+/* Favoritos de formas (Cuadrícula 2xN minimalista y cuadrada 1:1) */
+.apolo-estuche-popover .shape-card,
+.apolo-estuche-popover .apolo-favorite-card.shape-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  grid-template-columns: none;
+  column-gap: 0;
+  box-sizing: border-box;
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1), opacity 0.2s ease, background .12s, border-color .12s, max-height 0.22s ease, margin 0.22s ease, padding 0.22s ease;
+}
+
+.apolo-estuche-popover .shape-card:hover,
+.apolo-estuche-popover .shape-card.is-hover,
+.apolo-estuche-popover .apolo-favorite-card.shape-card:hover {
+  background: var(--apolo-card-hover);
+}
+
+.apolo-estuche-popover .shape-card:focus-visible,
+.apolo-estuche-popover .apolo-favorite-card.shape-card:focus-visible {
+  outline: 2px solid var(--apolo-accent);
+  outline-offset: -2px;
+}
+
+.apolo-estuche-popover .shape-card.is-active,
+.apolo-estuche-popover .apolo-favorite-card.shape-card.is-active,
+.theme-light .apolo-estuche-popover .apolo-favorite-card.shape-card.is-active,
+.theme-dark .apolo-estuche-popover .apolo-favorite-card.shape-card.is-active,
+:root .apolo-estuche-popover .apolo-favorite-card.shape-card.is-active {
+  background: var(--apolo-accent-subtle);
+  border-color: var(--apolo-accent-light);
+}
+
+/* Lienzo cuadrado 1:1 central */
+.apolo-estuche-popover .shape-stage,
+.apolo-estuche-popover .apolo-favorite-card.shape-card .shape-stage {
+  width: 68px;
+  height: 68px;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.apolo-estuche-popover .shape-stage svg,
+.apolo-estuche-popover .apolo-favorite-card.shape-card .shape-stage svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.apolo-estuche-popover .shape-stage path,
+.apolo-estuche-popover .shape-stage rect,
+.apolo-estuche-popover .shape-stage circle,
+.apolo-estuche-popover .shape-stage ellipse,
+.apolo-estuche-popover .shape-stage polygon,
+.apolo-estuche-popover .shape-stage line {
+  vector-effect: non-scaling-stroke;
+}
+
+
+
+
+
+.apolo-favorites-drawer .glyph,
+.apolo-favorite-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.apolo-favorites-drawer .card.is-active .glyph,
+.apolo-favorite-card.is-active .apolo-favorite-glyph {
+  color: var(--accent);
+}
+
+.apolo-favorites-drawer .preview,
+.apolo-favorite-preview {
+  height: 32px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.apolo-favorites-drawer .preview svg,
+.apolo-favorite-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.apolo-favorites-drawer .preview path,
+.apolo-favorites-drawer .preview rect,
+.apolo-favorites-drawer .preview line,
+.apolo-favorite-preview path,
+.apolo-favorite-preview rect,
+.apolo-favorite-preview line {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Minimalist Unified Drag Handle (base rules for all favorite cards) */
+.apolo-favorites-drawer .grip,
+.apolo-favorite-handle-wrap,
+.apolo-favorite-drag-handle,
+.apolo-estuche-popover button.apolo-favorite-drag-handle,
+.apolo-estuche-popover button.grip,
+.apolo-estuche-popover .apolo-favorite-card button.grip,
+.apolo-estuche-popover .apolo-favorite-card button.apolo-favorite-drag-handle,
+.is-mobile .apolo-estuche-popover button.apolo-favorite-drag-handle,
+.is-mobile .apolo-estuche-popover button.grip,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card button.grip,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card button.apolo-favorite-drag-handle,
+.is-tablet .apolo-estuche-popover button.apolo-favorite-drag-handle,
+.is-tablet .apolo-estuche-popover button.grip,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card button.grip,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card button.apolo-favorite-drag-handle {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--apolo-text-faint, var(--faint, #9ca3af));
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0.7;
+  transition: opacity .12s, color .12s;
+}
+
+.apolo-favorite-drag-handle svg,
+.apolo-favorite-drag-handle svg *,
+.apolo-favorites-drawer .grip svg,
+.apolo-favorites-drawer .grip svg * {
+  touch-action: none;
+  pointer-events: none;
+}
+
+.apolo-favorites-drawer .grip:hover,
+.apolo-favorite-drag-handle:hover,
+.apolo-estuche-popover button.apolo-favorite-drag-handle:hover,
+.apolo-estuche-popover button.grip:hover,
+.apolo-estuche-popover .apolo-favorite-card button.grip:hover,
+.apolo-estuche-popover .apolo-favorite-card button.apolo-favorite-drag-handle:hover,
+.is-mobile .apolo-estuche-popover button.apolo-favorite-drag-handle:hover,
+.is-mobile .apolo-estuche-popover button.grip:hover,
+.is-tablet .apolo-estuche-popover button.apolo-favorite-drag-handle:hover,
+.is-tablet .apolo-estuche-popover button.grip:hover {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  opacity: 1;
+  color: var(--apolo-text);
+}
+
+.apolo-favorites-drawer .grip:active,
+.apolo-favorite-drag-handle:active,
+.apolo-favorites-drawer .card.is-dragging .grip {
+  cursor: grabbing;
+  color: var(--text);
+}
+
+/* 1. Drag Handle en tarjetas de lápices / marcadores (aprovecha mejor la altura de 48px) */
+.apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip,
+.apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle {
+  width: 32px;
+  height: 44px;
+  touch-action: none;
+}
+
+.apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip svg,
+.apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle svg,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip svg,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle svg,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.grip svg,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card:not(.shape-card) button.apolo-favorite-drag-handle svg {
+  width: 16px;
+  height: 24px;
+  min-width: 16px;
+  min-height: 24px;
+  flex: 0 0 16px;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* 2. Drag Handle en tarjetas de formas (mantiene posición esquina superior derecha, color gris y tamaño original) */
+.apolo-estuche-popover .shape-card button.grip,
+.apolo-estuche-popover .shape-card button.apolo-favorite-drag-handle,
+.apolo-estuche-popover .apolo-favorite-card.shape-card button.grip,
+.apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 34px;
+  height: 34px;
+  color: var(--apolo-text-faint, var(--faint, #9ca3af));
+  opacity: 0.7;
+  touch-action: none;
+}
+
+.is-mobile .apolo-estuche-popover .shape-card button.grip,
+.is-mobile .apolo-estuche-popover .shape-card button.apolo-favorite-drag-handle,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card.shape-card button.grip,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle,
+.is-tablet .apolo-estuche-popover .shape-card button.grip,
+.is-tablet .apolo-estuche-popover .shape-card button.apolo-favorite-drag-handle,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card.shape-card button.grip,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--apolo-text-faint, var(--faint, #9ca3af));
+  opacity: 0.7;
+  touch-action: none;
+}
+
+.apolo-estuche-popover .shape-card button.grip svg,
+.apolo-estuche-popover .shape-card button.apolo-favorite-drag-handle svg,
+.apolo-estuche-popover .apolo-favorite-card.shape-card button.grip svg,
+.apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle svg,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card.shape-card button.grip svg,
+.is-mobile .apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle svg,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card.shape-card button.grip svg,
+.is-tablet .apolo-estuche-popover .apolo-favorite-card.shape-card button.apolo-favorite-drag-handle svg {
+  width: 13px;
+  height: 17px;
+  min-width: 13px;
+  min-height: 17px;
+  flex: 0 0 13px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.apolo-favorites-drawer .card.is-dragging,
+.apolo-favorite-card.is-dragging {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  cursor: grabbing;
+  z-index: 30;
+}
+.apolo-favorites-drawer .card.is-drag-out,
+.apolo-favorite-card.is-drag-out {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.5);
+  opacity: 0.65;
+  transform: scale(0.96);
+}
+
+/* Estado Vacío */
+.apolo-favorites-drawer .empty,
+.apolo-favorites-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 16px 26px;
+  color: var(--faint);
+  text-align: center;
+}
+.apolo-favorites-drawer .empty .icon,
+.apolo-favorites-empty svg {
+  width: 26px;
+  height: 26px;
+}
+.apolo-favorites-drawer .empty p,
+.apolo-favorites-empty p,
+.apolo-favorites-empty-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.apolo-favorites-drawer .empty p .icon,
+.apolo-favorites-empty p svg,
+.apolo-favorites-empty-text svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -2px;
+}
+
+/* Formulario Nuevo Perfil */
+.apolo-estuche-popover .field,
+.apolo-estuche-popover .apolo-profile-create-form,
+.apolo-favorites-drawer .field,
+.apolo-favorites-drawer .apolo-profile-create-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.apolo-estuche-popover .field:focus-within,
+.apolo-estuche-popover .apolo-profile-create-form:focus-within,
+.apolo-favorites-drawer .field:focus-within,
+.apolo-favorites-drawer .apolo-profile-create-form:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.apolo-estuche-popover .field input.apolo-profile-name-input,
+.apolo-estuche-popover input[type="text"].apolo-profile-name-input,
+.apolo-estuche-popover .apolo-profile-name-input,
+.apolo-favorites-drawer .field input.apolo-profile-name-input,
+.apolo-favorites-drawer input[type="text"].apolo-profile-name-input,
+.apolo-favorites-drawer .apolo-profile-name-input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 14px;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+}
+.apolo-estuche-popover .apolo-profile-name-input::placeholder,
+.apolo-favorites-drawer .apolo-profile-name-input::placeholder {
+  color: var(--faint);
+}
+.apolo-estuche-popover .btn-ok,
+.apolo-estuche-popover .apolo-profile-create-btn,
+.apolo-favorites-drawer .btn-ok,
+.apolo-favorites-drawer .apolo-profile-create-btn {
+  all: unset;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  border: none;
+  box-shadow: none;
+  transition: opacity .15s ease, transform .1s ease;
+}
+.apolo-estuche-popover .btn-ok:hover,
+.apolo-estuche-popover .apolo-profile-create-btn:hover,
+.apolo-favorites-drawer .btn-ok:hover,
+.apolo-favorites-drawer .apolo-profile-create-btn:hover {
+  opacity: 0.9;
+  transform: scale(1.04);
+}
+.apolo-estuche-popover .btn-ok:active,
+.apolo-estuche-popover .apolo-profile-create-btn:active,
+.apolo-favorites-drawer .btn-ok:active,
+.apolo-favorites-drawer .apolo-profile-create-btn:active {
+  transform: scale(0.96);
+}
+.apolo-estuche-popover .apolo-profile-form-actions,
+.apolo-favorites-drawer .apolo-profile-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.apolo-estuche-popover .apolo-profile-cancel-btn,
+.apolo-favorites-drawer .apolo-profile-cancel-btn {
+  all: unset;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  transition: background .12s ease, color .12s ease, transform .1s ease;
+}
+.apolo-estuche-popover .apolo-profile-cancel-btn:hover,
+.apolo-favorites-drawer .apolo-profile-cancel-btn:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+.apolo-estuche-popover .apolo-profile-cancel-btn:active,
+.apolo-favorites-drawer .apolo-profile-cancel-btn:active {
+  transform: scale(0.96);
+}
+
+button.btn-ok,
+button.apolo-profile-create-btn,
+button.apolo-profile-cancel-btn,
+.is-tablet button.btn-ok,
+.is-tablet button.apolo-profile-create-btn,
+.is-tablet button.apolo-profile-cancel-btn,
+.is-mobile button.btn-ok,
+.is-mobile button.apolo-profile-create-btn,
+.is-mobile button.apolo-profile-cancel-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  min-width: 32px;
+  max-width: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  aspect-ratio: 1 / 1;
+}
+
+/* Estado al arrastrar tarjetas */
+.apolo-favorite-card.is-dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+}
+
+.apolo-favorite-card.is-drag-over {
+  border-top: 2px solid var(--accent);
+}
+
+/* =========================================================================
+   Apolo Estuche de Formas (Mockup Compact Refactor)
+   Target: Galaxy Tab S10 with S-Pen & touch priority
+   ========================================================================= */
+
+.apolo-estuche-popover {
+  --bg: var(--apolo-bg, #ffffff);
+  --tx: var(--apolo-text, #1e2330);
+  --mu: var(--apolo-text-muted, #6b7280);
+  --fa: var(--apolo-text-faint, #9ca3af);
+  --ac: var(--apolo-accent, #2f6bff);
+  --as: var(--apolo-accent-subtle, rgba(47, 107, 255, 0.1));
+  --bd: var(--apolo-border, rgba(0, 0, 0, 0.08));
+  --cd: var(--apolo-card, rgba(128, 128, 128, 0.08));
+  --ch: var(--apolo-card-hover, rgba(128, 128, 128, 0.15));
+  --el: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.07);
+}
+
+.theme-dark .apolo-estuche-popover {
+  --bg: var(--apolo-bg, #25272d);
+  --tx: var(--apolo-text, #f3f4f6);
+  --mu: var(--apolo-text-muted, #a1a8b5);
+  --fa: var(--apolo-text-faint, #6f7684);
+  --ac: var(--apolo-accent, #5b8cff);
+  --as: var(--apolo-accent-subtle, rgba(91, 140, 255, 0.16));
+  --bd: var(--apolo-border, rgba(255, 255, 255, 0.09));
+  --cd: var(--apolo-card, rgba(255, 255, 255, 0.055));
+  --ch: var(--apolo-card-hover, rgba(255, 255, 255, 0.11));
+  --el: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+/* 1. Carrusel paginado de formas (5 columnas por página, sin barra de scroll) */
+.apolo-estuche-popover .shape-carousel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  position: relative;
+  z-index: 2;
+}
+
+.apolo-estuche-popover .shape-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  width: 100%;
+}
+.apolo-estuche-popover .shape-carousel::-webkit-scrollbar {
+  display: none;
+}
+.apolo-estuche-popover .shape-carousel.is-single-page {
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+
+.apolo-estuche-popover .shape-page {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.apolo-estuche-popover .shape-slot-empty {
+  display: block;
+  height: 42px;
+}
+
+.apolo-estuche-popover .shape-page button.shape-btn {
+  all: unset;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  height: 42px;
+  min-width: 0;
+  border-radius: 11px;
+  background: var(--apolo-card);
+  border: 1px solid transparent;
+  color: var(--apolo-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.apolo-estuche-popover .shape-page button.shape-btn:hover {
+  background: var(--apolo-card-hover);
+  color: var(--apolo-text);
+}
+.apolo-estuche-popover .shape-page button.shape-btn:focus-visible {
+  outline: 2px solid var(--apolo-accent);
+  outline-offset: -2px;
+}
+/* Solo la forma activa usa el acento azul */
+.apolo-estuche-popover .shape-page button.shape-btn.is-active {
+  background: var(--apolo-accent-subtle);
+  border-color: var(--apolo-accent-light);
+  color: var(--apolo-accent);
+}
+.apolo-estuche-popover .shape-page button.shape-btn svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+}
+
