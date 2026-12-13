@@ -1,22 +1,18 @@
 import type { BoxMetadata, CanvasElement, PageDocument, StrokeStyle } from '../core/types.ts';
-import {
-    LiveSyncClient,
-    type LiveSyncConnectionState,
-} from './LiveSyncClient.ts';
+import type { LiveSyncConnectionState, LiveSyncExtensionContext } from './ApoloLiveSyncApi.ts';
 import { LiveSyncEngine, type ApplyOpResult } from './LiveSyncEngine.ts';
 import {
+    LIVE_SYNC_PROTOCOL_VERSION,
     MAX_LIVE_STROKE_POINTS_CHUNK,
-    type MdSyncMessage,
-    type MdUpdateMessage,
+    validateLiveSyncMessage,
+    type LiveSyncOp,
     type OpBatchMessage,
     type PeerInfo,
     type StrokeLiveMessage,
     type SyncAckedMessage,
     type SyncHelloMessage,
-    type SyncRoleHint,
 } from './LiveSyncProtocol.ts';
 import { RemoteInkOverlay, type AnchorGeometryResolver } from './RemoteInkOverlay.ts';
-import { MarkdownLiveSync, type MarkdownEditorAdapter } from './MarkdownLiveSync.ts';
 
 export interface LiveSyncSessionBridge {
     getDocument(): PageDocument;
@@ -26,36 +22,11 @@ export interface LiveSyncSessionBridge {
     onRoleChanged?: (isWriter: boolean) => void;
 }
 
-export interface LiveSyncSessionStatus {
-    state: LiveSyncConnectionState;
-    noteId: string;
-    notePath: string;
-    peers: readonly PeerInfo[];
-    writerDeviceId: string | null;
-    isWriter: boolean;
-    rttMs: number | null;
-    lastAckedRev: number;
-    markdownSynced: boolean;
-    mdTx: number;
-    mdRx: number;
-    detail?: string;
-}
-
 export interface LiveSyncSessionOptions {
-    /** Pass an existing persistent global `LiveSyncClient` OR provide hub connection options to create one. */
-    client?: LiveSyncClient;
-    hubUrl?: string;
-    token?: string;
-    deviceId: string;
-    deviceName: string;
-    roleHint?: SyncRoleHint;
     noteId: string;
     notePath: string;
+    context: LiveSyncExtensionContext;
     bridge: LiveSyncSessionBridge;
-    markdownAdapter?: MarkdownEditorAdapter | null;
-    syncMarkdown?: boolean;
-    onStatusChange?: (status: LiveSyncSessionStatus) => void;
-    webSocketFactory?: (url: string) => WebSocket;
 }
 
 function round4(n: number): number {
@@ -63,20 +34,17 @@ function round4(n: number): number {
 }
 
 /**
- * Coordinates a live multi-device editing session (ink + boxes + Markdown CRDT + Single-Writer lease)
- * for a single note (`noteId`) over a shared persistent `LiveSyncClient` (or a dedicated one).
+ * Ink & Box CRDT Live Sync session for a single note, layered on top of the
+ * standalone `apolo-live-sync` plugin's extension channel (`apolo-canvas`).
  */
 export class LiveSyncSession {
     readonly noteId: string;
     readonly notePath: string;
     readonly engine: LiveSyncEngine;
     readonly overlay: RemoteInkOverlay;
-    readonly client: LiveSyncClient;
-    readonly markdown: MarkdownLiveSync | null;
-    private readonly ownsClient: boolean;
-    private readonly roleHint: SyncRoleHint;
+    private ctx: LiveSyncExtensionContext;
     private readonly bridge: LiveSyncSessionBridge;
-    private readonly onStatusChange?: (status: LiveSyncSessionStatus) => void;
+    private seq = 0;
     private lastLiveSendAt = 0;
     private pendingLiveStrokeId = '';
     private pendingLiveBlockId = '';
@@ -84,7 +52,6 @@ export class LiveSyncSession {
     private pendingLiveStyle: StrokeStyle | null = null;
     private pendingLivePoints: number[] = [];
     private liveFlushTimer: ReturnType<typeof setTimeout> | null = null;
-    private statusDetail?: string;
     private lastAckedRev = 0;
     private localSaveRev = 0;
     private lastWriterFlag: boolean | null = null;
@@ -92,149 +59,97 @@ export class LiveSyncSession {
     constructor(options: LiveSyncSessionOptions) {
         this.noteId = options.noteId;
         this.notePath = options.notePath;
+        this.ctx = options.context;
         this.bridge = options.bridge;
-        this.onStatusChange = options.onStatusChange;
-        this.roleHint = options.roleHint ?? 'collaborator';
 
-        this.engine = new LiveSyncEngine(options.deviceId, options.noteId);
+        this.engine = new LiveSyncEngine(options.context.deviceId, options.noteId);
         this.engine.seedFromDocument(options.bridge.getDocument());
         this.overlay = new RemoteInkOverlay();
-
-        if (options.client) {
-            this.client = options.client;
-            this.ownsClient = false;
-        } else {
-            this.client = new LiveSyncClient({
-                hubUrl: options.hubUrl ?? '',
-                token: options.token ?? '',
-                deviceId: options.deviceId,
-                deviceName: options.deviceName,
-                roleHint: this.roleHint,
-                noteId: options.noteId,
-                notePath: options.notePath,
-                webSocketFactory: options.webSocketFactory,
-            });
-            this.ownsClient = true;
-        }
-
-        if (options.markdownAdapter && options.syncMarkdown !== false) {
-            this.markdown = new MarkdownLiveSync(options.markdownAdapter, {
-                onSendSync: (phase, payloadB64, targetDeviceId) => {
-                    this.client.sendMdSync(phase, payloadB64, targetDeviceId);
-                },
-                onSendUpdate: (updateB64) => {
-                    this.client.sendMdUpdate(updateB64);
-                },
-            });
-        } else {
-            this.markdown = null;
-        }
-
-        this.client.setCallbacks({
-            onStateChange: (state, detail) => {
-                this.statusDetail = detail;
-                if (state !== 'connected') {
-                    this.overlay.clear();
-                    this.bridge.requestLiveRepaint();
-                    this.notifyRoleIfChanged(false);
-                }
-                this.emitStatus();
-            },
-            onRoomState: (_noteId, _peers, _writerDeviceId, mdSeedDeviceId) => {
-                const isWriter = this.client.isWriter;
-                const isMdSeed = this.client.isMdSeedAuthority;
-                this.notifyRoleIfChanged(isWriter);
-                this.engine.seedFromDocument(this.bridge.getDocument());
-                this.client.sendSyncHello(this.engine.buildHello());
-                this.markdown?.syncRole(isMdSeed, mdSeedDeviceId);
-                this.emitStatus();
-            },
-            onPeersChange: (_peers, event, peer, _writerDeviceId, mdSeedDeviceId) => {
-                const isWriter = this.client.isWriter;
-                const isMdSeed = this.client.isMdSeedAuthority;
-                this.notifyRoleIfChanged(isWriter);
-                if (event === 'join') {
-                    this.client.sendSyncHello(this.engine.buildHello(peer.deviceId));
-                } else if (event === 'leave') {
-                    if (this.overlay.clearPeer(peer.deviceId)) {
-                        this.bridge.requestLiveRepaint();
-                    }
-                    this.markdown?.syncRole(isMdSeed, mdSeedDeviceId);
-                }
-                this.emitStatus();
-            },
-            onStrokeLive: (msg: StrokeLiveMessage) => {
-                if (this.overlay.ingest(msg)) {
-                    this.bridge.requestLiveRepaint();
-                }
-            },
-            onOpBatch: (msg: OpBatchMessage) => {
-                this.handleIncomingOpBatch(msg);
-            },
-            onSyncHello: (msg: SyncHelloMessage) => {
-                this.handleIncomingHello(msg);
-            },
-            onSyncAcked: (msg: SyncAckedMessage) => {
-                if (msg.rev > this.lastAckedRev) {
-                    this.lastAckedRev = msg.rev;
-                    this.emitStatus();
-                }
-            },
-            onMdSync: (msg: MdSyncMessage) => {
-                this.markdown?.handleIncomingSync(msg.phase, msg.payloadB64, msg.deviceId, this.client.isMdSeedAuthority);
-                this.emitStatus();
-            },
-            onMdUpdate: (msg: MdUpdateMessage) => {
-                this.markdown?.handleIncomingUpdate(msg.updateB64);
-            },
-            onRttSample: () => {
-                this.emitStatus();
-            },
-        });
     }
 
     get isConnected(): boolean {
-        return this.client.connectionState === 'connected';
+        return this.ctx.isConnected;
     }
 
-    /** True when this device is the designated Single-Writer for the active room (or disconnected/solo). */
     get isWriter(): boolean {
-        if (this.client.connectionState !== 'connected') return true;
-        return this.client.isWriter;
+        if (!this.ctx.isConnected) return true;
+        return this.ctx.isWriter;
     }
 
-    /** Collaborators connected alongside an active Writer pause vault writes to prevent Syncthing conflicts. */
     get shouldSuppressVaultWrites(): boolean {
-        return this.client.connectionState === 'connected'
-            && this.client.currentWriterDeviceId !== null
-            && !this.client.isWriter;
+        return this.ctx.shouldSuppressVaultWrites;
     }
 
-    getStatus(): LiveSyncSessionStatus {
-        return {
-            state: this.client.connectionState,
-            noteId: this.noteId,
-            notePath: this.notePath,
-            peers: this.client.currentPeers,
-            writerDeviceId: this.client.currentWriterDeviceId,
-            isWriter: this.isWriter,
-            rttMs: this.client.rttMs,
-            lastAckedRev: this.lastAckedRev,
-            markdownSynced: this.markdown ? this.markdown.isSeeded : false,
-            mdTx: this.markdown ? this.markdown.stats.tx : 0,
-            mdRx: this.markdown ? this.markdown.stats.rx : 0,
-            detail: this.statusDetail,
-        };
+    get lastAckedRevision(): number {
+        return this.lastAckedRev;
     }
 
-    start(): void {
-        if (this.ownsClient) {
-            this.client.connect();
-        } else {
-            this.client.joinRoom(this.noteId, this.notePath, this.roleHint);
-            if (this.client.connectionState !== 'connected' && this.client.connectionState !== 'connecting') {
-                this.client.connect();
+    updateContext(ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+    }
+
+    handleConnectionStateChange(state: LiveSyncConnectionState, ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+        if (state !== 'connected') {
+            this.overlay.clear();
+            this.bridge.requestLiveRepaint();
+            this.notifyRoleIfChanged(false);
+        }
+    }
+
+    handleRoomState(ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+        this.notifyRoleIfChanged(this.isWriter);
+        this.engine.seedFromDocument(this.bridge.getDocument());
+        this.sendInkPayload(this.engine.buildHello());
+    }
+
+    handlePeersChange(event: 'join' | 'leave', peer: PeerInfo, ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+        this.notifyRoleIfChanged(this.isWriter);
+        if (event === 'join') {
+            this.sendInkPayload(this.engine.buildHello(peer.deviceId), peer.deviceId);
+        } else if (event === 'leave') {
+            if (this.overlay.clearPeer(peer.deviceId)) {
+                this.bridge.requestLiveRepaint();
             }
+        }
+    }
+
+    handleRoleChange(isWriter: boolean, ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+        this.notifyRoleIfChanged(isWriter);
+    }
+
+    handleIncomingMessage(payload: unknown, ctx: LiveSyncExtensionContext): void {
+        this.ctx = ctx;
+        const msg = validateLiveSyncMessage(payload);
+        if (!msg) return;
+
+        switch (msg.type) {
+            case 'stroke:live':
+                if (msg.noteId !== this.noteId) return;
+                if (this.overlay.ingest(msg)) {
+                    this.bridge.requestLiveRepaint();
+                }
+                break;
+
+            case 'op:batch':
+                if (msg.noteId !== this.noteId) return;
+                this.handleIncomingOpBatch(msg);
+                break;
+
+            case 'sync:hello':
+                if (msg.noteId !== this.noteId) return;
+                this.handleIncomingHello(msg);
+                break;
+
+            case 'sync:acked':
+                if (msg.noteId !== this.noteId) return;
+                if (msg.rev > this.lastAckedRev) {
+                    this.lastAckedRev = msg.rev;
+                }
+                break;
         }
     }
 
@@ -242,26 +157,26 @@ export class LiveSyncSession {
         this.clearLiveFlushTimer();
         this.pendingLivePoints.length = 0;
         this.overlay.clear();
-        this.markdown?.destroy();
-        if (this.ownsClient) {
-            this.client.disconnect();
-        } else {
-            this.client.leaveRoom();
-            this.client.setCallbacks({});
-        }
         this.bridge.requestLiveRepaint();
     }
 
     claimWriterRole(): void {
-        this.client.claimWriter();
+        this.ctx.claimWriter();
     }
 
     notifyWriterPersisted(): void {
-        if (!this.isConnected || !this.client.isWriter) return;
+        if (!this.isConnected || !this.ctx.isWriter) return;
         this.localSaveRev += 1;
         this.lastAckedRev = this.localSaveRev;
-        this.client.sendSyncAcked(this.localSaveRev);
-        this.emitStatus();
+        const msg: SyncAckedMessage = {
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'sync:acked',
+            noteId: this.noteId,
+            deviceId: this.ctx.deviceId,
+            rev: this.localSaveRev,
+            savedAt: Date.now(),
+        };
+        this.sendInkPayload(msg);
     }
 
     paintRemoteOverlay(
@@ -271,10 +186,6 @@ export class LiveSyncSession {
         this.overlay.paint(ctx, resolveGeometry, this.bridge.getFocusedBoxId());
     }
 
-    /**
-     * Streams local in-flight stroke points (normalized to block coordinates, rounded to 4 decimals)
-     * with ~8ms throttling (~120Hz) for symmetric low latency in both directions.
-     */
     emitLocalStrokeLive(
         phase: 'start' | 'move' | 'end' | 'cancel',
         strokeId: string,
@@ -283,18 +194,11 @@ export class LiveSyncSession {
         style: StrokeStyle,
         normalizedPoints: number[],
     ): void {
-        if (this.client.connectionState !== 'connected') return;
+        if (!this.ctx.isConnected) return;
 
         if (phase === 'end' || phase === 'cancel') {
             this.flushPendingLivePoints();
-            this.client.sendStrokeLive({
-                strokeId,
-                blockId,
-                anchorText,
-                phase,
-                style,
-                points: [],
-            });
+            this.sendStrokeLive({ strokeId, blockId, anchorText, phase, style, points: [] });
             this.pendingLiveStrokeId = '';
             return;
         }
@@ -313,7 +217,7 @@ export class LiveSyncSession {
             this.pendingLiveBlockId = blockId;
             this.pendingLiveAnchorText = anchorText;
             this.pendingLiveStyle = { ...style };
-            this.client.sendStrokeLive({
+            this.sendStrokeLive({
                 strokeId,
                 blockId,
                 anchorText,
@@ -348,7 +252,7 @@ export class LiveSyncSession {
 
     emitLocalElementUpsert(element: CanvasElement, prevElement: CanvasElement | null = null): void {
         const op = this.engine.createUpsertOp(element, prevElement, true);
-        this.client.sendOpBatch([op]);
+        this.sendOpBatch([op]);
     }
 
     emitLocalElementsDiff(
@@ -357,13 +261,13 @@ export class LiveSyncSession {
     ): void {
         const ops = this.engine.diffElementsToOps(beforeElements, afterElements, true);
         if (ops.length > 0) {
-            this.client.sendOpBatch(ops);
+            this.sendOpBatch(ops);
         }
     }
 
     emitLocalBoxMeta(boxId: string, meta: BoxMetadata, prevMeta: BoxMetadata | null = null): void {
         const op = this.engine.createBoxMetaOp(boxId, meta, prevMeta, true);
-        this.client.sendOpBatch([op]);
+        this.sendOpBatch([op]);
     }
 
     performLocalUndo(): boolean {
@@ -372,7 +276,7 @@ export class LiveSyncSession {
         const { ops, results } = this.engine.applyLocalUndo(doc);
         if (ops.length === 0) return false;
         this.bridge.applyRemoteMutations(results, !this.shouldSuppressVaultWrites);
-        this.client.sendOpBatch(ops);
+        this.sendOpBatch(ops);
         return true;
     }
 
@@ -382,8 +286,39 @@ export class LiveSyncSession {
         const { ops, results } = this.engine.applyLocalRedo(doc);
         if (ops.length === 0) return false;
         this.bridge.applyRemoteMutations(results, !this.shouldSuppressVaultWrites);
-        this.client.sendOpBatch(ops);
+        this.sendOpBatch(ops);
         return true;
+    }
+
+    private sendStrokeLive(msg: Omit<StrokeLiveMessage, 'v' | 'type' | 'noteId' | 'deviceId' | 'seq'>): void {
+        if (!this.ctx.isConnected) return;
+        const full: StrokeLiveMessage = {
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'stroke:live',
+            noteId: this.noteId,
+            deviceId: this.ctx.deviceId,
+            seq: ++this.seq,
+            ...msg,
+        };
+        this.sendInkPayload(full);
+    }
+
+    private sendOpBatch(ops: LiveSyncOp[], targetDeviceId?: string): void {
+        if (ops.length === 0) return;
+        const msg: OpBatchMessage = {
+            v: LIVE_SYNC_PROTOCOL_VERSION,
+            type: 'op:batch',
+            noteId: this.noteId,
+            deviceId: this.ctx.deviceId,
+            seq: ++this.seq,
+            ...(targetDeviceId ? { targetDeviceId } : {}),
+            ops,
+        };
+        this.sendInkPayload(msg, targetDeviceId, !targetDeviceId);
+    }
+
+    private sendInkPayload(payload: unknown, targetDeviceId?: string, queueIfOffline = false): void {
+        this.ctx.send(payload, targetDeviceId, queueIfOffline);
     }
 
     private handleIncomingOpBatch(msg: OpBatchMessage): void {
@@ -402,8 +337,7 @@ export class LiveSyncSession {
         }
 
         if (applied.length > 0) {
-            // Only the designated Single-Writer persists incoming remote ink to disk (zero Syncthing conflicts)
-            this.bridge.applyRemoteMutations(applied, this.client.isWriter);
+            this.bridge.applyRemoteMutations(applied, this.ctx.isWriter);
         } else if (clearedOverlay) {
             this.bridge.requestLiveRepaint();
         }
@@ -415,7 +349,7 @@ export class LiveSyncSession {
         if (diffOps.length > 0) {
             const chunkSize = 200;
             for (let i = 0; i < diffOps.length; i += chunkSize) {
-                this.client.sendOpBatch(diffOps.slice(i, i + chunkSize), hello.deviceId);
+                this.sendOpBatch(diffOps.slice(i, i + chunkSize), hello.deviceId);
             }
         }
     }
@@ -426,7 +360,7 @@ export class LiveSyncSession {
             return;
         }
         const chunk = this.pendingLivePoints.splice(0, MAX_LIVE_STROKE_POINTS_CHUNK);
-        this.client.sendStrokeLive({
+        this.sendStrokeLive({
             strokeId: this.pendingLiveStrokeId,
             blockId: this.pendingLiveBlockId,
             anchorText: this.pendingLiveAnchorText,
@@ -452,9 +386,5 @@ export class LiveSyncSession {
             this.lastWriterFlag = isWriter;
             this.bridge.onRoleChanged?.(isWriter);
         }
-    }
-
-    private emitStatus(): void {
-        this.onStatusChange?.(this.getStatus());
     }
 }

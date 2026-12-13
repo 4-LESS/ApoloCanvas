@@ -53,9 +53,8 @@ export interface SettingsFavoritesPort {
 }
 
 export interface SettingsLiveSyncPort {
-    connectGlobalLiveSync(showNotice?: boolean): void;
-    disconnectGlobalLiveSync(showNotice?: boolean): void;
-    copyLiveSyncPairingLink(): Promise<void>;
+    readonly isExtensionAttached: boolean;
+    readonly isConnected: boolean;
 }
 
 export interface SettingsHost extends ColorPaletteHost {

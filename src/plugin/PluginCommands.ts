@@ -3,8 +3,6 @@ import { BUILD, buildLabel } from '../diagnostics/BuildInfo.ts';
 import { createTabletScenes } from '../diagnostics/TabletScenes.ts';
 import { DiagnosticsModal } from '../ui/DiagnosticsModal.ts';
 import { MarkdownView, Notice, Plugin } from 'obsidian';
-import { LiveSyncClient } from '../sync/LiveSyncClient.ts';
-import { LiveSyncSession } from '../sync/LiveSyncSession.ts';
 import { openLocalGraph } from '../ui/LinkSuggestModal.ts';
 import type { ApoloCanvasSettings } from '../main.ts';
 import { runLegacyBundleMigration, runOrphanAssetCleanup, type MigrationHost } from './PluginMigrations.ts';
@@ -29,18 +27,12 @@ interface CommandHost extends MigrationHost {
     manifest: Plugin['manifest'];
     readonly settings: ApoloCanvasSettings;
     readonly mountedFilePath: string;
-    readonly liveSyncClient: LiveSyncClient | null;
-    readonly liveSyncSession: LiveSyncSession | null;
     favorites: FavoriteOperations;
     setPenInput(value: boolean): void;
     setMouseDrawing(value: boolean): void;
     saveSettings(): Promise<void>;
     saveNow(path?: string): Promise<void>;
     reviewLocalInk(): Promise<void>;
-    disconnectGlobalLiveSync(silent: boolean): void;
-    connectGlobalLiveSync(silent: boolean): void;
-    copyLiveSyncPairingLink(): Promise<void>;
-    showLiveSyncStatusNotice(): void;
 }
 
 export function registerPluginCommands(host: CommandHost): void {
@@ -251,48 +243,5 @@ export function registerPluginCommands(host: CommandHost): void {
         id: 'apolo-redo',
         name: 'Rehacer',
         callback: () => host.controller?.redo(),
-    });
-
-    host.addCommand({
-        id: 'apolo-live-sync-connect',
-        name: 'Live Sync (Tailscale) · Conectar / Desconectar (global)',
-        callback: () => {
-            if (host.liveSyncClient) {
-                host.disconnectGlobalLiveSync(false);
-            } else {
-                host.connectGlobalLiveSync(false);
-            }
-        },
-    });
-
-    host.addCommand({
-        id: 'apolo-live-sync-disconnect',
-        name: 'Live Sync (Tailscale) · Desconectar',
-        callback: () => host.disconnectGlobalLiveSync(false),
-    });
-
-    host.addCommand({
-        id: 'apolo-live-sync-claim-writer',
-        name: 'Live Sync (Tailscale) · Reclamar rol de Escritor en esta nota',
-        callback: () => {
-            if (!host.liveSyncSession?.isConnected) {
-                new Notice('Live Sync: no hay sesión conectada en esta nota.');
-                return;
-            }
-            host.liveSyncSession.claimWriterRole();
-            new Notice('Live Sync: rol de Escritor solicitado para este dispositivo.');
-        },
-    });
-
-    host.addCommand({
-        id: 'apolo-live-sync-copy-pair',
-        name: 'Live Sync (Tailscale) · Copiar enlace de emparejamiento (1 clic)',
-        callback: () => { void host.copyLiveSyncPairingLink(); },
-    });
-
-    host.addCommand({
-        id: 'apolo-live-sync-status',
-        name: 'Live Sync (Tailscale) · Ver estado, rol y RTT',
-        callback: () => host.showLiveSyncStatusNotice(),
     });
 }

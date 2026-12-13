@@ -764,21 +764,21 @@ export class DocumentSession {
     }
 
     canUndo(): boolean {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+        if (this.liveSync && this.liveSync.isConnected) {
             return this.liveSync.engine.canLocalUndo;
         }
         return this.history.canUndo();
     }
 
     canRedo(): boolean {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+        if (this.liveSync && this.liveSync.isConnected) {
             return this.liveSync.engine.canLocalRedo;
         }
         return this.history.canRedo();
     }
 
     performUndo(host: DocumentSessionHost): void {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+        if (this.liveSync && this.liveSync.isConnected) {
             if (this.liveSync.performLocalUndo()) {
                 this.persistSoon(host);
                 host.showToast('Deshecho');
@@ -816,7 +816,7 @@ export class DocumentSession {
     }
 
     performRedo(host: DocumentSessionHost): void {
-        if (this.liveSync && this.liveSync.client.connectionState === 'connected') {
+        if (this.liveSync && this.liveSync.isConnected) {
             if (this.liveSync.performLocalRedo()) {
                 this.persistSoon(host);
                 host.showToast('Rehecho');

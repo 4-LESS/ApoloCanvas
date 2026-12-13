@@ -14,9 +14,6 @@ import { InkRecoveryModal } from './ui/InkRecoveryModal.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from './io/PersistenceQueue.ts';
 import { DEFAULT_CENTRAL_ASSETS_DIR, ensureCentralAssetsNoMedia, normalizeCentralAssetsDir, splitNotePath, syncVaultUserIgnoreFilter } from './io/ApnoteBundle.ts';
 import { EditorView } from '@codemirror/view';
-import { isValidHubUrl, loadLocalLiveSyncConfig, saveLocalLiveSyncConfig } from './sync/LiveSyncConfig.ts';
-
-import { createMarkdownLiveSyncExtension, type MarkdownLiveSync } from './sync/MarkdownLiveSync.ts';
 import { ApnoteWorkspaceCoordinator } from './io/ApnoteWorkspace.ts';
 import { createDotsIcon, DEFAULT_FAVORITES } from './ui/theme.ts';
 import { openLocalGraph } from './ui/LinkSuggestModal.ts';
@@ -106,7 +103,6 @@ export default class ApoloCanvasPlugin extends Plugin {
         controller: () => this.controller,
         mountedMode: () => this.mountedMode,
         mountedFilePath: () => this.mountedFilePath,
-        addStatusBarItem: () => this.addStatusBarItem(),
     });
     private recoveryModal: InkRecoveryModal | null = null;
     private readonly failedSaves = new Map<string, Notice>();
@@ -565,18 +561,12 @@ export default class ApoloCanvasPlugin extends Plugin {
             get apnoteWorkspace() { return plugin.apnoteWorkspace; },
             get settings() { return plugin.settings; },
             get mountedFilePath() { return plugin.mountedFilePath; },
-            get liveSyncClient() { return plugin.liveSync.liveSyncClient; },
-            get liveSyncSession() { return plugin.liveSync.liveSyncSession; },
             addCommand: this.addCommand.bind(this),
             setPenInput: this.setPenInput.bind(this),
             setMouseDrawing: this.setMouseDrawing.bind(this),
             saveSettings: this.saveSettings.bind(this),
             saveNow: this.saveNow.bind(this),
             reviewLocalInk: this.reviewLocalInk.bind(this),
-            disconnectGlobalLiveSync: this.liveSync.disconnectGlobalLiveSync.bind(this.liveSync),
-            connectGlobalLiveSync: this.liveSync.connectGlobalLiveSync.bind(this.liveSync),
-            copyLiveSyncPairingLink: this.liveSync.copyLiveSyncPairingLink.bind(this.liveSync),
-            showLiveSyncStatusNotice: this.liveSync.showLiveSyncStatusNotice.bind(this.liveSync),
         });
 
         this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
@@ -601,42 +591,13 @@ export default class ApoloCanvasPlugin extends Plugin {
             if (document.visibilityState === 'hidden') flushOnHide();
         });
 
-        this.registerEditorExtension(createMarkdownLiveSyncExtension((cmView): MarkdownLiveSync | null => {
-            if (!this.liveSync.liveSyncSession?.markdown) return null;
-            if (this.liveSync.liveSyncViewCm === cmView) {
-                return this.liveSync.liveSyncSession.markdown;
-            }
-            const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-            const activeCm = (activeView?.editor as any)?.cm as EditorView | undefined;
-            if (activeView?.file?.path === this.mountedFilePath && activeCm === cmView) {
-                this.liveSync.liveSyncViewCm = cmView;
-                return this.liveSync.liveSyncSession.markdown;
-            }
-            return null;
-        }));
-
-        this.registerObsidianProtocolHandler('apolo-live-sync', (params) => {
-            const hub = typeof params.hub === 'string' ? params.hub.trim() : '';
-            const token = typeof params.token === 'string' ? params.token.trim() : '';
-            if (!isValidHubUrl(hub) || !token) {
-                new Notice('Live Sync: enlace de emparejamiento inválido.');
-                return;
-            }
-            saveLocalLiveSyncConfig({ hubUrl: hub, token, autoConnect: true });
-            new Notice('Live Sync emparejado. Conectando globalmente...');
-            this.liveSync.connectGlobalLiveSync(true);
-        });
-
         this.registerDomEvent(window, 'keydown', this.onKeyDown, true);
-        const initialLiveCfg = loadLocalLiveSyncConfig();
-        if (initialLiveCfg.autoConnect && isValidHubUrl(initialLiveCfg.hubUrl) && initialLiveCfg.token) {
-            this.liveSync.connectGlobalLiveSync(true);
-        }
+        this.liveSync.start();
         console.log('[ApoloCanvas] Ready: S-Pen input, editor overlay and .apnote satellite persistence enabled.');
     }
 
     onunload(): void {
-        this.liveSync.disconnectGlobalLiveSync(true);
+        this.liveSync.destroy();
         this.recoveryModal?.close();
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
@@ -1080,7 +1041,7 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.apnoteWorkspace?.scheduleCloaking();
 
         const activeEntry = this.activeLeaf ? this.leafControllers.get(this.activeLeaf) : null;
-        if (activeEntry && activeEntry.mode === 'source' && this.liveSync.liveSyncClient && activeEntry.view.file) {
+        if (activeEntry && activeEntry.mode === 'source' && this.liveSync.isExtensionAttached && activeEntry.view.file) {
             if (prevActiveLeaf !== this.activeLeaf || this.liveSync.liveSyncSession?.notePath !== activeEntry.filePath) {
                 void this.liveSync.bindActiveNoteToLiveSync(activeEntry.view, activeEntry.view.file);
             }

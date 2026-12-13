@@ -1,4 +1,4 @@
-import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { App, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, ToolbarSlot } from '../../core/types.ts';
 import {
     DEFAULT_CENTRAL_ASSETS_DIR,
@@ -6,11 +6,6 @@ import {
     normalizeCentralAssetsDir,
     syncVaultUserIgnoreFilter,
 } from '../../io/ApnoteBundle.ts';
-import {
-    loadLocalLiveSyncConfig,
-    parsePairingInput,
-    saveLocalLiveSyncConfig,
-} from '../../sync/LiveSyncConfig.ts';
 import { ColorPaletteManager } from './ColorPaletteManager.ts';
 import type { SettingsHost } from './SettingsHost.ts';
 
@@ -350,96 +345,15 @@ export class ApoloCanvasSettingsTab extends PluginSettingTab {
                     );
                 }));
 
-        containerEl.createEl('h3', { text: 'Live Sync sobre Tailscale (Global · Tinta + Markdown)' });
+        containerEl.createEl('h3', { text: 'Live Sync (Plugin independiente)' });
+        const syncStatusText = this.host.liveSync.isExtensionAttached
+            ? (this.host.liveSync.isConnected
+                ? 'Conectado a través del plugin Apolo Live Sync. La tinta y cajas de Apolo Canvas se sincronizan automáticamente.'
+                : 'Plugin Apolo Live Sync detectado (en espera de conexión). Configúralo en Ajustes → Apolo Live Sync.')
+            : 'Live Sync ahora vive en el plugin independiente «Apolo Live Sync». Actívalo para sincronizar tinta, cajas y Markdown en vivo entre PC y tablet.';
         containerEl.createEl('p', {
-            text: 'Configuración local por dispositivo (localStorage). Nunca se guarda en data.json ni se sincroniza por Syncthing.',
+            text: syncStatusText,
             cls: 'setting-item-description',
         });
-
-        const liveCfg = loadLocalLiveSyncConfig();
-
-        new Setting(containerEl)
-            .setName('Conexión global permanente')
-            .setDesc('Se conecta automáticamente al abrir Obsidian y cambia de sala al instante cuando cambias de nota.')
-            .addToggle(toggle => toggle
-                .setValue(liveCfg.autoConnect)
-                .onChange(value => {
-                    saveLocalLiveSyncConfig({ autoConnect: value });
-                    if (value) this.host.liveSync.connectGlobalLiveSync(false);
-                    else this.host.liveSync.disconnectGlobalLiveSync(false);
-                }));
-
-        new Setting(containerEl)
-            .setName('Sincronizar texto Markdown en vivo (Yjs)')
-            .setDesc('Transmite cada tecla e inserción de cajas en tiempo real por el mismo WebSocket de Tailscale.')
-            .addToggle(toggle => toggle
-                .setValue(liveCfg.syncMarkdown)
-                .onChange(value => {
-                    saveLocalLiveSyncConfig({ syncMarkdown: value });
-                }));
-
-        new Setting(containerEl)
-            .setName('Preferir rol de Escritor (evita conflictos Syncthing)')
-            .setDesc('Solo el Escritor (recomendado: PC) persiste tinta y Markdown al vault durante la sesión; los demás colaboran sin generar archivos .sync-conflict.')
-            .addToggle(toggle => toggle
-                .setValue(liveCfg.preferWriter)
-                .onChange(value => {
-                    saveLocalLiveSyncConfig({ preferWriter: value });
-                }));
-
-        let pairPasteValue = '';
-        new Setting(containerEl)
-            .setName('Emparejamiento en 1 paso')
-            .setDesc('Pega el enlace obsidian://apolo-live-sync?... o cópialo desde el PC para configurar otro dispositivo.')
-            .addText(text => text
-                .setPlaceholder('obsidian://apolo-live-sync?hub=...&token=...')
-                .onChange(v => { pairPasteValue = v; }))
-            .addButton(btn => btn
-                .setButtonText('Aplicar')
-                .onClick(() => {
-                    const parsed = parsePairingInput(pairPasteValue);
-                    if (!parsed) {
-                        new Notice('Enlace de emparejamiento inválido.');
-                        return;
-                    }
-                    saveLocalLiveSyncConfig({ hubUrl: parsed.hubUrl, token: parsed.token, autoConnect: true });
-                    this.host.liveSync.connectGlobalLiveSync(false);
-                    this.display();
-                }))
-            .addButton(btn => btn
-                .setButtonText('Copiar enlace')
-                .onClick(() => { void this.host.liveSync.copyLiveSyncPairingLink(); }));
-
-        new Setting(containerEl)
-            .setName('URL del Hub WebSocket')
-            .setDesc('Recomendado con TLS: wss://aless.taild96df4.ts.net/apolo-sync')
-            .addText(text => text
-                .setPlaceholder('wss://aless.taild96df4.ts.net/apolo-sync')
-                .setValue(liveCfg.hubUrl)
-                .onChange(value => {
-                    saveLocalLiveSyncConfig({ hubUrl: value });
-                }));
-
-        new Setting(containerEl)
-            .setName('Token de sesión del Hub')
-            .setDesc('Debe coincidir en todos los dispositivos conectados al mismo Hub.')
-            .addText(text => {
-                text.inputEl.type = 'password';
-                text.setPlaceholder('Token secreto del Hub')
-                    .setValue(liveCfg.token)
-                    .onChange(value => {
-                        saveLocalLiveSyncConfig({ token: value });
-                    });
-            });
-
-        new Setting(containerEl)
-            .setName('Nombre de este dispositivo')
-            .setDesc(`Identificador local: ${liveCfg.deviceId}`)
-            .addText(text => text
-                .setPlaceholder('Galaxy Tab S10 / PC Windows')
-                .setValue(liveCfg.deviceName)
-                .onChange(value => {
-                    saveLocalLiveSyncConfig({ deviceName: value });
-                }));
     }
 }

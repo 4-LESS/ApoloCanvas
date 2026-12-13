@@ -4,8 +4,8 @@
   "version": "0.3.0",
   "milestone": "3.7.0",
   "minAppVersion": "1.5.0",
-  "description": "Tinta y diagramas con S-Pen. Fase 3 · Arquitectura modular y Live Sync Tailscale.",
+  "description": "Tinta y diagramas con S-Pen. Fase 3 · Arquitectura modular y colaboración opcional con Apolo Live Sync.",
   "author": "Apolo Canvas contributors",
   "isDesktopOnly": false,
-  "build": "577f7ad08131"
+  "build": "d57031378f70"
 }
