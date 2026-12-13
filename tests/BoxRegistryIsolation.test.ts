@@ -5,6 +5,7 @@ import { BoxRegistry, BoxRegistryManager } from '../src/core/BoxRegistry.ts';
 import {
     ApoloSpaceSyncController,
     apoloSpaceField,
+    configureBoxRegistryLeaseAcquirer,
     configureBoxRegistryResolver,
 } from '../src/editor/ApoloSpaceExtension.ts';
 import type { App, TFile } from 'obsidian';
@@ -270,10 +271,12 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
         await queue.flush(fileA.path);
         await queue.flush(fileB.path);
 
-        // Reload into a fresh manager and confirm each note hydrates ONLY its own registry
+        // Reload into a fresh manager with active leases and confirm each note hydrates ONLY its own registry
         const freshManager = new BoxRegistryManager();
         const freshQueue = new PersistenceQueue(app, 20);
         freshQueue.setBoxRegistries(freshManager);
+        const freshLeaseA = freshManager.acquire(fileA);
+        const freshLeaseB = freshManager.acquire(fileB);
 
         await freshQueue.loadDocumentForNote(fileA);
         await freshQueue.loadDocumentForNote(fileB);
@@ -289,8 +292,117 @@ describe('BoxRegistry Isolation (Phase 3D.1)', () => {
 
         leaseA.release();
         leaseB.release();
-        freshManager.clear();
+        freshLeaseA.release();
+        freshLeaseB.release();
         assert.equal(manager.activeDocumentCount, 0);
         assert.equal(freshManager.activeDocumentCount, 0);
+    });
+
+    it('3D.8: keeps BoxRegistry alive while CM6 editor view holds a lease even after controller releases, and disposes on last view close', async () => {
+        const manager = new BoxRegistryManager();
+        const notePathField = StateField.define<string>({
+            create: () => '',
+            update: (val) => val,
+        });
+
+        configureBoxRegistryResolver((state) => {
+            const p = state.field(notePathField, false);
+            return p ? manager.peek(p) : null;
+        });
+        configureBoxRegistryLeaseAcquirer((state) => {
+            const p = state.field(notePathField, false);
+            return p ? manager.acquire(p) : null;
+        });
+
+        try {
+            const stateA = EditorState.create({
+                doc: '<div class="apolo-space" data-apolo-space="x" style="height:200px;"></div>',
+                extensions: [notePathField.init(() => 'A.md'), apoloSpaceField],
+            });
+            let editorDispatches = 0;
+            const editorSync = new ApoloSpaceSyncController({
+                dom: { isConnected: true },
+                state: stateA,
+                viewport: { from: 0, to: 64 },
+                dispatch: () => { editorDispatches++; },
+            } as any);
+
+            const controllerLease = manager.acquire('A.md');
+            assert.equal(manager.getRefCount('A.md'), 2);
+
+            controllerLease.registry.setHeight('x', 480);
+            await new Promise((r) => setTimeout(r, 25));
+            assert.equal(editorDispatches, 1);
+
+            // Controller destroyed while CM6 editor view is still mounted
+            controllerLease.release();
+            assert.equal(manager.getRefCount('A.md'), 1);
+            assert.equal(manager.peek('A.md')?.getHeight('x'), 480);
+
+            // Further updates still reach the live CM6 editor view
+            manager.peek('A.md')!.setHeight('x', 520);
+            await new Promise((r) => setTimeout(r, 25));
+            assert.equal(editorDispatches, 2);
+
+            // Closing the last view (CM6 editor) releases and disposes the registry completely
+            editorSync.destroy();
+            assert.equal(manager.getRefCount('A.md'), 0);
+            assert.equal(manager.peek('A.md'), undefined);
+            assert.equal(manager.size, 0);
+        } finally {
+            configureBoxRegistryResolver(null);
+            configureBoxRegistryLeaseAcquirer(null);
+        }
+    });
+
+    it('3D.8: repeated open/close of documents does not leak registries and cache reload rehydrates fresh registry', async () => {
+        const { vault } = createMockVault({
+            'NoteA.md': '<div class="apolo-space" data-apolo-space="box-1" style="height:200px;"></div>',
+        });
+        const app = { vault } as unknown as App;
+        const fileA = { path: 'NoteA.md', basename: 'NoteA', extension: 'md', parent: { path: '' } } as unknown as TFile;
+
+        const manager = new BoxRegistryManager();
+        for (let i = 0; i < 40; i++) {
+            const lease = manager.acquire(`temp/Doc-${i}.md`);
+            lease.registry.setHeight('b', 300 + i);
+            lease.release();
+        }
+        assert.equal(manager.size, 0);
+
+        const queue = new PersistenceQueue(app, 20);
+        queue.setBoxRegistries(manager);
+
+        const lease1 = manager.acquire(fileA);
+        lease1.registry.setHeight('box-1', 420);
+        lease1.registry.setBgTheme('box-1', 'pitch-black');
+        lease1.registry.setGridStyle('box-1', 'ruled');
+
+        const docA = {
+            schemaVersion: 1 as const,
+            version: 1,
+            id: fileA.path,
+            notePath: fileA.path,
+            elements: [],
+            boxes: { 'box-1': lease1.registry.exportBoxMetadata('box-1') },
+            createdAt: 1,
+            updatedAt: 1,
+        };
+        queue.enqueue(docA, fileA, fileA.path);
+        await queue.flush(fileA.path);
+
+        // Simulate switching away from NoteA: release its last lease so its registry is disposed
+        lease1.release();
+        assert.equal(manager.peek(fileA), undefined);
+
+        // Simulate returning to NoteA: acquire a fresh registry and reload from in-memory cache
+        const lease2 = manager.acquire(fileA);
+        await queue.loadDocumentForNote(fileA);
+        assert.equal(lease2.registry.getHeight('box-1'), 420);
+        assert.equal(lease2.registry.getBgTheme('box-1'), 'pitch-black');
+        assert.equal(lease2.registry.getGridStyle('box-1'), 'ruled');
+
+        lease2.release();
+        assert.equal(manager.size, 0);
     });
 });

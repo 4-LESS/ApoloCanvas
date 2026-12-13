@@ -338,6 +338,15 @@ export class BoxRegistryManager {
         return this.entriesByKey.get(key)?.registry;
     }
 
+    getRefCount(identity: BoxDocumentIdentity): number {
+        const key = this.resolveKey(identity);
+        return this.entriesByKey.get(key)?.refCount ?? 0;
+    }
+
+    get size(): number {
+        return this.entriesByKey.size;
+    }
+
     rename(oldPath: string, newPath: string, file?: { path: string }): void {
         const oldKey = normalizeDocumentKey(oldPath);
         const newKey = normalizeDocumentKey(newPath);

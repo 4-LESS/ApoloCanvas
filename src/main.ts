@@ -2,7 +2,7 @@
 import { registerPluginCommands } from './plugin/PluginCommands.ts';
 import { FavoriteOperations } from './plugin/FavoriteOperations.ts';
 
-import { editorInfoField, editorLivePreviewField, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { editorInfoField, editorLivePreviewField, MarkdownRenderChild, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 import { EngineEventBus } from './core/events.ts';
 import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
 import { DEFAULT_WORKSPACE_TOOL_STATE, cloneWorkspaceToolState, mergeWorkspaceToolState } from './core/types.ts';
@@ -20,7 +20,7 @@ import { createMarkdownLiveSyncExtension, type MarkdownLiveSync } from './sync/M
 import { ApnoteWorkspaceCoordinator } from './io/ApnoteWorkspace.ts';
 import { createDotsIcon, DEFAULT_FAVORITES } from './ui/theme.ts';
 import { openLocalGraph } from './ui/LinkSuggestModal.ts';
-import { BoxRegistry, BoxRegistryManager, boxRegistryUpdateEffect, createApoloSpaceExtension, isDuplicatePreviewSpaceElement, normalizeBoxId } from './editor/ApoloSpaceExtension.ts';
+import { BoxRegistry, BoxRegistryManager, boxRegistryUpdateEffect, configureBoxRegistryLeaseAcquirer, configureBoxRegistryResolver, createApoloSpaceExtension, isDuplicatePreviewSpaceElement, normalizeBoxId } from './editor/ApoloSpaceExtension.ts';
 import { ApoloCanvasSettingsTab } from './ui/settings/ApoloCanvasSettingsTab.ts';
 import type { ApoloCanvasSettings } from './ui/settings/SettingsHost.ts';
 export type { ApoloCanvasSettings };
@@ -173,7 +173,12 @@ export default class ApoloCanvasPlugin extends Plugin {
             (state) => {
                 const info = state.field(editorInfoField, false);
                 const file = info?.file;
-                return file ? this.boxRegistries.getOrCreate(file) : null;
+                return file ? this.boxRegistries.peek(file) : null;
+            },
+            (state) => {
+                const info = state.field(editorInfoField, false);
+                const file = info?.file;
+                return file ? this.boxRegistries.acquire(file) : null;
             },
         ));
 
@@ -302,15 +307,34 @@ export default class ApoloCanvasPlugin extends Plugin {
 
             const isPreview = !!el.closest('.markdown-preview-view');
             const sourcePath = ctx.sourcePath || '';
-            const registry = sourcePath
-                ? this.boxRegistries.getOrCreate(sourcePath)
-                : new BoxRegistry(this.boxRegistries.getDefaultBgTheme());
             const sourceDoc = sourcePath
                 ? (this.mountedFilePath === sourcePath
                     ? (this.controller?.getDocument() ?? this.persistence?.getDocument(sourcePath) ?? null)
                     : (this.persistence?.getDocument(sourcePath) ?? null))
                 : null;
+            let postProcessLease = spaceCandidates.length > 0 && sourcePath
+                ? this.boxRegistries.acquire(sourcePath)
+                : null;
+            if (postProcessLease && typeof ctx.addChild === 'function') {
+                const leaseToRelease = postProcessLease;
+                const child = new MarkdownRenderChild(el);
+                child.onunload = () => {
+                    leaseToRelease.release();
+                };
+                ctx.addChild(child);
+                postProcessLease = null;
+            }
+            const registry = spaceCandidates.length > 0
+                ? (sourcePath
+                    ? (this.boxRegistries.peek(sourcePath) ?? new BoxRegistry(this.boxRegistries.getDefaultBgTheme()))
+                    : new BoxRegistry(this.boxRegistries.getDefaultBgTheme()))
+                : null;
+            if (registry && sourceDoc?.boxes) {
+                registry.hydrateFromMetadata(sourceDoc.boxes);
+            }
+            try {
             for (const s of spaceCandidates) {
+                if (!registry) break;
                 const rawId = s.dataset.apoloSpace || s.dataset.apoloSpaceId;
                 const id = rawId ? normalizeBoxId(rawId) : undefined;
                 if (isPreview && id && isDuplicatePreviewSpaceElement(s, id)) {
@@ -427,6 +451,9 @@ export default class ApoloCanvasPlugin extends Plugin {
                         s.appendChild(handle);
                     }
                 }
+            }
+            } finally {
+                postProcessLease?.release();
             }
 
             const sectionInfo = ctx.getSectionInfo(el);
@@ -583,6 +610,8 @@ export default class ApoloCanvasPlugin extends Plugin {
         this.recoveryModal?.close();
         this.apnoteWorkspace?.destroy();
         this.apnoteWorkspace = null;
+        configureBoxRegistryResolver(null);
+        configureBoxRegistryLeaseAcquirer(null);
         this.boxRegistries.clear();
         void this.flushAndDestroy();
         console.log('[ApoloCanvas] Unloaded.');
@@ -841,6 +870,9 @@ export default class ApoloCanvasPlugin extends Plugin {
         }
 
         const boxLease = this.boxRegistries.acquire(file);
+        if (documentModel.boxes) {
+            boxLease.registry.hydrateFromMetadata(documentModel.boxes);
+        }
         this.controller = new CanvasController(
             scroller,
             view.editor,

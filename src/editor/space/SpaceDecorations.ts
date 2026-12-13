@@ -1,6 +1,6 @@
 import { EditorState, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view';
-import { BoxRegistry } from '../../core/BoxRegistry.ts';
+import { BoxRegistry, type BoxRegistryLease } from '../../core/BoxRegistry.ts';
 import { sanitizeBoxId } from '../../io/ApnoteBundle.ts';
 import { escapeRegExp, parseApoloSpaceHtml, parseApoloSpaceBlock } from './SpaceMarkup.ts';
 import { ApoloSpaceWidget } from './SpaceWidget.ts';
@@ -8,9 +8,11 @@ import { ApoloSpaceWidget } from './SpaceWidget.ts';
 export const boxRegistryUpdateEffect = StateEffect.define<void>();
 
 export type BoxRegistryResolver = (state: EditorState) => BoxRegistry | null | undefined;
+export type BoxRegistryLeaseAcquirer = (state: EditorState) => BoxRegistryLease | null | undefined;
 
 let configuredLivePreviewField: StateField<boolean> | null = null;
 let configuredBoxRegistryResolver: BoxRegistryResolver | null = null;
+let configuredBoxRegistryLeaseAcquirer: BoxRegistryLeaseAcquirer | null = null;
 
 /**
  * Configures the Obsidian `editorLivePreviewField` StateField via explicit import
@@ -29,9 +31,25 @@ export function configureBoxRegistryResolver(resolver: BoxRegistryResolver | nul
     configuredBoxRegistryResolver = resolver;
 }
 
+export function configureBoxRegistryLeaseAcquirer(acquirer: BoxRegistryLeaseAcquirer | null): void {
+    configuredBoxRegistryLeaseAcquirer = acquirer;
+}
+
+export function hasBoxRegistryLeaseAcquirer(): boolean {
+    return configuredBoxRegistryLeaseAcquirer !== null;
+}
+
 export function resolveBoxRegistryForState(state: EditorState): BoxRegistry | null {
     try {
         return configuredBoxRegistryResolver?.(state) ?? null;
+    } catch {
+        return null;
+    }
+}
+
+export function acquireBoxRegistryLeaseForState(state: EditorState): BoxRegistryLease | null {
+    try {
+        return configuredBoxRegistryLeaseAcquirer?.(state) ?? null;
     } catch {
         return null;
     }

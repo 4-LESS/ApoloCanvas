@@ -612,6 +612,14 @@ export class PersistenceQueue {
         return this.loadNoteInk(fileOrPath);
     }
 
+    private hydrateRegistryForDocument(file: TFile, doc: PageDocument): void {
+        if (!this.boxRegistries || !doc.boxes || Object.keys(doc.boxes).length === 0) return;
+        const registry = this.boxRegistries.peek(file);
+        if (registry) {
+            registry.hydrateFromMetadata(doc.boxes);
+        }
+    }
+
     /** Loads global ink from `.<BaseName>.global.json` and per-box elements from `.<BaseName>.<boxId>.svg`. */
     async loadNoteInk(fileOrPath: TFile | string): Promise<PageDocument> {
         const filePath = typeof fileOrPath === 'string' ? fileOrPath : fileOrPath.path;
@@ -624,6 +632,7 @@ export class PersistenceQueue {
             const pendingDoc = this.getDocument(filePath);
             if (pendingDoc) {
                 pendingDoc.notePath = filePath;
+                this.hydrateRegistryForDocument(file, pendingDoc);
                 return pendingDoc;
             }
         }
@@ -634,6 +643,7 @@ export class PersistenceQueue {
             const diskFp = await this.computeDiskFingerprint(filePath);
             if (diskFp === null || cachedFp === undefined || cachedFp === diskFp) {
                 inMemory.notePath = filePath;
+                this.hydrateRegistryForDocument(file, inMemory);
                 return inMemory;
             }
             // Disk satellites changed externally (e.g. Syncthing); drop stale cache and reload
@@ -791,7 +801,7 @@ export class PersistenceQueue {
                 }
             }
             if (this.boxRegistries && Object.keys(boxesMeta).length > 0) {
-                this.boxRegistries.getOrCreate(file).hydrateFromMetadata(boxesMeta);
+                this.boxRegistries.peek(file)?.hydrateFromMetadata(boxesMeta);
             }
         }
 

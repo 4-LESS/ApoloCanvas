@@ -3,8 +3,10 @@ import { BoxRegistry, BoxRegistryManager } from '../core/BoxRegistry.ts';
 import { normalizeBoxId } from './space/SpaceMarkup.ts';
 import {
     apoloSpaceField,
+    configureBoxRegistryLeaseAcquirer,
     configureBoxRegistryResolver,
     configureLivePreviewField,
+    type BoxRegistryLeaseAcquirer,
     type BoxRegistryResolver,
 } from './space/SpaceDecorations.ts';
 import { apoloSpaceGuardFilter, apoloSpaceNavigationKeymap } from './space/SpaceNavigation.ts';
@@ -27,12 +29,16 @@ export const apoloSpaceExtension: Extension = [
 export function createApoloSpaceExtension(
     livePreviewField?: StateField<boolean> | null,
     boxRegistryResolver?: BoxRegistryResolver | null,
+    boxRegistryLeaseAcquirer?: BoxRegistryLeaseAcquirer | null,
 ): Extension {
     if (livePreviewField !== undefined) {
         configureLivePreviewField(livePreviewField);
     }
     if (boxRegistryResolver !== undefined) {
         configureBoxRegistryResolver(boxRegistryResolver);
+    }
+    if (boxRegistryLeaseAcquirer !== undefined) {
+        configureBoxRegistryLeaseAcquirer(boxRegistryLeaseAcquirer);
     }
     return apoloSpaceExtension;
 }

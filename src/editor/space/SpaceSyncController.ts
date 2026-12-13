@@ -1,12 +1,18 @@
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
-import { BoxRegistry } from '../../core/BoxRegistry.ts';
+import { BoxRegistry, type BoxRegistryLease } from '../../core/BoxRegistry.ts';
 import { sanitizeBoxId } from '../../io/ApnoteBundle.ts';
 import { normalizeBoxId } from './SpaceMarkup.ts';
-import { boxRegistryUpdateEffect, resolveBoxRegistryForState } from './SpaceDecorations.ts';
+import {
+    acquireBoxRegistryLeaseForState,
+    boxRegistryUpdateEffect,
+    hasBoxRegistryLeaseAcquirer,
+    resolveBoxRegistryForState,
+} from './SpaceDecorations.ts';
 
 export class ApoloSpaceSyncController {
     private view: EditorView;
     private activeRegistry: BoxRegistry | null = null;
+    private activeLease: BoxRegistryLease | null = null;
     private unsubscribe: (() => void) | null = null;
     private lastViewportFrom = -1;
     private lastViewportTo = -1;
@@ -20,6 +26,29 @@ export class ApoloSpaceSyncController {
     }
 
     private bindRegistry(): void {
+        if (hasBoxRegistryLeaseAcquirer()) {
+            const peeked = resolveBoxRegistryForState(this.view.state);
+            if (this.activeLease && peeked && peeked === this.activeLease.registry) {
+                return;
+            }
+            if (this.unsubscribe) {
+                this.unsubscribe();
+                this.unsubscribe = null;
+            }
+            if (this.activeLease) {
+                this.activeLease.release();
+                this.activeLease = null;
+            }
+            this.activeLease = acquireBoxRegistryLeaseForState(this.view.state);
+            this.activeRegistry = this.activeLease?.registry ?? null;
+            if (this.activeRegistry) {
+                this.unsubscribe = this.activeRegistry.onChange(() => {
+                    this.requestSync();
+                });
+            }
+            return;
+        }
+
         const nextRegistry = resolveBoxRegistryForState(this.view.state);
         if (nextRegistry === this.activeRegistry) return;
         if (this.unsubscribe) {
@@ -129,6 +158,11 @@ export class ApoloSpaceSyncController {
             this.unsubscribe();
             this.unsubscribe = null;
         }
+        if (this.activeLease) {
+            this.activeLease.release();
+            this.activeLease = null;
+        }
+        this.activeRegistry = null;
     }
 }
 
