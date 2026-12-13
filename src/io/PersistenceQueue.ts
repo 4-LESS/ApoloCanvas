@@ -329,6 +329,7 @@ export class PersistenceQueue {
     private readonly selfWriteUntilByPath = new Map<string, number>();
     private readonly cacheFingerprintByPageId = new Map<string, string>();
     private readonly cachedSvgPathsByPageId = new Map<string, string[]>();
+    private readonly cachedBoxInputStamp = new Map<string, string>();
     private onPersistComplete?: (mdPath: string, manifestPath: string) => void;
     private readonly app: App;
     private readonly cacheByPageId = new Map<string, PageDocument>();
@@ -438,6 +439,7 @@ export class PersistenceQueue {
             this.cacheByPageId.clear();
             this.viewPaths.clear();
             this.cachedSvgPathsByPageId.clear();
+            this.cachedBoxInputStamp.clear();
             this.cacheFingerprintByPageId.clear();
             return;
         }
@@ -452,6 +454,9 @@ export class PersistenceQueue {
         this.cacheFingerprintByPageId.delete(notePath);
         this.cacheFingerprintByPageId.delete(norm);
         this.cacheFingerprintByPageId.delete(split.mdPath);
+        for (const svgPath of this.cachedSvgPathsByPageId.get(split.mdPath) ?? this.cachedSvgPathsByPageId.get(notePath) ?? []) {
+            this.cachedBoxInputStamp.delete(svgPath);
+        }
         this.cachedSvgPathsByPageId.delete(notePath);
         this.cachedSvgPathsByPageId.delete(norm);
         this.cachedSvgPathsByPageId.delete(split.mdPath);
@@ -1022,10 +1027,15 @@ export class PersistenceQueue {
             await guard.write(v2GlobalPath, data);
         }
 
-        // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg ONLY if SVG changed
+        // 5. Render and write each active box to <centralAssetsDir>/<noteId>.<safeBoxId>.svg ONLY if inputs or SVG changed
+        const darkTheme = typeof globalThis.document !== 'undefined' ? isDarkTheme() : false;
         for (const [boxId, elements] of activeBoxes.entries()) {
             const renderMeta = this.buildBoxRenderMeta(document, boxId);
             const boxSvgPath = getCentralBoxSvgPath(cleanAssetsDir, noteId, boxId);
+            const inputStamp = guard.stamp(JSON.stringify({ elements, renderMeta, darkTheme }));
+            if (inputStamp && guard.stamps[boxSvgPath] && this.cachedBoxInputStamp.get(boxSvgPath) === inputStamp) {
+                continue;
+            }
             const svgStart = guard.profile ? performance.now() : 0;
             const boxSvgContent = renderBoxSvg(boxId, elements, 800, renderMeta.height ?? 280, renderMeta);
             guard.profile?.finish('svg', svgStart);
@@ -1033,6 +1043,7 @@ export class PersistenceQueue {
                 this.markSelfWrite(boxSvgPath);
                 await guard.write(boxSvgPath, boxSvgContent, true);
             }
+            if (inputStamp) this.cachedBoxInputStamp.set(boxSvgPath, inputStamp);
         }
         this.cachedSvgPathsByPageId.set(split.mdPath, savedSvgPaths);
 

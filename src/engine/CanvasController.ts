@@ -81,6 +81,8 @@ import {
     type ShapeStyleConfig,
 } from './shapes/index.ts';
 import { SpatialGrid } from './spatial/SpatialGrid.ts';
+import { BoundedStrokeCache } from './StrokeSpriteCache.ts';
+import { HistoryManager } from './HistoryManager.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
 import { PersistenceQueue, syncBoxPreviewSvg } from '../io/PersistenceQueue.ts';
 import {
@@ -279,7 +281,8 @@ export class CanvasController {
     private focusView: FocusView | null = null;
     private focusInitialBottom = 0;
     private readonly focusBookmarks = new Map<string, FocusBookmark>();
-    private focusHistoryBoundary = new Set<HistorySnapshot>();
+    private readonly historyManager = new HistoryManager(30);
+    private get history(): unknown[] { return (this.historyManager as any).undoStack; }
     private focusWasPenEnabled = true;
     private focusScroll = { top: 0, left: 0 };
     private focusedBoxId: string | null = null;
@@ -306,10 +309,8 @@ export class CanvasController {
     private readonly visible: CanvasElement[] = [];
     private readonly recognizer = new ShapeRecognizer();
     private readonly predictor = new Predictor(12, 0.72, 5);
-    private readonly history: HistorySnapshot[] = [];
-    private readonly future: HistorySnapshot[] = [];
     private readonly touches = new Map<number, TouchPoint>();
-    private readonly strokeCache: StrokeCache = new Map<string, HTMLCanvasElement>();
+    private readonly strokeCache: StrokeCache = new BoundedStrokeCache(64 * 1024 * 1024) as unknown as StrokeCache;
     private singleTouchStartCoords: { x: number; y: number; time: number } | null = null;
     private lastSingleTouch: { x: number; y: number } | null = null;
     private singleTouchPanned = false;
@@ -793,8 +794,8 @@ export class CanvasController {
             favorites: this.favorites,
             toolPalettes: this.toolPalettes,
             snapGrid: this.snapGrid,
-            canUndo: this.history.length > 0,
-            canRedo: this.future.length > 0,
+            canUndo: this.canUndo(),
+            canRedo: this.canRedo(),
             eraserRadius: this.eraserRadius,
             eraserMode: this.eraserMode,
             onCycleFavorite: (_tool) => {
@@ -2993,7 +2994,7 @@ export class CanvasController {
         this.focusBookmarks.clear();
         this.clearSurfaceInteraction();
         // Undo snapshots belong to the version that was just replaced.
-        this.history.length = this.future.length = 0;
+        this.historyManager.clear();
         this.toolbar?.setHistory(false, false);
         this.blockPositionCache.clear();
         this.document = nextDoc;
@@ -3194,9 +3195,7 @@ export class CanvasController {
         }
         const raw = this.readActivePoints();
         if (raw.length > 0) {
-            this.recordHistory();
             this.createStrokeFromPoints(raw);
-            this.rebuildIndex();
             this.persistSoon();
         }
         this.cancel();
@@ -3756,6 +3755,7 @@ export class CanvasController {
             selectionBounds && contains(selectionBounds, docX, docY, 12)
         );
         this.moveSelectionSnapshot = this.movingSelection ? this.createHistorySnapshot() : null;
+        let usedIncrementalIndex = false;
         if (this.movingSelection) {
             this.moveSelectionStartPt = { x: docX, y: docY };
             this.moveSelectionInitialBounds = selectionBounds ? { ...selectionBounds } : null;
@@ -3956,6 +3956,7 @@ export class CanvasController {
         }
         const raw = this.readActivePoints();
 
+        let usedIncrementalIndex = false;
         if (this.movingSelection) {
             this.movingSelection = false;
             this.activeAlignmentGuides = [];
@@ -4021,24 +4022,28 @@ export class CanvasController {
                 });
             }
         } else {
-            this.recordHistory();
             // Hold-to-snap: the live dwell preview wins; otherwise a stationary hold right
             // before release still converts the stroke
             const recognized = this.snapPreview ?? (this.isHoldToSnapActive()
                 ? this.recognizer.recognize(raw, releasedAt, lastMotionAt)
                 : null);
             if (recognized) {
+                this.recordHistory();
                 this.addRecognizedShape(recognized);
                 this.toast?.show(`Forma reconocida: ${getShapePlugin(recognized.type).name}`);
             } else {
                 this.addStroke(raw);
+                usedIncrementalIndex = true;
             }
         }
 
+        let boxHeightChanged = false;
         if (!isBarrelErasing && this.tool !== 'eraser' && this.activeAnchor?.blockId.startsWith('space:')) {
-            this.checkAutoGrowth([rawPoint]);
             const spaceId = this.activeAnchor.blockId.slice(6);
+            const prevHeight = BoxRegistry.getHeight(spaceId);
+            this.checkAutoGrowth([rawPoint]);
             const finalHeight = BoxRegistry.getHeight(spaceId);
+            boxHeightChanged = finalHeight !== undefined && finalHeight !== prevHeight;
             if (finalHeight && !this.focusView) {
                 this.queueSpaceMutation({ type: 'update', id: spaceId, height: finalHeight });
             }
@@ -4063,7 +4068,9 @@ export class CanvasController {
         this.lastPointerDownTime = 0;
         this.pointerDownStartPos = null;
         this.renderDirty = true;
-        this.rebuildIndex();
+        if (!usedIncrementalIndex || boxHeightChanged) {
+            this.rebuildIndex();
+        }
         this.schedulePaint();
         this.persistSoon();
         this.options.eventBus?.emit('canvas:dirty', this.pageId);
@@ -4136,6 +4143,7 @@ export class CanvasController {
     private addStroke(points: Point[]): void {
         if (points.length === 0) return;
         if (this.scribbleToErase && this.isScribble(points)) {
+            this.recordHistory();
             this.erase(points);
             this.rebuildIndex();
             this.schedulePaint();
@@ -4205,6 +4213,16 @@ export class CanvasController {
             bounds: { minX: minU, maxX: maxU, minY: minV, maxY: maxV },
         };
         this.document.elements.push(element);
+        if (this.metrics) {
+            this.metrics.profile.time('history', () => this.historyManager.pushAdd(element));
+        } else {
+            this.historyManager.pushAdd(element);
+        }
+        this.toolbar?.setHistory(this.canUndo(), false);
+        this.options.eventBus?.emit('history:changed', this.canUndo(), false);
+        if (!this.focusView || element.blockId === 'space:' + this.focusedBoxId) {
+            this.indexElement(element);
+        }
         if (element.style.pattern === 'solid' && !isHl) {
             this.getOrCreateStrokeCache(element);
         }
@@ -4663,6 +4681,15 @@ export class CanvasController {
     }
 
     private noteInkPreview: HTMLElement | null = null;
+    private focusBackgroundState: {
+        updatedAt: number;
+        zoom: number;
+        scrollTop: number;
+        scrollLeft: number;
+        width: number;
+        height: number;
+        dark: boolean;
+    } | null = null;
 
     /** Keep committed ink visible while the interactive canvases change parent and size. */
     private freezeInk(parent: HTMLElement): HTMLElement {
@@ -4702,7 +4729,7 @@ export class CanvasController {
         this.estuche?.close();
         this.clearSurfaceInteraction();
         this.focusScroll = { top: this.scroller.scrollTop, left: this.scroller.scrollLeft };
-        this.focusHistoryBoundary = new Set([...this.history, ...this.future]);
+        this.historyManager.markFocusBoundary();
         this.focusWasPenEnabled = this.penEnabled;
         if (!this.penEnabled) this.setSurfacePen(true);
         const width = Math.max(1, source.getBoundingClientRect().width / this.noteZoom || source.offsetWidth);
@@ -4721,6 +4748,17 @@ export class CanvasController {
         if (view.canAnimate) {
             this.noteInkPreview = this.freezeInk(this.scroller);
             this.backgroundBytes = this.layerCopyBytes();
+            this.focusBackgroundState = this.noteInkPreview ? {
+                updatedAt: this.document.updatedAt ?? 0,
+                zoom: this.zoom,
+                scrollTop: this.focusScroll.top,
+                scrollLeft: this.focusScroll.left,
+                width: this.scroller.clientWidth,
+                height: this.scroller.clientHeight,
+                dark: typeof globalThis.document !== 'undefined' ? isDarkTheme() : false,
+            } : null;
+        } else {
+            this.focusBackgroundState = null;
         }
         view.viewport.appendChild(this.layer);
         this.uiRoot.classList.add('is-apolo-focusing');
@@ -4804,11 +4842,13 @@ export class CanvasController {
         if (this.tool !== 'shape' || this.barrelActive || this.movingSelection) this.commitActiveStroke();
         this.boxMenu?.hide();
         const id = this.focusedBoxId;
+        let boxHeightChanged = false;
         if (id) {
             const bottom = this.getBoxInkBottom(id);
             const needed = Math.min(3000, Math.ceil(bottom + 24));
             const previous = BoxRegistry.getHeight(id) ?? this.document.boxes?.[id]?.height ?? 120;
             if (bottom > this.focusInitialBottom && bottom > previous && needed > previous) {
+                boxHeightChanged = true;
                 this.applyBoxHeight(id, needed);
                 this.queueSpaceMutation({ type: 'update', id, height: needed });
                 this.persistSoon();
@@ -4819,8 +4859,13 @@ export class CanvasController {
         window.removeEventListener('keydown', this.onFocusEsc, true);
         this.canvas.removeEventListener('contextmenu', this.onCanvasContextMenu, true);
         const fade = animate && view.canAnimate;
-        this.noteInkPreview?.remove();
+        const canReuseBackground = !boxHeightChanged && this.canReuseFocusBackground();
+        const reusablePreview = canReuseBackground ? this.noteInkPreview : null;
+        if (!canReuseBackground) {
+            this.noteInkPreview?.remove();
+        }
         this.noteInkPreview = null;
+        this.focusBackgroundState = null;
         this.backgroundBytes = 0;
         const exitBytes = fade ? this.layerCopyBytes() : 0;
         if (fade) {
@@ -4830,7 +4875,7 @@ export class CanvasController {
         this.scroller.appendChild(this.layer);
         this.focusView = null;
         this.focusedBoxId = null;
-        this.focusHistoryBoundary.clear();
+        this.historyManager.clearFocusBoundary();
         if (!fade) view.destroy();
         this.uiRoot.classList.remove('is-apolo-focusing');
         this.toolbar?.setFocusBounds(null);
@@ -4842,8 +4887,14 @@ export class CanvasController {
         this.scroller.scrollTop = this.focusScroll.top;
         this.scroller.scrollLeft = this.focusScroll.left;
         this.rebuildIndex();
-        this.renderDirty = true;
-        this.paint();
+        if (reusablePreview && this.restoreFrozenInk(reusablePreview)) {
+            reusablePreview.remove();
+            this.renderDirty = false;
+        } else {
+            reusablePreview?.remove();
+            this.renderDirty = true;
+            this.paint();
+        }
         if (fade) {
             const rect = id ? this.findSpaceElementById(id)?.getBoundingClientRect() : undefined;
             view.leave(rect, () => {
@@ -4852,6 +4903,39 @@ export class CanvasController {
             });
         }
         void this.persistence.flush(this.file.path).catch(() => this.toast?.show('No se pudo guardar la tinta'));
+    }
+
+    private canReuseFocusBackground(): boolean {
+        const s = this.focusBackgroundState;
+        if (!s || !this.noteInkPreview) return false;
+        const dark = typeof globalThis.document !== 'undefined' ? isDarkTheme() : false;
+        return (
+            (this.document.updatedAt ?? 0) === s.updatedAt &&
+            this.zoom === s.zoom &&
+            this.focusScroll.top === s.scrollTop &&
+            this.focusScroll.left === s.scrollLeft &&
+            this.scroller.clientWidth === s.width &&
+            this.scroller.clientHeight === s.height &&
+            dark === s.dark
+        );
+    }
+
+    private restoreFrozenInk(preview: HTMLElement): boolean {
+        const copies = preview.querySelectorAll('canvas');
+        if (copies.length === 0) return false;
+        const target = this.canvas;
+        const ctx = target.getContext('2d');
+        if (!ctx) return false;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, target.width, target.height);
+        for (const copy of Array.from(copies)) {
+            if (copy.width > 0 && copy.height > 0) {
+                ctx.drawImage(copy, 0, 0, target.width, target.height);
+            }
+        }
+        ctx.restore();
+        return true;
     }
 
     private computeElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
@@ -5982,32 +6066,41 @@ export class CanvasController {
     }
 
     private canUndo(): boolean {
-        return this.history.length > 0 && !this.focusHistoryBoundary?.has(this.history[this.history.length - 1]);
+        return this.historyManager.canUndo();
     }
 
     private canRedo(): boolean {
-        return this.future.length > 0 && !this.focusHistoryBoundary?.has(this.future[this.future.length - 1]);
+        return this.historyManager.canRedo();
     }
 
     private performUndo(): void {
-        if (!this.canUndo()) return;
-        const snapshot = this.history.pop();
-        if (!snapshot) return;
-        this.future.push({
-            elements: cloneElements(this.document.elements),
-            boxHeights: this.getBoxHeightsSnapshot(),
-        });
-        if (this.future.length > 30) this.future.shift();
-        this.document.elements = cloneElements(snapshot.elements);
-        if (snapshot.boxHeights) {
-            this.restoreBoxHeights(snapshot.boxHeights);
-        }
+        const entry = this.historyManager.popUndo();
+        if (!entry) return;
         this.selection = [];
         this.lassoMenu?.hide();
-        this.strokeCache.clear();
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.paint();
+        if (entry.kind === 'add') {
+            this.historyManager.pushRedoEntry(entry);
+            const idx = this.document.elements.findIndex(el => el.id === entry.element.id);
+            if (idx !== -1) this.document.elements.splice(idx, 1);
+            this.index.remove(entry.element.id);
+            this.strokeCache.delete(entry.element.id);
+            this.renderDirty = true;
+            this.paint();
+        } else {
+            this.historyManager.pushRedoEntry({
+                kind: 'snapshot',
+                elements: cloneElements(this.document.elements),
+                boxHeights: this.getBoxHeightsSnapshot(),
+            });
+            this.document.elements = cloneElements(entry.elements);
+            if (entry.boxHeights) {
+                this.restoreBoxHeights(entry.boxHeights);
+            }
+            this.strokeCache.clear();
+            this.rebuildIndex();
+            this.renderDirty = true;
+            this.paint();
+        }
         this.persistSoon();
         this.toolbar?.setHistory(this.canUndo(), this.canRedo());
         this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
@@ -6015,24 +6108,33 @@ export class CanvasController {
     }
 
     private performRedo(): void {
-        if (!this.canRedo()) return;
-        const snapshot = this.future.pop();
-        if (!snapshot) return;
-        this.history.push({
-            elements: cloneElements(this.document.elements),
-            boxHeights: this.getBoxHeightsSnapshot(),
-        });
-        if (this.history.length > 30) this.history.shift();
-        this.document.elements = cloneElements(snapshot.elements);
-        if (snapshot.boxHeights) {
-            this.restoreBoxHeights(snapshot.boxHeights);
-        }
+        const entry = this.historyManager.popRedo();
+        if (!entry) return;
         this.selection = [];
         this.lassoMenu?.hide();
-        this.strokeCache.clear();
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.paint();
+        if (entry.kind === 'add') {
+            this.historyManager.pushUndoEntry(entry);
+            this.document.elements.push(entry.element);
+            if (!this.focusView || entry.element.blockId === 'space:' + this.focusedBoxId) {
+                this.indexElement(entry.element);
+            }
+            this.renderDirty = true;
+            this.paint();
+        } else {
+            this.historyManager.pushUndoEntry({
+                kind: 'snapshot',
+                elements: cloneElements(this.document.elements),
+                boxHeights: this.getBoxHeightsSnapshot(),
+            });
+            this.document.elements = cloneElements(entry.elements);
+            if (entry.boxHeights) {
+                this.restoreBoxHeights(entry.boxHeights);
+            }
+            this.strokeCache.clear();
+            this.rebuildIndex();
+            this.renderDirty = true;
+            this.paint();
+        }
         this.persistSoon();
         this.toolbar?.setHistory(this.canUndo(), this.canRedo());
         this.options.eventBus?.emit('history:changed', this.canUndo(), this.canRedo());
@@ -6057,11 +6159,9 @@ export class CanvasController {
 
     /** Pushes a snapshot captured earlier (e.g. at pointerdown) onto the undo stack. */
     private commitHistorySnapshot(snapshot: HistorySnapshot): void {
-        this.history.push(snapshot);
-        if (this.history.length > 30) this.history.shift();
-        this.future.length = 0;
-        this.toolbar?.setHistory(this.history.length > 0, false);
-        this.options.eventBus?.emit('history:changed', this.history.length > 0, false);
+        this.historyManager.pushSnapshot(snapshot.elements, snapshot.boxHeights);
+        this.toolbar?.setHistory(this.canUndo(), false);
+        this.options.eventBus?.emit('history:changed', this.canUndo(), false);
     }
 
     private resetView(): void {
@@ -6083,6 +6183,17 @@ export class CanvasController {
     private rebuildIndex(): void {
         if (this.metrics) return this.metrics.profile.time('index', () => this.rebuildIndexInner());
         return this.rebuildIndexInner();
+    }
+
+    private indexElement(element: CanvasElement): void {
+        if (this.metrics) {
+            this.metrics.profile.time('index', () => {
+                this.index.add(element, this.getElementDocBounds(element));
+            });
+        } else {
+            this.index.add(element, this.getElementDocBounds(element));
+        }
+        this.renderDirty = true;
     }
 
     private rebuildIndexInner(): void {
