@@ -88,6 +88,7 @@ import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } fro
 import { InputController } from './input/InputController.ts';
 import { InkRenderer } from './render/InkRenderer.ts';
 import { DocumentSession } from './document/DocumentSession.ts';
+import { EditorAdapter } from './editor/EditorAdapter.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -500,7 +501,13 @@ export class CanvasController {
 
     private spacerDebounceTimer: number | null = null;
     private previewReanchorTimer: number | null = null;
-    private pendingSpaceMutations: SpaceMutation[] = [];
+    private _editorAdapter?: EditorAdapter;
+    private get editorAdapter(): EditorAdapter { return this._editorAdapter ??= new EditorAdapter(); }
+    private get pendingSpaceMutations(): SpaceMutation[] { return this.editorAdapter.pendingSpaceMutations; }
+    private set pendingSpaceMutations(v: SpaceMutation[]) {
+        this.editorAdapter.pendingSpaceMutations.length = 0;
+        this.editorAdapter.pendingSpaceMutations.push(...v);
+    }
     private lastBoxOptionsTapAt = 0;
     private readonly handledBoxEvents = new WeakSet<Event>();
     private destroyed = false;
@@ -6088,14 +6095,9 @@ export class CanvasController {
     }
 
     private queueSpaceMutation(mutation: SpaceMutation): void {
-        this.pendingSpaceMutations.push(mutation);
-        if (this.spacerDebounceTimer !== null) {
-            window.clearTimeout(this.spacerDebounceTimer);
-        }
-        this.spacerDebounceTimer = window.setTimeout(() => {
-            this.spacerDebounceTimer = null;
+        this.editorAdapter.queueSpaceMutation(mutation, 300, () => {
             void this.flushSpaceMutations();
-        }, 300);
+        });
     }
 
     private async flushSpaceMutations(): Promise<void> {
@@ -6453,11 +6455,7 @@ export class CanvasController {
 
     private scheduleReanchor(): void {
         if (this.options.readonly || !this.editor) return;
-        if (this.reanchorTimer !== null) window.clearTimeout(this.reanchorTimer);
-        this.reanchorTimer = window.setTimeout(() => {
-            this.reanchorTimer = null;
-            this.reanchor();
-        }, 180);
+        this.editorAdapter.scheduleReanchor(180, () => this.reanchor());
     }
 
     private reanchor(): void {
