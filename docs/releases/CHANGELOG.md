@@ -2,12 +2,13 @@
 
 ## Sin publicar · Fase 3D
 
-- **0.3.0 · Build `b261ba41309c` (reproducible · Fase 3D completa y estabilizada 3D.1–3D.11)**.
-  - **Bloque A (3D.1–3D.3)**: Aislamiento por documento de `BoxRegistry` mediante `BoxRegistryManager` con conteo de referencias, soporte de renombrado y cero colecciones estáticas mutables. Editor CodeMirror (`editorInfoField`), modo lectura (`ctx.sourcePath`) y `PersistenceQueue` resuelven ahora el registro de cajas correspondiente a cada nota sin contaminar entre documentos con el mismo `boxId`.
-  - **Bloque B (3D.4–3D.5)**: Pruebas de referencia SVG (`tests/SvgSerialization.test.ts`) y extracción del serializador, parser, caché de trazos instanciable (`StrokeSvgCache` con huella de geometría completa para evitar colisiones por ID entre notas) y adaptador DOM de vista previa a `src/io/svg/`.
-  - **Bloque C (3D.6–3D.7)**: Extracción de `ApoloCanvasSettingsTab` y `SettingsHost` (11 miembros) a `src/ui/settings/` y separación por dominio de `src/core/types/{boxes,tools,favorites,ink,defaults}.ts` preservando el barrel `src/core/types.ts`.
-  - **Estabilización (3D.8–3D.11)**: Leases contabilizados en `ApoloSpaceSyncController` (CM6) y `MarkdownRenderChild` (modo lectura) con rehidratación desde caché, captura de snapshot completo de `boxes` en `PersistenceQueue.stage()` (independiente de mutaciones o destrucción posterior del registro), huella completa de puntos/presión en `computeBoxPreviewSvgHash()` y caché de trazos aislada por instancia de `PersistenceQueue`.
-- 624 pruebas aprobadas, 0 ciclos estáticos de ejecución y build reproducible verificada con SHA-256. Pendientes las [pruebas en tablet y entre dispositivos](TABLET_TESTS.md).
+- **0.3.0 · Build `577f7ad08131` (reproducible · Fase 3D completa 3D.1–3D.13 + multi-vista)**.
+  - **Bloque A (3D.1–3D.3)**: Aislamiento por documento de `BoxRegistry` mediante `BoxRegistryManager` con conteo de referencias, soporte de renombrado y cero colecciones estáticas mutables.
+  - **Bloque B (3D.4–3D.5)**: Pruebas de referencia SVG (`tests/SvgSerialization.test.ts`) y extracción del serializador, parser, caché de trazos instanciable (`StrokeSvgCache` con huella de geometría completa) y adaptador DOM de vista previa a `src/io/svg/`.
+  - **Bloque C (3D.6–3D.7)**: Extracción de `ApoloCanvasSettingsTab` y `SettingsHost` (11 miembros) a `src/ui/settings/` y separación por dominio de `src/core/types/{boxes,tools,favorites,ink,defaults}.ts`.
+  - **Estabilización (3D.8–3D.13)**: Leases contabilizados en CM6 (`ApoloSpaceSyncController`) y modo lectura (`MarkdownRenderChild`) con rehidratación desde caché; separación de `boxRenderMetadata` respecto a `document.boxes` en `PersistenceQueue.stage()` (preserva trazos huérfanos heredados, mantiene protección de conflictos en cajas reales y conserva estilos de cajas vacías); huella completa de puntos/presión en `computeBoxPreviewSvgHash()`.
+  - **Multi-vista simultáneo**: `Map<WorkspaceLeaf, ManagedLeafController>` en `main.ts` + `setActiveSurface()` en `CanvasController`/`CanvasUI` para mostrar tinta en múltiples notas Markdown a la vez y mantenerla visible al enfocar un PDF o ventana externa sin duplicar la barra flotante.
+- 626 pruebas aprobadas, 0 ciclos estáticos de ejecución y build reproducible verificada con SHA-256. Pendientes las [pruebas en tablet y entre dispositivos](TABLET_TESTS.md).
 
 ## Sin publicar · Fase 3C
 

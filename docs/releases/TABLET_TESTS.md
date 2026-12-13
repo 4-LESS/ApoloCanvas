@@ -2,18 +2,19 @@
 
 ## Fase 3D · Validación pendiente en Galaxy Tab S10
 
-Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El objetivo actual es **0.3.0 · 3.7.0 · b261ba41309c**. Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista. Ejecuta también las escenas de 3C y 3B con esta build. La build anterior de 3C (`4467404ac803`) sirve como referencia si necesitas comparar regresiones.
+Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El objetivo actual es **0.3.0 · 3.7.0 · 577f7ad08131**. Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista. Ejecuta también las escenas de 3C y 3B con esta build. La build anterior de 3C (`4467404ac803`) sirve como referencia si necesitas comparar regresiones.
 
 | Estado | Acción | Resultado esperado |
 |---|---|---|
-| [ ] | Con copias de prueba abre dos notas A y B con una caja de igual `boxId` en paneles divididos. Cambia altura, fondo, ajuste y cuadrícula en A. | B conserva sus valores en edición, modo lectura y tras reiniciar Obsidian. |
+| [ ] | Con copias de prueba abre dos notas A y B con una caja de igual `boxId` en paneles divididos. Cambia altura, fondo, ajuste y cuadrícula en A. | Ambas notas muestran su tinta a la vez; solo la nota activa muestra la barra flotante; B conserva sus valores en edición, modo lectura y tras reiniciar Obsidian. |
+| [ ] | Abre una nota Markdown con tinta junto a un PDF en panel dividido o ventana separada y enfoca el PDF. | La tinta de la nota Markdown permanece visible mientras interactúas con el PDF; los atajos (`Ctrl+Z`, teclado) sobre el PDF no afectan a la nota. |
 | [ ] | Abre la nota A en dos vistas divididas. Redimensiona, entra y sal de Focus y cierra una de las vistas. | Ambas vistas comparten cambios mientras están abiertas; al cerrar una, la restante sigue recibiendo exactamente un cambio por acción. |
 | [ ] | Con PC y tablet enlazados por Live Sync, alterna A → B → A durante reconexión, renombra A con cambios pendientes y reabre ambas notas. | Los SVGs, tinta y metadatos se persisten en el destino renombrado sin mezclas ni archivos recreados con el nombre anterior. |
 | [ ] | Compara vistas previas SVG en tema claro y oscuro, trazos de presión variable, formas con relleno y resaltador. Abre Ajustes con y sin nota activa. | Las vistas previas coinciden al cambiar tema o editar trazos; los ajustes persisten perfiles, paletas y tema sin errores con o sin editor abierto. |
 
-Anota por fila el resultado, nota, build (`b261ba41309c`), orientación, frecuencia, captura o vídeo si falla y p95 de `penMove`, `penUp` y `paint`.
+Anota por fila el resultado, nota, build (`577f7ad08131`), orientación, frecuencia, captura o vídeo si falla y p95 de `penMove`, `penUp` y `paint`.
 
-## Fase 3C · Escenas heredadas (ejecutar sobre build `b261ba41309c`)
+## Fase 3C · Escenas heredadas (ejecutar sobre build `577f7ad08131`)
 
 Escenas de [PHASE_3C_PLAN.md](../architecture/PHASE_3C_PLAN.md) (build histórica de referencia: `4467404ac803`). Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista.
 
