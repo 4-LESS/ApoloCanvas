@@ -502,7 +502,7 @@ test('Fase 4: 8 Docking Slots & Natural Dimensions', async (t) => {
             preventDefault: () => {},
         });
         assert.equal(Number.parseFloat(toolbar.container.style.top), dockedTop, 'Holding near bc keeps the preview docked');
-        assert.equal((toolbar as any).lockedSnap?.slot, 'bc');
+        assert.equal((toolbar as any).positioning.lockedSnap?.slot, 'bc');
 
         (window as any).dispatchEvent({
             type: 'pointermove',
@@ -511,7 +511,7 @@ test('Fase 4: 8 Docking Slots & Natural Dimensions', async (t) => {
             clientY: edgePointerY - 45,
             preventDefault: () => {},
         });
-        assert.equal((toolbar as any).lockedSnap, null, 'Reverse movement past the unlock delta releases the edge lock');
+        assert.equal((toolbar as any).positioning.lockedSnap, null, 'Reverse movement past the unlock delta releases the edge lock');
         assert.equal(toolbar.container.classList.contains('is-dragging'), true);
         assert.equal(toolbar.container.classList.contains('is-snap-locked'), false);
         assert.match(toolbar.container.style.transition, /left 0\.16s/);
@@ -572,7 +572,7 @@ test('Fase 4: 8 Docking Slots & Natural Dimensions', async (t) => {
             preventDefault: () => {},
         });
         assert.equal(Number.parseFloat(toolbar.container.style.left), dockedLeft, 'Holding near mr keeps the preview docked');
-        assert.equal((toolbar as any).lockedSnap?.slot, 'mr');
+        assert.equal((toolbar as any).positioning.lockedSnap?.slot, 'mr');
 
         (window as any).dispatchEvent({
             type: 'pointermove',
@@ -581,7 +581,7 @@ test('Fase 4: 8 Docking Slots & Natural Dimensions', async (t) => {
             clientY: edgePointerY + 1,
             preventDefault: () => {},
         });
-        assert.equal((toolbar as any).lockedSnap, null, 'Reverse movement past the unlock delta releases the edge lock');
+        assert.equal((toolbar as any).positioning.lockedSnap, null, 'Reverse movement past the unlock delta releases the edge lock');
 
         (window as any).dispatchEvent({ type: 'pointerup', pointerId: 79, clientX: edgePointerX - 45, clientY: edgePointerY + 1 });
     });

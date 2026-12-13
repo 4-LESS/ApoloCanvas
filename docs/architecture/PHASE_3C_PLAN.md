@@ -48,7 +48,7 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
 | [x] 3C.8 · `refactor(phase-3c.8): extract shape panel` | Empezar por renderShapeContent y los controles de relleno de [ToolEstuche](../../src/ui/ToolEstuche.ts). El estuche conserva apertura, cierre, posición y favoritos. ToolController mantiene las decisiones de estado. | Probar cambio de forma, relleno, edición de selección y favoritos. Reabrir el panel sin duplicar callbacks ni perder el foco. |
-| [ ] 3C.9 · `refactor(phase-3c.9): separate remaining tool panels` | Separar pluma, resaltador, borrador y lazo. Compartir solo controles con el mismo comportamiento. En [Toolbar](../../src/ui/Toolbar.ts) aislar el arrastre y ajuste de posición de la actualización visual de botones. | Ejecutar FavoritesIntegration, FavoritesProfiles, ToolbarBarrelAndDrawerLifecycle y ToolStateConsistency. Verificar orientación, temas, posición, teclado y botón lateral en tablet. |
+| [x] 3C.9 · `refactor(phase-3c.9): separate remaining tool panels` | Separar pluma, resaltador, borrador y lazo. Compartir solo controles con el mismo comportamiento. En [Toolbar](../../src/ui/Toolbar.ts) aislar el arrastre y ajuste de posición de la actualización visual de botones. | Ejecutar FavoritesIntegration, FavoritesProfiles, ToolbarBarrelAndDrawerLifecycle y ToolStateConsistency. Verificar orientación, temas, posición, teclado y botón lateral en tablet. |
 
 ### E · Aislar Live Sync y cerrar
 
@@ -76,3 +76,4 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | 3C.6 | 2026-12-13 · tras ddd2cdc | 598 aprobadas · 6a480ec09592 | Grado CC 93 · 0 ciclos | Prueba física pendiente |
 | 3C.7 | 2026-12-13 · tras 56b7943 | 598 aprobadas · ef05c3f95b21 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
 | 3C.8 | 2026-12-13 · tras 33ec21c | 598 aprobadas · b06f7abf1644 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
+| 3C.9 | 2026-12-13 · tras 48f062d | 598 aprobadas · def7fa23b833 | Grado CC 95 · 0 ciclos | Prueba física pendiente |

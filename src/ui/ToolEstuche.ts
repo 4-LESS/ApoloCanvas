@@ -1,3 +1,6 @@
+import { LassoPanel } from './estuche/LassoPanel.ts';
+import { EraserPanel } from './estuche/EraserPanel.ts';
+import { StrokePanels } from './estuche/StrokePanels.ts';
 import { ShapePanel } from './estuche/ShapePanel.ts';
 import type {
     EraserMode,
@@ -104,6 +107,49 @@ export interface ToolEstucheCallbacks {
 }
 
 export class ToolEstuche implements PopoverInstance {
+    private readonly lassoPanel = this.createLassoPanel();
+
+    private createLassoPanel(): LassoPanel {
+        const owner = this;
+        return new LassoPanel({
+            get bodyEl() { return owner.bodyEl; },
+            createRadioModeList: this.createRadioModeList.bind(this),
+            get state() { return owner.state; },
+            get callbacks() { return owner.callbacks; },
+        });
+    }
+
+    private readonly eraserPanel = this.createEraserPanel();
+
+    private createEraserPanel(): EraserPanel {
+        const owner = this;
+        return new EraserPanel({
+            get bodyEl() { return owner.bodyEl; },
+            createRadioModeList: this.createRadioModeList.bind(this),
+            get state() { return owner.state; },
+            get callbacks() { return owner.callbacks; },
+            createSlider: this.createSlider.bind(this),
+            createToggleRow: this.createToggleRow.bind(this),
+        });
+    }
+
+    private readonly strokePanels = this.createStrokePanels();
+
+    private createStrokePanels(): StrokePanels {
+        const owner = this;
+        return new StrokePanels({
+            get state() { return owner.state; },
+            get callbacks() { return owner.callbacks; },
+            get bodyEl() { return owner.bodyEl; },
+            createSlider: this.createSlider.bind(this),
+            createLineStylesGrid: this.createLineStylesGrid.bind(this),
+            createToggleRow: this.createToggleRow.bind(this),
+            createPaletteSection: this.createPaletteSection.bind(this),
+            get container() { return owner.container; },
+            getOpacityPercent: this.getOpacityPercent.bind(this),
+        });
+    }
+
     private readonly shapePanel = this.createShapePanel();
 
     private createShapePanel(): ShapePanel {
@@ -135,23 +181,8 @@ export class ToolEstuche implements PopoverInstance {
     // Direct DOM nodes for in-place updates without DOM destruction
     private headerEl: HTMLElement;
     private bodyEl: HTMLElement;
-    private widthInput?: HTMLInputElement;
-    private widthBubble?: HTMLElement;
-    private smoothingInput?: HTMLInputElement;
-    private smoothingBubble?: HTMLElement;
-    private opacityInput?: HTMLInputElement;
-    private opacityBubble?: HTMLElement;
-    private eraserRadiusInput?: HTMLInputElement;
-    private eraserRadiusBubble?: HTMLElement;
-    private eraserPreviewDot?: HTMLElement;
     private snapGridSwitch?: HTMLElement;
-    private scribbleSwitch?: HTMLElement;
-    private toolButtons: Map<string, HTMLElement> = new Map();
-    private eraserModeButtons: Map<string, HTMLElement> = new Map();
-    private lassoModeButtons: Map<string, HTMLElement> = new Map();
     private lineStyleChips: Map<string, HTMLElement> = new Map();
-    private straightenSwitch?: HTMLElement;
-    private onlyHighlighterSwitch?: HTMLElement;
     private swatchRowEl?: HTMLElement;
     private paginationEl?: HTMLElement;
     private swatchButtons: Map<string, HTMLElement> = new Map();
@@ -462,16 +493,16 @@ export class ToolEstuche implements PopoverInstance {
         }
 
         // In-place updates: zero DOM destruction to preserve slider drags and focus
-        this.syncSliderVisual(this.widthInput, this.widthBubble, partial.width, 1, 20);
+        this.syncSliderVisual(this.strokePanels.widthInput, this.strokePanels.widthBubble, partial.width, 1, 20);
         if (partial.width !== undefined) {
             this.shapePanel.widthSliderControl?.setValue(partial.width, false);
         }
         if (partial.smoothing !== undefined) {
-            this.syncSliderVisual(this.smoothingInput, this.smoothingBubble, Math.round(partial.smoothing * 10), 0, 10);
+            this.syncSliderVisual(this.strokePanels.smoothingInput, this.strokePanels.smoothingBubble, Math.round(partial.smoothing * 10), 0, 10);
         }
         if (partial.opacity !== undefined) {
             const opPercent = partial.opacity <= 1 ? Math.round(partial.opacity * 100) : Math.round(partial.opacity);
-            this.syncSliderVisual(this.opacityInput, this.opacityBubble, opPercent, 0, 100);
+            this.syncSliderVisual(this.strokePanels.opacityInput, this.strokePanels.opacityBubble, opPercent, 0, 100);
         }
 
         if (partial.lineStyle !== undefined || partial.pattern !== undefined) {
@@ -488,8 +519,8 @@ export class ToolEstuche implements PopoverInstance {
             }
         }
 
-        this.syncSwitchVisual(this.straightenSwitch, partial.straightenLines);
-        this.syncSwitchVisual(this.onlyHighlighterSwitch, partial.onlyHighlighter);
+        this.syncSwitchVisual(this.strokePanels.straightenSwitch, partial.straightenLines);
+        this.syncSwitchVisual(this.eraserPanel.onlyHighlighterSwitch, partial.onlyHighlighter);
         this.syncSwitchVisual(this.snapGridSwitch, partial.snapGrid);
         if (partial.regularize !== undefined) {
             this.shapePanel.updateShapeRegularizeVisual();
@@ -503,10 +534,10 @@ export class ToolEstuche implements PopoverInstance {
         ) {
             this.shapePanel.updateShapeFillGlyphs();
         }
-        this.syncSwitchVisual(this.scribbleSwitch, partial.scribbleToErase);
+        this.syncSwitchVisual(this.eraserPanel.scribbleSwitch, partial.scribbleToErase);
 
         if (partial.profileId !== undefined) {
-            for (const [id, btn] of this.toolButtons) btn.classList.toggle('is-active', id === partial.profileId);
+            for (const [id, btn] of this.strokePanels.toolButtons) btn.classList.toggle('is-active', id === partial.profileId);
         }
 
         if (partial.color !== undefined || partial.opacity !== undefined) {
@@ -514,27 +545,27 @@ export class ToolEstuche implements PopoverInstance {
         }
         if (partial.color !== undefined) {
             this.container.style.setProperty('--hl-color', partial.color);
-            this.opacityInput?.parentElement?.style.setProperty('--hl-color', partial.color);
+            this.strokePanels.opacityInput?.parentElement?.style.setProperty('--hl-color', partial.color);
         }
         if (partial.fillColor !== undefined || partial.fillOpacity !== undefined) {
             this.shapePanel.syncActiveFillSwatchClasses();
         }
 
         if (partial.eraserRadius !== undefined) {
-            this.syncSliderVisual(this.eraserRadiusInput, this.eraserRadiusBubble, partial.eraserRadius, 8, 60);
-            if (this.eraserPreviewDot) {
+            this.syncSliderVisual(this.eraserPanel.eraserRadiusInput, this.eraserPanel.eraserRadiusBubble, partial.eraserRadius, 8, 60);
+            if (this.eraserPanel.eraserPreviewDot) {
                 const dotSize = Math.max(12, Math.min(36, partial.eraserRadius * 0.7));
-                this.eraserPreviewDot.style.width = `${dotSize}px`;
-                this.eraserPreviewDot.style.height = `${dotSize}px`;
+                this.eraserPanel.eraserPreviewDot.style.width = `${dotSize}px`;
+                this.eraserPanel.eraserPreviewDot.style.height = `${dotSize}px`;
             }
         }
 
         if (partial.eraserMode !== undefined) {
-            for (const [mode, btn] of this.eraserModeButtons) btn.classList.toggle('is-active', mode === partial.eraserMode);
+            for (const [mode, btn] of this.eraserPanel.eraserModeButtons) btn.classList.toggle('is-active', mode === partial.eraserMode);
         }
 
         if (partial.lassoMode !== undefined) {
-            for (const [mode, btn] of this.lassoModeButtons) btn.classList.toggle('is-active', mode === partial.lassoMode);
+            for (const [mode, btn] of this.lassoPanel.lassoModeButtons) btn.classList.toggle('is-active', mode === partial.lassoMode);
         }
 
         if (partial.shapeType !== undefined) {
@@ -764,9 +795,9 @@ export class ToolEstuche implements PopoverInstance {
         this.headerEl.replaceChildren();
         this.bodyEl.replaceChildren();
 
-        this.toolButtons.clear();
-        this.eraserModeButtons.clear();
-        this.lassoModeButtons.clear();
+        this.strokePanels.toolButtons.clear();
+        this.eraserPanel.eraserModeButtons.clear();
+        this.lassoPanel.lassoModeButtons.clear();
         this.shapePanel.shapeButtons.clear();
         this.lineStyleChips.clear();
         this.swatchButtons.clear();
@@ -777,18 +808,18 @@ export class ToolEstuche implements PopoverInstance {
             if (this.state.showingFavorites) {
                 this.renderFavoritesDrawerContent();
             } else if (tool === 'pen') {
-                this.renderPenContent();
+                this.strokePanels.renderPenContent();
             } else if (tool === 'highlighter') {
-                this.renderHighlighterContent();
+                this.strokePanels.renderHighlighterContent();
             } else if (tool === 'shape') {
                 this.shapePanel.renderShapeContent();
             }
         } else if (tool === 'eraser') {
             this.renderSimpleHeader('Borrador');
-            this.renderEraserContent();
+            this.eraserPanel.renderEraserContent();
         } else if (tool === 'lasso') {
             this.renderSimpleHeader('Lazo');
-            this.renderLassoContent();
+            this.lassoPanel.renderLassoContent();
         }
     }
 
@@ -951,238 +982,6 @@ export class ToolEstuche implements PopoverInstance {
         this.headerEl.append(hdLeft, titleContainer, rightBtns);
     }
 
-    private renderPenContent(): void {
-        const toolsRow = document.createElement('div');
-        toolsRow.className = 'popover-tools-selector';
-        toolsRow.setAttribute('role', 'radiogroup');
-        toolsRow.setAttribute('aria-label', 'Punta de pluma');
-
-        const penProfiles: Array<{ id: PenProfileId; label: string; iconD: string }> = [
-            { id: 'fountain', label: 'Estilográfica', iconD: ICONS.pen },
-            { id: 'calli', label: 'Caligráfica', iconD: ICONS.feather },
-            { id: 'ball', label: 'Bolígrafo', iconD: ICONS.ballpoint },
-            { id: 'pencil', label: 'Lápiz de mina', iconD: ICONS.pencil },
-        ];
-
-        for (const t of penProfiles) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            const isActive = this.state.profileId === t.id;
-            btn.className = `tool-btn popover-tool-opt ${isActive ? 'is-active' : ''}`;
-            btn.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;height:44px;min-height:44px;border-radius:14px;box-sizing:border-box;padding:8px';
-            setAccessibleTooltip(btn, t.label);
-            btn.setAttribute('aria-pressed', String(isActive));
-
-            const wrap = document.createElement('div');
-            wrap.className = 'icon-wrap';
-            wrap.appendChild(createSvg(t.iconD, { size: 19, strokeWidth: 1.9 }));
-            btn.appendChild(wrap);
-
-            btn.onclick = () => {
-                this.state.profileId = t.id;
-                for (const [, b] of this.toolButtons) {
-                    b.classList.remove('is-active');
-                    b.setAttribute('aria-pressed', 'false');
-                }
-                btn.classList.add('is-active');
-                btn.setAttribute('aria-pressed', 'true');
-                this.callbacks.onSelectProfile(t.id);
-            };
-
-            this.toolButtons.set(t.id, btn);
-            toolsRow.appendChild(btn);
-        }
-        this.bodyEl.appendChild(toolsRow);
-
-        const widthSlider = this.createSlider('Grosor', this.state.width, 1, 20, 0.5, (val) => {
-            this.state.width = val;
-            this.callbacks.onChangeWidth(val);
-        });
-        this.widthInput = widthSlider.input;
-        this.widthBubble = widthSlider.bubble;
-        this.bodyEl.appendChild(widthSlider.element);
-
-        const smoothingSlider = this.createSlider('Suavizado', Math.round(this.state.smoothing * 10), 0, 10, 1, (val) => {
-            this.state.smoothing = val / 10;
-            this.callbacks.onChangeSmoothing(this.state.smoothing);
-        });
-        this.smoothingInput = smoothingSlider.input;
-        this.smoothingBubble = smoothingSlider.bubble;
-        this.bodyEl.appendChild(smoothingSlider.element);
-
-        this.bodyEl.appendChild(this.createLineStylesGrid((pattern) => {
-            this.state.lineStyle = pattern;
-            this.state.pattern = pattern;
-            this.callbacks.onChangeLineStyle?.(pattern);
-        }));
-
-        const straightenRow = this.createToggleRow('Enderezar líneas', !!this.state.straightenLines, (checked) => {
-            this.state.straightenLines = checked;
-            this.callbacks.onToggleStraighten?.(checked);
-        });
-        this.straightenSwitch = (straightenRow as any).__switch as HTMLElement;
-        this.bodyEl.appendChild(straightenRow);
-        this.bodyEl.appendChild(this.createPaletteSection());
-    }
-
-    // =========================================================================
-    // Highlighter Content
-    // =========================================================================
-    private createHighlighterStrokeSample(tipId: 'hlf' | 'hlr'): SVGSVGElement {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'hl-stroke-sample');
-        svg.classList.add('hl-stroke-sample');
-        svg.setAttribute('viewBox', '0 0 36 14');
-        svg.setAttribute('aria-hidden', 'true');
-
-        if (tipId === 'hlf') {
-            const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-            poly.setAttribute('points', '6,2 34,2 30,12 2,12');
-            poly.setAttribute('fill', 'currentColor');
-            poly.setAttribute('opacity', '0.32');
-
-            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            line.setAttribute('x1', '6');
-            line.setAttribute('y1', '2');
-            line.setAttribute('x2', '2');
-            line.setAttribute('y2', '12');
-            line.setAttribute('stroke', 'currentColor');
-            line.setAttribute('stroke-width', '1.6');
-
-            svg.append(poly, line);
-        } else {
-            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            line.setAttribute('x1', '6');
-            line.setAttribute('y1', '7');
-            line.setAttribute('x2', '30');
-            line.setAttribute('y2', '7');
-            line.setAttribute('stroke', 'currentColor');
-            line.setAttribute('stroke-width', '9');
-            line.setAttribute('stroke-linecap', 'round');
-            line.setAttribute('opacity', '0.32');
-
-            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            circle.setAttribute('cx', '6');
-            circle.setAttribute('cy', '7');
-            circle.setAttribute('r', '4.5');
-            circle.setAttribute('fill', 'none');
-            circle.setAttribute('stroke', 'currentColor');
-            circle.setAttribute('stroke-width', '1.3');
-
-            svg.append(line, circle);
-        }
-
-        return svg;
-    }
-
-    private renderHighlighterContent(): void {
-        this.container.style.setProperty('--hl-color', this.state.color);
-
-        // 1. Selector de 2 Puntas simétrico (1fr 1fr) con muestra de trazo
-        const toolsRow = document.createElement('div');
-        toolsRow.className = 'hl-tip-grid';
-        toolsRow.setAttribute('role', 'radiogroup');
-        toolsRow.setAttribute('aria-label', 'Tipo de punta de marcador');
-        const activeTip: PenProfileId =
-            this.state.profileId === 'hlf' || this.state.profileId === 'hlr' ? this.state.profileId : 'hlf';
-
-        const tips: Array<{ id: PenProfileId; label: string; fullLabel: string; iconD: string }> = [
-            { id: 'hlf', label: 'Biselado', fullLabel: 'Marcador Biselado', iconD: ICONS.highlighterChisel },
-            { id: 'hlr', label: 'Redondo', fullLabel: 'Marcador Redondo', iconD: ICONS.highlighterRound },
-        ];
-
-        for (const t of tips) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.setAttribute('role', 'radio');
-            const isActive = activeTip === t.id;
-            btn.className = `hl-tip-btn ${isActive ? 'is-active' : ''}`;
-            btn.dataset.tip = t.id;
-            btn.setAttribute('aria-checked', String(isActive));
-            btn.setAttribute('aria-pressed', String(isActive));
-            setAccessibleTooltip(btn, t.fullLabel);
-
-            // Left side: icon + label
-            const left = document.createElement('span');
-            left.className = 'hl-tip-left';
-            left.appendChild(createSvg(t.iconD, { size: 18, strokeWidth: 1.8 }));
-            const lbl = document.createElement('span');
-            lbl.textContent = t.label;
-            left.appendChild(lbl);
-
-            // Right side: stroke sample
-            const sampleSvg = this.createHighlighterStrokeSample(t.id as 'hlf' | 'hlr');
-
-            btn.append(left, sampleSvg);
-
-            btn.onclick = () => {
-                this.state.profileId = t.id;
-                for (const [, b] of this.toolButtons) {
-                    b.classList.remove('is-active');
-                    b.setAttribute('aria-checked', 'false');
-                    b.setAttribute('aria-pressed', 'false');
-                }
-                btn.classList.add('is-active');
-                btn.setAttribute('aria-checked', 'true');
-                btn.setAttribute('aria-pressed', 'true');
-                this.callbacks.onSelectProfile(t.id);
-            };
-
-            this.toolButtons.set(t.id, btn);
-            toolsRow.appendChild(btn);
-        }
-        this.bodyEl.appendChild(toolsRow);
-
-        // 2. Slider Grosor (4 to 60 px)
-        const widthSlider = this.createSlider(
-            'Grosor',
-            this.state.width,
-            4,
-            60,
-            1,
-            (val) => {
-                this.state.width = val;
-                this.callbacks.onChangeWidth(val);
-            }
-        );
-        this.widthInput = widthSlider.input;
-        this.widthBubble = widthSlider.bubble;
-        this.bodyEl.appendChild(widthSlider.element);
-
-        // 3. Slider Opacidad (10% to 100%)
-        const opacitySlider = this.createSlider(
-            'Opacidad',
-            this.getOpacityPercent(),
-            10,
-            100,
-            5,
-            (val) => {
-                const norm01 = val / 100;
-                this.state.opacity = norm01;
-                this.callbacks.onChangeOpacity?.(norm01);
-            },
-            true
-        );
-        this.opacityInput = opacitySlider.input;
-        this.opacityBubble = opacitySlider.bubble;
-        this.bodyEl.appendChild(opacitySlider.element);
-
-        // 4. Toggle Row: "Enderezar líneas"
-        const straightenRow = this.createToggleRow(
-            'Enderezar líneas',
-            !!this.state.straightenLines,
-            (checked) => {
-                this.state.straightenLines = checked;
-                this.callbacks.onToggleStraighten?.(checked);
-            }
-        );
-        this.straightenSwitch = (straightenRow as any).__switch as HTMLElement;
-        this.bodyEl.appendChild(straightenRow);
-
-        // 5. Paleta de Colores
-        this.bodyEl.appendChild(this.createPaletteSection());
-    }
-
     private createRadioModeList<T extends string>(
         modes: Array<{ id: T; label: string }>,
         activeId: T,
@@ -1214,52 +1013,6 @@ export class ToolEstuche implements PopoverInstance {
         return modesList;
     }
 
-    private renderEraserContent(): void {
-        this.bodyEl.appendChild(this.createRadioModeList<EraserMode>(
-            [
-                { id: 'whole', label: 'Borrar trazo completo' },
-                { id: 'reticle', label: 'Borrar por área (retícula)' },
-            ],
-            this.state.eraserMode,
-            this.eraserModeButtons,
-            (id) => {
-                this.state.eraserMode = id;
-                this.callbacks.onSelectEraserMode(id);
-            },
-        ));
-
-        const divider = document.createElement('div');
-        divider.className = 'eraser-divider';
-        this.bodyEl.appendChild(divider);
-
-        const radiusSlider = this.createSlider('Tamaño del borrador', this.state.eraserRadius, 8, 60, 2, (val) => {
-            this.state.eraserRadius = val;
-            this.callbacks.onChangeEraserRadius(val);
-            if (this.eraserPreviewDot) {
-                const dotSize = Math.max(12, Math.min(36, val * 0.7));
-                this.eraserPreviewDot.style.width = `${dotSize}px`;
-                this.eraserPreviewDot.style.height = `${dotSize}px`;
-            }
-        });
-        this.eraserRadiusInput = radiusSlider.input;
-        this.eraserRadiusBubble = radiusSlider.bubble;
-        this.bodyEl.appendChild(radiusSlider.element);
-
-        const onlyHighlighterRow = this.createToggleRow('Borrar resaltador solamente', !!this.state.onlyHighlighter, (checked) => {
-            this.state.onlyHighlighter = checked;
-            this.callbacks.onToggleOnlyHighlighter?.(checked);
-        });
-        this.onlyHighlighterSwitch = (onlyHighlighterRow as any).__switch as HTMLElement;
-        this.bodyEl.appendChild(onlyHighlighterRow);
-
-        const scribbleRow = this.createToggleRow('Garabato para borrar', this.state.scribbleToErase, (checked) => {
-            this.state.scribbleToErase = checked;
-            this.callbacks.onToggleScribble(checked);
-        });
-        this.scribbleSwitch = (scribbleRow as any).__switch as HTMLElement;
-        this.bodyEl.appendChild(scribbleRow);
-    }
-
     private syncActiveSwatchClasses(): void {
         const activeColor = (this.state.color || '').toUpperCase();
         const activeOp = this.getOpacityPercent();
@@ -1283,8 +1036,8 @@ export class ToolEstuche implements PopoverInstance {
         this.state.opacity = norm01;
         this.pushRecentColorForContext(ctxKey, col, slotOp);
         this.container.style.setProperty('--hl-color', col);
-        this.opacityInput?.parentElement?.style.setProperty('--hl-color', col);
-        this.syncSliderVisual(this.opacityInput, this.opacityBubble, slotOp, 0, 100);
+        this.strokePanels.opacityInput?.parentElement?.style.setProperty('--hl-color', col);
+        this.syncSliderVisual(this.strokePanels.opacityInput, this.strokePanels.opacityBubble, slotOp, 0, 100);
         if (sw) {
             for (const btn of this.swatchButtons.values()) {
                 const isThis = btn === sw;
@@ -1349,21 +1102,6 @@ export class ToolEstuche implements PopoverInstance {
             },
         });
         return sw;
-    }
-
-    private renderLassoContent(): void {
-        this.bodyEl.appendChild(this.createRadioModeList<LassoMode>(
-            [
-                { id: 'free', label: 'Lazo libre' },
-                { id: 'rect', label: 'Lazo rectangular' },
-            ],
-            this.state.lassoMode,
-            this.lassoModeButtons,
-            (id) => {
-                this.state.lassoMode = id;
-                this.callbacks.onSelectLassoMode(id);
-            },
-        ));
     }
 
     // =========================================================================

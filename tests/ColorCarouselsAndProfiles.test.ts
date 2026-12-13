@@ -402,7 +402,7 @@ describe('Color Carousels, Profiles & Independent History', () => {
 
             estuche.open(undefined, mockDoc.createElement('button'));
             estuche.updateState({ opacity: 0.45 });
-            assert.equal((estuche as any).opacityInput?.value, '45', '0..1 opacity update must display as 45% on slider');
+            assert.equal((estuche as any).strokePanels.opacityInput?.value, '45', '0..1 opacity update must display as 45% on slider');
             estuche.destroy();
         } finally {
             teardown();
