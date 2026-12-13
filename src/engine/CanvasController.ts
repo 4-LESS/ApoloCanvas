@@ -87,6 +87,7 @@ import { CameraController } from './camera/CameraController.ts';
 import { FocusSession, type FocusCameraState, type FocusBackgroundSnapshot } from './focus/FocusSession.ts';
 import { InputController } from './input/InputController.ts';
 import { InkRenderer } from './render/InkRenderer.ts';
+import { DocumentSession } from './document/DocumentSession.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -291,7 +292,9 @@ export class CanvasController {
     private get focusInitialBottom(): number { return this.focus.initialBottom; }
     private set focusInitialBottom(v: number) { this.focus.initialBottom = v; }
     private get focusBookmarks() { return this.focus.bookmarks; }
-    private readonly historyManager = new HistoryManager(30);
+    private _docSession?: DocumentSession;
+    private get docSession(): DocumentSession { return this._docSession ??= new DocumentSession(this.document); }
+    private get historyManager(): HistoryManager { return this.docSession.history; }
     private get history(): unknown[] { return (this.historyManager as any).undoStack; }
     private liveSync: LiveSyncSession | null = null;
     private activeLiveStrokeId = '';
@@ -322,7 +325,7 @@ export class CanvasController {
     // Engine Core Subsystems
     private readonly input: InputManager | null = null;
     private readonly points = new PointBuffer(32768);
-    private readonly index = new SpatialGrid();
+    private get index(): SpatialGrid { return this.docSession.index; }
     private readonly visible: CanvasElement[] = [];
     private readonly recognizer = new ShapeRecognizer();
     private readonly predictor = new Predictor(12, 0.72, 5);
@@ -6362,10 +6365,7 @@ export class CanvasController {
 
     /** Queries and hit tests are scoped. Persistence and history retain the complete document. */
     private get surfaceElements(): CanvasElement[] {
-        const elements = this.document?.elements ?? [];
-        if (!this.focusView) return elements;
-        const blockId = 'space:' + this.focusedBoxId;
-        return elements.filter(element => element.blockId === blockId);
+        return this.docSession.getSurfaceElements(this.focusView ? this.focusedBoxId : null);
     }
 
     private rebuildIndex(): void {
