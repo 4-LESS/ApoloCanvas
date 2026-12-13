@@ -1,7 +1,10 @@
 # Registro de cambios · Apolo Canvas
 
 ## Sin publicar · Fase 3 (Arquitectura)
-- Extracción incremental de responsabilidades desde `CanvasController` hacia módulos independientes y modularización de `styles.css`.
+- **0.3.0 (build `393c77dc2929`)**:
+  - **3.1 `CameraController` (`5cb6033`)**: extracción completa del controlador de cámara (`612` líneas) desde `CanvasController` (`7,686` líneas), con 8 pruebas unitarias en `tests/CameraController.test.ts` (`562` pruebas en total pasando).
+  - **3.7 CSS modular (`1ea29c2`)**: modularización de `styles.css` en 8 módulos bajo `src/styles/*.css` validados con `esbuild` (`tests/StylesBuild.test.ts`).
+  - **3.2–3.6 Scaffolds iniciales**: estructura base creada para las siguientes extracciones; extracción profunda pendiente comenzando por `3.2 FocusSession`.
 
 ## 0.2.2 · Desarrollo local · Hitos 2.3.2–2.3.5 + Live Sync Tailscale
 - **Rendimiento (2.3.2–2.3.5)**:

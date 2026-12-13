@@ -21,7 +21,9 @@ Corte del 13 de diciembre de 2026. El [plan de implementación](IMPLEMENTATION_P
 | 2.3 · Rendimiento (2.3.1–2.3.5) | **Cerrado en código**: índice espacial incremental, SVG selectivos, caché LRU de 64 MiB, reutilización de fondo en Focus e historial incremental (`HistoryManager`). | **2.3.6**: repetir las 3 escenas en Galaxy Tab S10 para comparar antes/después. |
 | 2.4 · Interacciones | En validación manual por el usuario en paralelo. | Afinar palma, gestos, teclado, rotación, menús y barra. |
 | 2.5 · Uso diario | En validación manual por el usuario en paralelo. | Clase de dos horas, suspensión, reanudación y sincronización tablet → PC → tablet. |
-| **3 · Arquitectura** | **En curso** (`refactor/phase-3-architecture`). Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Completar extracciones 3.1–3.7 con cero dependencias circulares y builds deterministas. |
+| **3 · Arquitectura** | **En curso** (`refactor/phase-3-architecture`). Cerradas `3.1 CameraController` (`5cb6033`) y `3.7 CSS modular` (`1ea29c2`); `3.2–3.6` con scaffolds iniciales y extracción profunda pendiente. Plan en [PHASE_3_PLAN.md](../architecture/PHASE_3_PLAN.md). | Completar extracciones profundas `3.2 FocusSession` → `3.6 EditorAdapter` con cero dependencias circulares y builds deterministas. |
+
+**Próximo paso.** Continuar Fase 3 con `3.2 FocusSession` (extracción profunda desde `CanvasController`).
 | 4 · Versión estable | Documentación inicial y scripts locales disponibles. | Automatizar validación, comprobar restauración y cumplir los criterios de 1.0. |
 
 ## Experimento Live Sync sobre Tailscale

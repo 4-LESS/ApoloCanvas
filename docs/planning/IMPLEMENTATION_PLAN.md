@@ -121,3 +121,4 @@ Para cerrar cada hito actualizar la versión de desarrollo en manifest.json, pac
 | 2026-12-12 | 2.1 · 0a2f6c6 | HUD e informe local. 531 pruebas. | Medición en tablet. |
 | 2026-12-12 | 2.2 · 63e4289 | Tres escenas, reapertura en frío, 533 pruebas. | Tres pasadas por escena. |
 | 2026-12-12 | 2.3.1 · 09d3cf9 | v0.2.1 · 0c6972e27c21 · 537 pruebas. Perfilado de tres escenas en Chromium. | Perfil de estrés recibido. Repetir tras optimizar. |
+| 2026-12-13 | Fase 3.1 + 3.7 · 5cb6033 | v0.3.0 · 393c77dc2929 · CameraController (612 líneas) y 8 módulos CSS validados con esbuild · 562 pruebas | Extracción profunda de 3.2 FocusSession → 3.6 EditorAdapter; validación manual 2.3.6/2.4/2.5 en tablet |
