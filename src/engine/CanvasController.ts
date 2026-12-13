@@ -1422,6 +1422,11 @@ export class CanvasController {
     private readonly onTouchEnd = (event: PointerEvent): void => {
         this.gestureInput.onTouchEnd(event, this.getInputHost());
     };
+
+    /** Toggles floating UI visibility so inactive split/window views keep their ink visible without duplicate toolbars. */
+    setActiveSurface(active: boolean): void {
+        this.ui.setUiVisible(active);
+    }
 }
 
 export { cloneElements };

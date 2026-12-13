@@ -2,9 +2,9 @@
 import { registerPluginCommands } from './plugin/PluginCommands.ts';
 import { FavoriteOperations } from './plugin/FavoriteOperations.ts';
 
-import { editorInfoField, editorLivePreviewField, MarkdownRenderChild, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { editorInfoField, editorLivePreviewField, MarkdownRenderChild, MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from 'obsidian';
 import { EngineEventBus } from './core/events.ts';
-import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PenFavorite, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
+import type { BoxAccentColor, BoxBgTheme, BoxGridStyle, PageDocument, PenFavorite, ToolbarSlot, WorkspaceToolState } from './core/types.ts';
 import { DEFAULT_WORKSPACE_TOOL_STATE, cloneWorkspaceToolState, mergeWorkspaceToolState } from './core/types.ts';
 import { createStrokeProfile, createShapeProfile, renameStrokeProfile, deleteStrokeProfile, renameShapeProfile, deleteShapeProfile, type ToolFavoritePreset } from './ui/favorites/FavoritesStore.ts';
 import { CanvasController } from './engine/CanvasController.ts';
@@ -81,10 +81,24 @@ export default class ApoloCanvasPlugin extends Plugin {
     readonly eventBus = new EngineEventBus();
     readonly boxRegistries = new BoxRegistryManager();
     private persistence!: PersistenceQueue;
-    private controller: CanvasController | null = null;
-    private mountedScroller: HTMLElement | null = null;
-    private mountedFilePath = '';
-    private mountedMode: 'source' | 'preview' | '' = '';
+    private readonly leafControllers = new Map<WorkspaceLeaf, {
+        leaf: WorkspaceLeaf;
+        view: MarkdownView;
+        controller: CanvasController;
+        scroller: HTMLElement;
+        filePath: string;
+        mode: 'source' | 'preview';
+    }>();
+    private activeLeaf: WorkspaceLeaf | null = null;
+    private get controller(): CanvasController | null {
+        return this.activeLeaf ? (this.leafControllers.get(this.activeLeaf)?.controller ?? null) : null;
+    }
+    private get mountedFilePath(): string {
+        return this.activeLeaf ? (this.leafControllers.get(this.activeLeaf)?.filePath ?? '') : '';
+    }
+    private get mountedMode(): 'source' | 'preview' | '' {
+        return this.activeLeaf ? (this.leafControllers.get(this.activeLeaf)?.mode ?? '') : '';
+    }
     private mountGeneration = 0;
     private saveStatusBarItem: HTMLElement | null = null;
     readonly liveSync = new LiveSyncCoordinator({
@@ -149,13 +163,23 @@ export default class ApoloCanvasPlugin extends Plugin {
             getPersistence: () => this.persistence,
             getController: () => this.controller,
             getMountedFilePath: () => this.mountedFilePath,
-            setMountedFilePath: (path) => { this.mountedFilePath = path; },
+            setMountedFilePath: (path) => {
+                if (this.activeLeaf) {
+                    const entry = this.leafControllers.get(this.activeLeaf);
+                    if (entry) entry.filePath = path;
+                }
+            },
             getCentralAssetsDir: () => this.settings.centralAssetsDir,
             onExternalNoteChanged: (mdPath) => {
                 void this.handleExternalNoteChange(mdPath);
             },
             onNoteRenamed: (oldPath, newPath, renamedFile) => {
                 this.boxRegistries.rename(oldPath, newPath, renamedFile);
+                for (const entry of this.leafControllers.values()) {
+                    if (entry.filePath === oldPath) {
+                        entry.filePath = newPath;
+                    }
+                }
             },
             destroyController: () => this.destroyController(),
             mountActiveEditor: () => this.mountActiveEditor(),
@@ -556,13 +580,19 @@ export default class ApoloCanvasPlugin extends Plugin {
         });
 
         this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
-            if (info.file?.path === this.mountedFilePath && info.editor === editor) this.controller?.onEditorChange();
+            for (const entry of this.leafControllers.values()) {
+                if (entry.filePath === info.file?.path && entry.view.editor === editor) {
+                    entry.controller.onEditorChange();
+                }
+            }
         }));
 
         // App closing / tab hiding / lifecycle hooks: ensure immediate flush of all pending ink data
         const flushOnHide = () => {
             if (this.isShuttingDown) return;
-            this.controller?.prepareForSave();
+            for (const entry of this.leafControllers.values()) {
+                entry.controller.prepareForSave();
+            }
             void this.persistence.flush().catch(() => { /* reported per document */ });
         };
         this.registerDomEvent(window, 'beforeunload', flushOnHide);
@@ -677,7 +707,7 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     private toolStateSaveTimer: number | null = null;
 
-    handleToolStateChange(state: WorkspaceToolState): void {
+    handleToolStateChange(state: WorkspaceToolState, sourceController?: CanvasController): void {
         this.settings.toolState = cloneWorkspaceToolState(state);
         this.settings.penInputEnabled = state.penEnabled;
         this.settings.defaultPenColor = state.pen.color;
@@ -688,6 +718,11 @@ export default class ApoloCanvasPlugin extends Plugin {
             highlighter: { colors: [...state.highlighter.palette.colors], opacities: [...state.highlighter.palette.opacities] },
             shape: { colors: [...state.shape.palette.colors], opacities: [...state.shape.palette.opacities] },
         };
+        for (const entry of this.leafControllers.values()) {
+            if (entry.mode === 'source' && entry.controller !== sourceController) {
+                entry.controller.tools.applyWorkspaceToolState(this.settings.toolState, true);
+            }
+        }
         this.debouncedSaveSettings();
     }
 
@@ -708,20 +743,29 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     public syncActiveControllerToolState(): void {
-        if (this.controller && this.settings.toolState) {
-            this.controller.tools.applyWorkspaceToolState(this.settings.toolState, true);
+        if (!this.settings.toolState) return;
+        for (const entry of this.leafControllers.values()) {
+            if (entry.mode === 'source') {
+                entry.controller.tools.applyWorkspaceToolState(this.settings.toolState, true);
+            }
         }
     }
 
     setAutoSaveDelay(value: number): void { this.persistence?.setDebounceMs(value); }
-    setShapeRecognition(value: boolean): void { this.controller?.tools.setShapeRecognition(value); }
+    setShapeRecognition(value: boolean): void {
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.tools.setShapeRecognition(value);
+        }
+    }
     setStraightenLines(value: boolean): void {
         this.settings.straightenLines = value;
         if (this.settings.toolState) {
             this.settings.toolState.pen.straightenLines = value;
             this.settings.toolState.highlighter.straightenLines = value;
         }
-        this.controller?.tools.setStraightenLines(value);
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.tools.setStraightenLines(value);
+        }
         void this.saveSettings();
     }
 
@@ -731,7 +775,9 @@ export default class ApoloCanvasPlugin extends Plugin {
         if (this.settings.toolState) {
             this.settings.toolState.penEnabled = value;
         }
-        this.controller?.tools.setPenEnabled(value);
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.tools.setPenEnabled(value);
+        }
         void this.saveSettings();
     }
 
@@ -768,7 +814,7 @@ export default class ApoloCanvasPlugin extends Plugin {
     }
 
     private readonly onKeyDown = (event: KeyboardEvent): void => {
-        if (this.mountedMode !== 'source') return;
+        if (!this.app.workspace.getActiveViewOfType(MarkdownView) || this.mountedMode !== 'source') return;
         const target = event.target;
         if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
 
@@ -818,18 +864,15 @@ export default class ApoloCanvasPlugin extends Plugin {
         await this.mountPromise;
     }
 
-    private async doMountActiveEditor(force = false): Promise<void> {
-        const generation = ++this.mountGeneration;
-        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-        const file = view?.file;
-        const mode = view?.getMode();
+    private resolveViewScroller(view: MarkdownView, mode: 'source' | 'preview'): HTMLElement | null {
+        return mode === 'source'
+            ? (view.contentEl.querySelector<HTMLElement>('.cm-scroller') ?? null)
+            : (view.contentEl.querySelector<HTMLElement>('.markdown-preview-view')
+                ?? ((view as any).previewMode?.containerEl as HTMLElement | undefined)?.querySelector<HTMLElement>('.markdown-preview-view')
+                ?? null);
+    }
 
-        if (!view || !file || (mode !== 'source' && mode !== 'preview')) {
-            await this.destroyController();
-            return;
-        }
-
-        // Add view header action icons once per view container
+    private ensureViewHeaderActions(view: MarkdownView): void {
         const container = view.contentEl.parentElement;
         if (container && !container.dataset.apoloActionsAdded) {
             container.dataset.apoloActionsAdded = 'true';
@@ -840,189 +883,275 @@ export default class ApoloCanvasPlugin extends Plugin {
                 void this.apnoteWorkspace?.exportNoteAsPortablePackage(view.file);
             });
         }
+    }
 
-        const scroller = mode === 'source'
-            ? (view.contentEl.querySelector<HTMLElement>('.cm-scroller') ?? null)
-            : (view.contentEl.querySelector<HTMLElement>('.markdown-preview-view')
-                ?? ((view as any).previewMode?.containerEl as HTMLElement | undefined)?.querySelector<HTMLElement>('.markdown-preview-view')
-                ?? null);
+    private async doMountActiveEditor(force = false): Promise<void> {
+        const generation = ++this.mountGeneration;
+        const liveTargets = new Map<WorkspaceLeaf, {
+            leaf: WorkspaceLeaf;
+            view: MarkdownView;
+            file: TFile;
+            mode: 'source' | 'preview';
+            scroller: HTMLElement;
+        }>();
+        let needsRetry = false;
 
-        if (!scroller || !scroller.isConnected) {
+        this.app.workspace.iterateAllLeaves((leaf) => {
+            const view = leaf.view;
+            if (!(view instanceof MarkdownView)) return;
+            const file = view.file;
+            const mode = view.getMode();
+            if (!file || (mode !== 'source' && mode !== 'preview')) return;
+            const scroller = this.resolveViewScroller(view, mode);
+            if (!scroller || !scroller.isConnected) {
+                if (view.contentEl?.isConnected) {
+                    needsRetry = true;
+                }
+                return;
+            }
+            liveTargets.set(leaf, { leaf, view, file, mode, scroller });
+        });
+
+        // 1. Destroy controllers for closed, detached, non-Markdown, or changed leaves (never wiping other visible notes!)
+        const inMemoryDocsByPath = new Map<string, PageDocument>();
+        for (const [leaf, entry] of Array.from(this.leafControllers.entries())) {
+            const target = liveTargets.get(leaf);
+            const stillValid = Boolean(
+                !force &&
+                target &&
+                entry.scroller === target.scroller &&
+                entry.filePath === target.file.path &&
+                entry.mode === target.mode &&
+                entry.scroller.isConnected,
+            );
+            if (!stillValid) {
+                if (target && entry.filePath === target.file.path) {
+                    inMemoryDocsByPath.set(entry.filePath, entry.controller.getDocument());
+                }
+                await this.destroyLeafController(leaf);
+            }
+        }
+
+        // 2. Mount controllers for all visible Markdown leaves that are not yet mounted
+        const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const preferredActiveLeaf = activeView?.leaf && liveTargets.has(activeView.leaf)
+            ? activeView.leaf
+            : (this.activeLeaf && liveTargets.has(this.activeLeaf)
+                ? this.activeLeaf
+                : (liveTargets.keys().next().value ?? null));
+
+        for (const [leaf, target] of liveTargets.entries()) {
+            this.ensureViewHeaderActions(target.view);
+            if (this.leafControllers.has(leaf)) continue;
+
+            const { view, file, mode, scroller } = target;
+            const pageId = file.path;
+            const documentModel = inMemoryDocsByPath.get(file.path) ?? (await this.persistence.loadDocumentForNote(file));
+            if (generation !== this.mountGeneration || !scroller.isConnected || view.getMode() !== mode || view.file?.path !== file.path) {
+                continue;
+            }
+
+            const boxLease = this.boxRegistries.acquire(file);
+            if (documentModel.boxes) {
+                boxLease.registry.hydrateFromMetadata(documentModel.boxes);
+            }
+            const leafController = new CanvasController(
+                scroller,
+                view.editor,
+                documentModel,
+                file,
+                pageId,
+                this.persistence,
+                {
+                    boxRegistry: boxLease.registry,
+                    releaseBoxRegistry: boxLease.release,
+                    palmRejectionCooldownMs: this.settings.palmRejectionCooldownMs,
+                    autoSaveDebounceMs: this.settings.autoSaveDebounceMs,
+                    defaultPenColor: this.settings.defaultPenColor,
+                    defaultPenWidth: this.settings.defaultPenWidth,
+                    enabled: this.settings.penInputEnabled,
+                    enableMouseDrawing: this.settings.enableMouseDrawing,
+                    shapeRecognition: this.settings.shapeRecognition,
+                    straightenLines: this.settings.straightenLines,
+                    toolbarSlot: this.settings.toolbarSlot,
+                    showSpenDebugHud: this.settings.showSpenDebugHud,
+                    favorites: this.settings.favorites,
+                    gridDensity: this.settings.gridDensity,
+                    defaultBoxHeight: this.settings.defaultBoxHeight,
+                    defaultBoxGridStyle: this.settings.defaultBoxGridStyle,
+                    defaultBoxGridDensity: this.settings.defaultBoxGridDensity,
+                    defaultBoxBorderOutline: this.settings.defaultBoxBorderOutline,
+                    defaultBoxBgTheme: this.settings.defaultBoxBgTheme,
+                    defaultBoxAccentColor: this.settings.defaultBoxAccentColor,
+                    defaultBoxCustomBgColor: this.settings.defaultBoxCustomBgColor,
+                    eventBus: this.eventBus,
+                    app: this.app,
+                    viewContainer: view.contentEl,
+                    readonly: mode !== 'source',
+                    onPenEnabledChange: (enabled: boolean) => {
+                        this.settings.penInputEnabled = enabled;
+                        void this.saveSettings();
+                    },
+                    onToggleStraighten: (enabled: boolean) => {
+                        this.settings.straightenLines = enabled;
+                        void this.saveSettings();
+                        for (const entry of this.leafControllers.values()) {
+                            entry.controller.tools.setStraightenLines(enabled);
+                        }
+                    },
+                    onToolbarSlotChange: (slot: ToolbarSlot) => {
+                        this.settings.toolbarSlot = slot;
+                        void this.saveSettings();
+                    },
+                    onFavoritesChange: (favs: PenFavorite[]) => {
+                        this.settings.favorites = favs;
+                        void this.saveSettings();
+                    },
+                    onToggleFavorite: () => {
+                        this.debouncedSaveSettings();
+                    },
+                    onApplyFavorite: (_preset: ToolFavoritePreset) => {
+                        this.debouncedSaveSettings();
+                    },
+                    onDeleteFavorite: (_presetId: string) => {
+                        this.debouncedSaveSettings();
+                    },
+                    onReorderFavorites: (_fromIndex: number, _toIndex: number) => {
+                        this.debouncedSaveSettings();
+                    },
+                    toolState: this.settings.toolState,
+                    onToolStateChange: (state: WorkspaceToolState) => {
+                        this.handleToolStateChange(state, leafController);
+                    },
+                    toolPalettes: this.settings.toolPalettes,
+                    onToolPalettesChange: (palettes) => {
+                        this.settings.toolPalettes = palettes;
+                        if (this.settings.favorites) {
+                            palettes.pen.colors.forEach((col, idx) => {
+                                if (this.settings.favorites[idx]) {
+                                    this.settings.favorites[idx].color = col;
+                                }
+                            });
+                        }
+                        void this.saveSettings();
+                    },
+                },
+            );
+
+            this.leafControllers.set(leaf, {
+                leaf,
+                view,
+                controller: leafController,
+                scroller,
+                filePath: file.path,
+                mode,
+            });
+
+            if (mode === 'source') {
+                this.applyWorkspaceToolStateToController(leafController);
+            } else {
+                leafController.syncPreviewSpacing();
+            }
+
+            requestAnimationFrame(() => {
+                const mounted = this.leafControllers.get(leaf);
+                if (mounted && mounted.controller === leafController && mounted.scroller === scroller) {
+                    leafController.requestPaint();
+                }
+            });
             window.setTimeout(() => {
-                if (generation === this.mountGeneration && this.app.workspace.getActiveViewOfType(MarkdownView) === view) {
+                const mounted = this.leafControllers.get(leaf);
+                if (mounted && mounted.controller === leafController && mounted.scroller === scroller) {
+                    leafController.requestPaint();
+                }
+            }, 80);
+        }
+
+        // 3. Update active leaf, show floating UI only on the active Markdown leaf, and sync Live Sync
+        const prevActiveLeaf = this.activeLeaf;
+        this.activeLeaf = preferredActiveLeaf && this.leafControllers.has(preferredActiveLeaf)
+            ? preferredActiveLeaf
+            : (this.leafControllers.keys().next().value ?? null);
+
+        for (const [leaf, entry] of this.leafControllers.entries()) {
+            entry.controller.setActiveSurface(leaf === this.activeLeaf);
+        }
+
+        this.apnoteWorkspace?.scheduleCloaking();
+
+        const activeEntry = this.activeLeaf ? this.leafControllers.get(this.activeLeaf) : null;
+        if (activeEntry && activeEntry.mode === 'source' && this.liveSync.liveSyncClient && activeEntry.view.file) {
+            if (prevActiveLeaf !== this.activeLeaf || this.liveSync.liveSyncSession?.notePath !== activeEntry.filePath) {
+                void this.liveSync.bindActiveNoteToLiveSync(activeEntry.view, activeEntry.view.file);
+            }
+        } else if (!activeEntry) {
+            this.liveSync.detachActiveNoteLiveSync();
+        }
+
+        if (needsRetry) {
+            window.setTimeout(() => {
+                if (generation === this.mountGeneration && !this.isShuttingDown) {
                     void this.mountActiveEditor(force);
                 }
             }, 50);
-            return;
         }
-
-        if (!force && this.controller && this.mountedScroller === scroller && this.mountedFilePath === file.path && this.mountedMode === mode) {
-            return;
-        }
-
-        const inMemoryDoc = (this.controller && this.mountedFilePath === file.path) ? this.controller.getDocument() : null;
-        await this.destroyController();
-        const pageId = file.path;
-
-        const documentModel = inMemoryDoc ?? (await this.persistence.loadDocumentForNote(file));
-        if (generation !== this.mountGeneration || this.app.workspace.getActiveFile()?.path !== file.path || !scroller.isConnected || view.getMode() !== mode) {
-            return;
-        }
-
-        const boxLease = this.boxRegistries.acquire(file);
-        if (documentModel.boxes) {
-            boxLease.registry.hydrateFromMetadata(documentModel.boxes);
-        }
-        this.controller = new CanvasController(
-            scroller,
-            view.editor,
-            documentModel,
-            file,
-            pageId,
-            this.persistence,
-            {
-                boxRegistry: boxLease.registry,
-                releaseBoxRegistry: boxLease.release,
-                palmRejectionCooldownMs: this.settings.palmRejectionCooldownMs,
-                autoSaveDebounceMs: this.settings.autoSaveDebounceMs,
-                defaultPenColor: this.settings.defaultPenColor,
-                defaultPenWidth: this.settings.defaultPenWidth,
-                enabled: this.settings.penInputEnabled,
-                enableMouseDrawing: this.settings.enableMouseDrawing,
-                shapeRecognition: this.settings.shapeRecognition,
-                straightenLines: this.settings.straightenLines,
-                toolbarSlot: this.settings.toolbarSlot,
-                showSpenDebugHud: this.settings.showSpenDebugHud,
-                favorites: this.settings.favorites,
-                gridDensity: this.settings.gridDensity,
-                defaultBoxHeight: this.settings.defaultBoxHeight,
-                defaultBoxGridStyle: this.settings.defaultBoxGridStyle,
-                defaultBoxGridDensity: this.settings.defaultBoxGridDensity,
-                defaultBoxBorderOutline: this.settings.defaultBoxBorderOutline,
-                defaultBoxBgTheme: this.settings.defaultBoxBgTheme,
-                defaultBoxAccentColor: this.settings.defaultBoxAccentColor,
-                defaultBoxCustomBgColor: this.settings.defaultBoxCustomBgColor,
-                eventBus: this.eventBus,
-                app: this.app,
-                viewContainer: view.contentEl,
-                readonly: mode !== 'source',
-                onPenEnabledChange: (enabled: boolean) => {
-                    this.settings.penInputEnabled = enabled;
-                    void this.saveSettings();
-                },
-                onToggleStraighten: (enabled: boolean) => {
-                    this.settings.straightenLines = enabled;
-                    void this.saveSettings();
-                    this.controller?.tools.setStraightenLines(enabled);
-                },
-                onToolbarSlotChange: (slot: ToolbarSlot) => {
-                    this.settings.toolbarSlot = slot;
-                    void this.saveSettings();
-                },
-                onFavoritesChange: (favs: PenFavorite[]) => {
-                    this.settings.favorites = favs;
-                    void this.saveSettings();
-                },
-                onToggleFavorite: () => {
-                    this.debouncedSaveSettings();
-                },
-                onApplyFavorite: (_preset: ToolFavoritePreset) => {
-                    this.debouncedSaveSettings();
-                },
-                onDeleteFavorite: (_presetId: string) => {
-                    this.debouncedSaveSettings();
-                },
-                onReorderFavorites: (_fromIndex: number, _toIndex: number) => {
-                    this.debouncedSaveSettings();
-                },
-                toolState: this.settings.toolState,
-                onToolStateChange: (state: WorkspaceToolState) => {
-                    this.handleToolStateChange(state);
-                },
-                toolPalettes: this.settings.toolPalettes,
-                onToolPalettesChange: (palettes) => {
-                    this.settings.toolPalettes = palettes;
-                    if (this.settings.favorites) {
-                        palettes.pen.colors.forEach((col, idx) => {
-                            if (this.settings.favorites[idx]) {
-                                this.settings.favorites[idx].color = col;
-                            }
-                        });
-                    }
-                    void this.saveSettings();
-                },
-            },
-        );
-
-        this.mountedScroller = scroller;
-        this.mountedFilePath = file.path;
-        this.mountedMode = mode;
-        this.apnoteWorkspace?.scheduleCloaking();
-
-        if (mode === 'source') {
-            this.applyWorkspaceToolStateToController(this.controller);
-            if (this.liveSync.liveSyncClient) {
-                void this.liveSync.bindActiveNoteToLiveSync(view, file);
-            }
-        }
-
-        if (mode === 'preview') {
-            this.controller.syncPreviewSpacing();
-        }
-
-        requestAnimationFrame(() => {
-            if (this.controller && this.mountedScroller === scroller && this.mountedMode === mode) {
-                this.controller.requestPaint();
-            }
-        });
-        window.setTimeout(() => {
-            if (this.controller && this.mountedScroller === scroller && this.mountedMode === mode) {
-                this.controller.requestPaint();
-            }
-        }, 80);
     }
 
     private async remountActiveEditor(): Promise<void> {
-        await this.controller?.flush();
+        for (const entry of this.leafControllers.values()) {
+            await entry.controller.flush();
+        }
         await this.mountActiveEditor(true);
     }
 
-    /** Reloads the currently mounted note's ink in-place when Syncthing updates its `.apolo/` or SVG files. */
+    /** Reloads any mounted note views in-place when Syncthing updates its `.apolo/` or SVG files. */
     private async handleExternalNoteChange(mdPath: string): Promise<void> {
-        if (this.isShuttingDown || this.mountedFilePath !== mdPath) return;
+        if (this.isShuttingDown) return;
+        const matchingEntries = Array.from(this.leafControllers.values()).filter(e => e.filePath === mdPath);
+        if (matchingEntries.length === 0) return;
         // While Live Sync is connected for this note, in-memory CRDT state is authoritative;
         // reloading stale Syncthing files would cause stroke flicker and exit Focus mode.
         if (this.liveSync.liveSyncSession?.isConnected && this.liveSync.liveSyncSession.notePath === mdPath) return;
-        if (this.controller?.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
+        if (matchingEntries.some(e => e.controller.isDrawing) || this.persistence.hasPendingFor(mdPath)) return;
 
         const file = this.app.vault.getAbstractFileByPath(mdPath);
         if (!(file instanceof TFile)) return;
 
         this.persistence.invalidateCache(mdPath);
         const nextDoc = await this.persistence.loadDocumentForNote(file);
-        if (this.isShuttingDown || this.mountedFilePath !== mdPath || !this.controller) return;
-        if (this.controller.isDrawing || this.persistence.hasPendingFor(mdPath)) return;
+        if (this.isShuttingDown || this.persistence.hasPendingFor(mdPath)) return;
 
-        this.controller.reloadDocument(nextDoc);
+        for (const entry of this.leafControllers.values()) {
+            if (entry.filePath === mdPath && !entry.controller.isDrawing) {
+                entry.controller.reloadDocument(nextDoc);
+            }
+        }
+    }
+
+    private async destroyLeafController(leaf: WorkspaceLeaf): Promise<void> {
+        const entry = this.leafControllers.get(leaf);
+        if (!entry) return;
+        this.leafControllers.delete(leaf);
+        if (this.activeLeaf === leaf) {
+            this.liveSync.detachActiveNoteLiveSync();
+            this.activeLeaf = null;
+        }
+        try {
+            entry.controller.drawing.commitActiveStroke();
+            await entry.controller.flush();
+        } catch (error) {
+            console.error('[ApoloCanvas] Final save failed:', error);
+        } finally {
+            entry.controller.destroy();
+        }
     }
 
     private async destroyController(): Promise<void> {
         this.liveSync.detachActiveNoteLiveSync();
-        if (this.controller) {
-            const current = this.controller;
-            this.controller = null;
-            try {
-                current.drawing.commitActiveStroke();
-                await current.flush();
-            } catch (error) {
-                console.error('[ApoloCanvas] Final save failed:', error);
-            } finally {
-                current.destroy();
-            }
+        for (const leaf of Array.from(this.leafControllers.keys())) {
+            await this.destroyLeafController(leaf);
         }
-        this.mountedScroller = null;
-        this.mountedFilePath = '';
-        this.mountedMode = '';
+        this.activeLeaf = null;
     }
 
     async updateGlobalBgTheme(newTheme: BoxBgTheme): Promise<void> {
@@ -1032,9 +1161,9 @@ export default class ApoloCanvasPlugin extends Plugin {
         // 1. Update BoxRegistryManager and trigger Live Preview update
         this.boxRegistries.updateAllBgThemes(newTheme);
 
-        // 2. Update active controller if mounted
-        if (this.controller) {
-            this.controller.boxes.updateDefaultBoxBgTheme(newTheme);
+        // 2. Update all mounted controllers
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.boxes.updateDefaultBoxBgTheme(newTheme);
         }
 
         // 3. Immediately dispatch boxRegistryUpdateEffect to all open CM6 editor leaves
@@ -1085,19 +1214,23 @@ export default class ApoloCanvasPlugin extends Plugin {
 
     setDefaultBoxAccentColor(accent: BoxAccentColor): void {
         this.settings.defaultBoxAccentColor = accent;
-        if (this.controller) {
-            this.controller.boxes.setDefaultBoxAccentColor(accent);
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.boxes.setDefaultBoxAccentColor(accent);
         }
     }
 
     setPalmRejectionCooldown(ms: number): void {
         this.settings.palmRejectionCooldownMs = ms;
-        this.controller?.setPalmRejectionCooldown(ms);
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.setPalmRejectionCooldown(ms);
+        }
     }
 
     setSpenDebugHud(enabled: boolean): void {
         this.settings.showSpenDebugHud = enabled;
-        this.controller?.setSpenDebugHud(enabled);
+        for (const entry of this.leafControllers.values()) {
+            entry.controller.setSpenDebugHud(enabled);
+        }
     }
 
     updateCentralAssetsDir(nextDir: string, prevDir?: string): void {

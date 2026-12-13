@@ -524,6 +524,16 @@ export class CanvasUI {
         else this.resetCursor();
     }
 
+    /** Shows or hides the floating toolbar and popovers while keeping the ink canvas mounted and visible. */
+    setUiVisible(visible: boolean): void {
+        this.uiRoot.style.display = visible ? '' : 'none';
+        if (!visible) {
+            this.estuche?.close();
+            this.boxMenu?.hide();
+            this.lassoMenu?.hide();
+        }
+    }
+
     mount(): void {
         this.mountUiRoot();
 
