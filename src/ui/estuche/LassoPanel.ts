@@ -1,7 +1,6 @@
 import type { LassoMode } from '../../core/types.ts';
 import type { ToolEstucheState, ToolEstucheCallbacks } from '../ToolEstuche.ts';
 
-
 interface LassoPanelHost {
     readonly bodyEl: HTMLElement;
     createRadioModeList<T extends string>(

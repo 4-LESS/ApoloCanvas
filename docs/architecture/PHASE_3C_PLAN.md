@@ -54,7 +54,7 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
-| [ ] 3C.10 · `refactor(phase-3c.10): isolate live sync lifecycle` | Extraer de main.ts la conexión global y el enlace por nota, con propietarios distintos para sus recursos. Conservar el protocolo y la autoridad del escritor. Proteger el cambio rápido de nota frente a enlaces asíncronos tardíos. | Simular A → B → A, fallo de conexión y descarga durante un enlace. Ejecutar LiveSync y el [ensayo entre dos dispositivos](LIVE_SYNC.md). Sin sesiones huérfanas ni tinta de otra nota. |
+| [x] 3C.10 · `refactor(phase-3c.10): isolate live sync lifecycle` | Extraer de main.ts la conexión global y el enlace por nota, con propietarios distintos para sus recursos. Conservar el protocolo y la autoridad del escritor. Proteger el cambio rápido de nota frente a enlaces asíncronos tardíos. | Simular A → B → A, fallo de conexión y descarga durante un enlace. Ejecutar LiveSync y el [ensayo entre dos dispositivos](LIVE_SYNC.md). Sin sesiones huérfanas ni tinta de otra nota. |
 | [ ] 3C.11 · `docs(phase-3c.11): record architecture and validation results` | Repetir auditoría, comparar los dos grafos con sus respectivas bases y registrar resultados y pendientes. | Revisar que el acoplamiento no se haya trasladado a otro módulo. Dos builds idénticos, cero ciclos estáticos de ejecución y resultados físicos identificados por build. |
 
 ## Rutina por paso
@@ -77,3 +77,4 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | 3C.7 | 2026-12-13 · tras 56b7943 | 598 aprobadas · ef05c3f95b21 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
 | 3C.8 | 2026-12-13 · tras 33ec21c | 598 aprobadas · b06f7abf1644 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
 | 3C.9 | 2026-12-13 · tras 48f062d | 598 aprobadas · def7fa23b833 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
+| 3C.10 | 2026-12-13 · tras cbab58a | 600 aprobadas · b87d8f160818 | Grado CC 98 · 0 ciclos | Prueba física pendiente |

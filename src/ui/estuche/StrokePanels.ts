@@ -2,7 +2,6 @@ import type { PenProfileId, StrokePattern } from '../../core/types.ts';
 import { ICONS, createSvg, setAccessibleTooltip } from '../theme.ts';
 import type { ToolEstucheState, ToolEstucheCallbacks } from '../ToolEstuche.ts';
 
-
 interface StrokePanelsHost {
     readonly state: ToolEstucheState;
     readonly callbacks: ToolEstucheCallbacks;

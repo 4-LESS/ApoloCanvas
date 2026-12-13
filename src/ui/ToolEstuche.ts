@@ -26,13 +26,12 @@ import {
     DEFAULT_SHAPE_FAVORITE_PROFILES,
     cloneColorCarousels,
 } from '../core/types.ts';
-import { getShapePlugin, listShapePlugins } from '../engine/shapes/index.ts';
-import { ICONS, createFillGlyph, createSvg, createSwatchCircleButton, setAccessibleTooltip, bindTapOrClick } from './theme.ts';
-import { SliderControl, type PopoverController, type PopoverInstance } from './kit/index.ts';
+
+import { ICONS, createSvg, createSwatchCircleButton, setAccessibleTooltip, bindTapOrClick } from './theme.ts';
+import { type PopoverController, type PopoverInstance } from './kit/index.ts';
 import { ColorPickerPopover } from './popover/ColorPickerPopover.ts';
 import { applyPopoverGeometry } from './popover/PopoverGeometry.ts';
 import { FavoritesDrawer } from './favorites/FavoritesDrawer.ts';
-
 
 export interface ToolEstucheState {
     tool: ToolType;

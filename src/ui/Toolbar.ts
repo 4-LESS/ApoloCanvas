@@ -82,7 +82,6 @@ export const TOOLBAR_PRIORITIES = {
     grip: 100,
 } as const;
 
-
 export interface ToolbarItemDefinition {
     id: ToolbarItemId;
     priority: number;
@@ -91,7 +90,6 @@ export interface ToolbarItemDefinition {
     render: () => HTMLElement;
     update?: () => void;
 }
-
 
 export class Toolbar {
     private readonly positioning = this.createToolbarPositioning();
@@ -496,7 +494,6 @@ export class Toolbar {
                 this.shapeBtnIcon = iconContainer;
                 iconContainer.setAttribute('data-shape', this.options.activeShape);
             }
-
 
             btn.setAttribute('data-apolo-popover-trigger', 'true');
 

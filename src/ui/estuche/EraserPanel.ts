@@ -1,7 +1,6 @@
 import type { EraserMode } from '../../core/types.ts';
 import type { ToolEstucheState, ToolEstucheCallbacks } from '../ToolEstuche.ts';
 
-
 interface EraserPanelHost {
     readonly bodyEl: HTMLElement;
     createRadioModeList<T extends string>(
