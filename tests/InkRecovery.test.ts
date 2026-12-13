@@ -480,3 +480,30 @@ test('a disk change while the pen is down cannot erase the loaded baseline', asy
     assert.equal(files.get(globalPath), external);
     await queue.close();
 });
+
+for (const destination of ['original', 'copy'] as const) {
+    test('recovery preserves registry-only empty boxes in ' + destination, async t => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const { BoxRegistryManager } = await import('../src/core/BoxRegistry.ts');
+        const { session, file, cold } = setup();
+        const { queue, journal } = session();
+        const manager = new BoxRegistryManager();
+        queue.setBoxRegistries(manager);
+        const doc = await queue.loadNoteInk(file);
+        const lease = manager.acquire(file);
+        lease.registry.setHeight('c_a', 360);
+        lease.registry.setBgTheme('c_a', 'pitch-black');
+        queue.enqueue(doc, file, path);
+        lease.release();
+        await journal.list();
+        await journal.close();
+        const restarted = session();
+        const [record] = await restarted.recovery.list();
+        assert.equal(record.document.boxes?.c_a, undefined);
+        const saved = await restarted.recovery.recover(record, destination);
+        const loaded = await cold(saved);
+        assert.equal(loaded.boxes?.c_a.height, 360);
+        assert.equal(loaded.boxes?.c_a.bgTheme, 'pitch-black');
+        await restarted.queue.close();
+    });
+}

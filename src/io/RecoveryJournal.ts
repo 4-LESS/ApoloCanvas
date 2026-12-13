@@ -1,6 +1,6 @@
 import type { OperationProfile } from '../diagnostics/OperationProfile.ts';
 import type { App } from 'obsidian';
-import type { PageDocument } from '../core/types.ts';
+import type { BoxMetadata, PageDocument } from '../core/types.ts';
 import { generateNoteId } from './ApnotePaths.ts';
 
 /** Content hashes for the Markdown and satellites on which the edit was based. */
@@ -13,6 +13,7 @@ export interface RecoveryRecord {
     savedAt: number;
     baseline: DiskStamp | null;
     document: PageDocument;
+    boxRenderMetadata?: Record<string, BoxMetadata>;
 }
 
 /** One local record per unconfirmed editing session, independent of the synced vault. */

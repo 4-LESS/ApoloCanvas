@@ -347,7 +347,8 @@ export class PersistenceQueue {
                     if (file.path === source.path && source.baseline) {
                         this.observed.set(doc, { ...source.baseline });
                     }
-                    this.enqueue(doc, file, file.path);
+                    if (this.deleted.has(file)) throw new InkConflictError("Nota eliminada");
+                    this.stage(doc, file, file.path, undefined, source.boxRenderMetadata);
                     await this.flush(file.path);
                 },
                 copied: source => {
@@ -574,7 +575,7 @@ export class PersistenceQueue {
         if (this.journal) {
             // Start the local checkpoint immediately, including the debounce window.
             value.record = {
-                id: context.sessionId, path, revision, savedAt: Date.now(), document: copy,
+                id: context.sessionId, path, revision, savedAt: Date.now(), document: copy, boxRenderMetadata,
                 baseline: baseline ? { ...context.guard.stamps } : null,
             };
             const record = value.record;
