@@ -13,3 +13,5 @@ Canvas mantiene la tinta y el guardado local. Apolo Live Sync gestiona la red y 
 - A.4 · El journal conserva los metadatos visuales fuera de document.boxes. El campo es opcional para checkpoints antiguos. Pasaron 23 pruebas de recuperación, incluida copia y restauración original. (23598cb77318)
 
 - A.5 · Se comprobó el inicio sin Sync, conexión posterior, liberación de la sesión y retirada de listeners. El guardado local permanece a cargo de Canvas. (23598cb77318)
+
+- C.1 · npm run test:sync comprueba la API v1 en ambas direcciones y usa un hub WebSocket local con dos clientes. Se probaron órdenes de carga, rol de escritor, envío de metadatos, A → B → A y retorno al guardado local. Obsidian y su interfaz están simulados. (23598cb77318)
