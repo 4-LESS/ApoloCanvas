@@ -93,7 +93,7 @@ import {
     type HistorySnapshot,
     type ShapeStylePatch,
 } from './document/DocumentSession.ts';
-import { EditorAdapter } from './editor/EditorAdapter.ts';
+import { EditorAdapter, type EditorAdapterHost } from './editor/EditorAdapter.ts';
 import type { ApplyOpResult } from '../sync/LiveSyncEngine.ts';
 import type { LiveSyncSession, LiveSyncSessionBridge } from '../sync/LiveSyncSession.ts';
 import { sanitizeBoxId } from '../io/ApnoteBundle.ts';
@@ -421,7 +421,7 @@ export class CanvasController {
     get isBoxFocused(): boolean { return !!this.focusView; }
     private activeAnchor: Anchor | null = null;
     private activeBlockTop = 0;
-    private readonly blockPositionCache = new Map<string, number>();
+    private get blockPositionCache(): Map<string, number> { return this.editorAdapter.blockPositionCache; }
     private movingSelection = false;
     private get clipboard(): CanvasElement[] { return this.docSession.clipboard; }
     private set clipboard(v: CanvasElement[]) { this.docSession.clipboard = v; }
@@ -462,6 +462,7 @@ export class CanvasController {
     private spacerDebounceTimer: number | null = null;
     private previewReanchorTimer: number | null = null;
     private _editorAdapter?: EditorAdapter;
+    private editorHost?: EditorAdapterHost;
     private get editorAdapter(): EditorAdapter { return this._editorAdapter ??= new EditorAdapter(); }
     private get pendingSpaceMutations(): SpaceMutation[] { return this.editorAdapter.pendingSpaceMutations; }
     private set pendingSpaceMutations(v: SpaceMutation[]) {
@@ -2939,48 +2940,39 @@ export class CanvasController {
         this.focusEditorAt(event.clientX, event.clientY);
     };
 
+    private getEditorHost(): EditorAdapterHost {
+        return this.editorHost ??= {
+            isDestroyed: () => this.destroyed,
+            isReadonly: () => Boolean(this.options.readonly),
+            isFocusMode: () => Boolean(this.focusView),
+            getFocusWidth: () => this.focusView?.width ?? 1,
+            isPenEnabled: () => this.penEnabled,
+            hasActiveHandleDrag: () => Boolean(this.activeHandleDrag),
+            shouldRejectTouch: () => Boolean(this.input?.shouldRejectTouch()),
+            isPalmRejected: () => Boolean(this.input?.isPalmRejected()),
+            isAnyMenuOpen: () => this.isAnyMenuOpen(),
+            getScroller: () => this.scroller,
+            getEditor: () => this.editor ?? null,
+            getApp: () => this.options.app,
+            getFile: () => this.file,
+            getZoom: () => this.zoom,
+            getCurrentScroll: () => ({ left: this.currentScrollLeft, top: this.currentScrollTop }),
+            getElements: () => this.document.elements,
+            getElementDocBounds: (element) => this.getElementDocBounds(element),
+            getDocumentContentBounds: () => this.getDocumentContentBounds(),
+            findSpaceElementById: (spaceId) => this.findSpaceElementById(spaceId),
+            getPendingText: () => this.pendingText,
+            clearPendingText: () => { this.pendingText = undefined; },
+            queueSave: (file) => this.queueSave(file),
+            rebuildIndex: () => this.rebuildIndex(),
+            persistSoon: () => this.persistSoon(),
+            markRenderDirty: (dirty) => { this.renderDirty = dirty; },
+            schedulePaint: () => this.schedulePaint(),
+        };
+    }
+
     private focusEditorAt(clientX: number, clientY: number): void {
-        if (this.focusView) return;
-        if (this.penEnabled) return;
-        if (!this.editor) return;
-        if (this.activeHandleDrag) return;
-        if (this.input?.shouldRejectTouch() || this.input?.isPalmRejected()) return;
-        if (isScreenPointForbidden(clientX, clientY)) return;
-        if (this.isAnyMenuOpen()) return;
-
-        // 1. Guard against tapping inside any drawing box element or handle
-        if (typeof document !== 'undefined' && typeof document.elementsFromPoint === 'function') {
-            const hits = document.elementsFromPoint(clientX, clientY);
-            if (hits.some(el => el.classList?.contains('apolo-space-block') || el.classList?.contains('apolo-box-handle') || el.closest?.('.apolo-space-block') !== null)) {
-                return; // Do NOT refocus or move editor cursor onto the box!
-            }
-        }
-
-        try {
-            const ed = this.editor as unknown as Record<string, unknown>;
-            let targetPos: { line: number; ch: number } | null = null;
-            if (typeof ed.posAtCoords === 'function') {
-                const pos = (ed.posAtCoords as (c: { x: number; y: number }) => { line: number; ch: number } | null)({ x: clientX, y: clientY });
-                if (pos) targetPos = pos;
-            } else if (ed.cm && typeof (ed.cm as Record<string, unknown>).posAtCoords === 'function') {
-                const offset = ((ed.cm as Record<string, unknown>).posAtCoords as (c: { x: number; y: number }) => number | null)({ x: clientX, y: clientY });
-                if (typeof offset === 'number' && typeof this.editor.offsetToPos === 'function') {
-                    targetPos = this.editor.offsetToPos(offset);
-                }
-            }
-
-            if (targetPos) {
-                // 2. Guard: if the target line is a canvas box tag, do not focus onto it
-                const lineContent = this.editor.getLine(targetPos.line) ?? '';
-                if (lineContent.includes('data-apolo-space') || lineContent.includes('```apolo-space')) {
-                    return;
-                }
-                (this.editor.setCursor as (p: unknown) => void)(targetPos);
-            }
-        } catch {
-            // Coordinate resolution is best-effort
-        }
-        this.editor.focus();
+        this.editorAdapter.focusEditorAt(clientX, clientY, this.getEditorHost());
     }
 
     getDocument(): PageDocument {
@@ -4511,206 +4503,20 @@ export class CanvasController {
     }
 
     private getContentGeometry(): { left: number; width: number } {
-        if (this.focusView) return { left: 0, width: this.focusView.width };
-        const scrollerRect = this.scroller.getBoundingClientRect();
-        const candidateSelectors = [
-            '.cm-content',
-            '.markdown-preview-sizer',
-            '.markdown-preview-section',
-            '.cm-sizer',
-        ];
-        let contentEl: HTMLElement | null = null;
-        for (const sel of candidateSelectors) {
-            const el = this.scroller.querySelector<HTMLElement>(sel);
-            if (el && el.offsetWidth > 0) {
-                contentEl = el;
-                break;
-            }
-        }
-        if (!contentEl) {
-            return { left: 0, width: Math.max(1, this.scroller.clientWidth / this.zoom) };
-        }
-        const rect = contentEl.getBoundingClientRect();
-        const left = (rect.left - scrollerRect.left + this.currentScrollLeft) / this.zoom;
-        const width = Math.max(1, rect.width / this.zoom);
-        return { left, width };
+        return this.editorAdapter.getContentGeometry(this.getEditorHost());
     }
 
     /** CM measures line blocks in scaled pixels. Its last measured scale can lag a live gesture. */
     private editorMetrics(cm: EditorView, scrollerTop: number): { top: number; scale: number } {
-        const scale = cm.scaleY > 0 ? cm.scaleY : this.zoom;
-        const content = cm.contentDOM ?? this.scroller.querySelector<HTMLElement>('.cm-content');
-        const top = content ? (content.getBoundingClientRect().top - scrollerTop + this.currentScrollTop) / this.zoom : 0;
-        return { top: top + (cm.documentPadding?.top ?? 0) / scale, scale };
+        return this.editorAdapter.editorMetrics(cm, scrollerTop, this.getEditorHost());
     }
 
     private editorLineTop(cm: EditorView, from: number, scrollerTop: number): number {
-        const coords = cm.coordsAtPos(from);
-        if (coords) return (coords.top - scrollerTop + this.currentScrollTop) / this.zoom;
-        const { top, scale } = this.editorMetrics(cm, scrollerTop);
-        return top + cm.lineBlockAt(from).top / scale;
+        return this.editorAdapter.editorLineTop(cm, from, scrollerTop, this.getEditorHost());
     }
 
     private getBlockTop(blockId: string, anchorText?: string): number {
-        if (this.focusView) return 0;
-        const cacheKey = anchorText ? `${blockId}#${anchorText}` : blockId;
-        const cachedEarly = this.blockPositionCache.get(cacheKey);
-        if (cachedEarly !== undefined) return cachedEarly;
-
-        const scrollerRect = this.scroller.getBoundingClientRect();
-
-        // 1. Space block anchor: direct element match in both Live Preview & Reading mode
-        if (blockId.startsWith('space:')) {
-            const spaceId = blockId.slice(6);
-            const spaceEl = this.findSpaceElementById(spaceId);
-            if (spaceEl) {
-                const top = (spaceEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom;
-                this.blockPositionCache.set(cacheKey, top);
-                this.blockPositionCache.set(blockId, top);
-                return top;
-            }
-            const cached = this.blockPositionCache.get(blockId);
-            if (cached !== undefined) return cached;
-
-            // Fallback for Edit mode if widget is currently unmounted by CM virtualization
-            if (this.editor) {
-                const cm = (this.editor as any)?.cm as EditorView | undefined;
-                if (cm && cm.state && cm.state.doc) {
-                    const line = findApoloSpaceBlockLineInMarkdown(cm.state.doc.toString(), spaceId);
-                    if (line >= 0) {
-                        const metrics = this.editorMetrics(cm, scrollerRect.top);
-                        const lineBlock = cm.lineBlockAt(cm.state.doc.line(line + 1).from);
-                        const top = metrics.top + lineBlock.top / metrics.scale;
-                        this.blockPositionCache.set(cacheKey, top);
-                        this.blockPositionCache.set(blockId, top);
-                        return top;
-                    }
-                }
-            }
-            return 0;
-        }
-
-        // 2. Reading mode (preview) anchor resolution
-        if (this.options.readonly) {
-            const lineMatch = blockId.match(/^line:(\d+)$/);
-            if (lineMatch) {
-                const targetLine = parseInt(lineMatch[1], 10);
-                const rendered = Array.from(this.scroller.querySelectorAll<HTMLElement>('[data-apolo-line-start]'));
-
-                if (rendered.length > 0) {
-                    const blockInfos: PreviewBlockInfo[] = rendered.map(el => ({
-                        el,
-                        start: parseInt(el.dataset.apoloLineStart || '0', 10),
-                        end: parseInt(el.dataset.apoloLineEnd || '0', 10),
-                        text: el.textContent || '',
-                    }));
-
-                    const bestBlockEl = findBestMatchingPreviewBlock(blockInfos, anchorText || '', targetLine);
-                    if (bestBlockEl) {
-                        const rect = bestBlockEl.getBoundingClientRect();
-                        const start = parseInt(bestBlockEl.dataset.apoloLineStart || '0', 10);
-                        const end = parseInt(bestBlockEl.dataset.apoloLineEnd || '0', 10);
-                        let lineFraction = 0;
-                        if (targetLine >= start && targetLine <= end) {
-                            const lineOffset = targetLine - start;
-                            const totalLinesInBlock = Math.max(1, end - start + 1);
-                            lineFraction = lineOffset / totalLinesInBlock;
-                        }
-                        const top = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom + (rect.height / this.zoom) * lineFraction;
-                        this.blockPositionCache.set(cacheKey, top);
-                        this.blockPositionCache.set(blockId, top);
-                        return top;
-                    }
-
-                    // If not currently in DOM (e.g. virtualized/offscreen), reuse previously measured position!
-                    const cachedOffscreen = this.blockPositionCache.get(cacheKey) ?? this.blockPositionCache.get(blockId);
-                    if (cachedOffscreen !== undefined) {
-                        return cachedOffscreen;
-                    }
-
-                    // Fallback if not directly rendered: find preceding or following rendered block
-                    let prevBlock: HTMLElement | null = null;
-                    let nextBlock: HTMLElement | null = null;
-                    let maxStartBefore = -1;
-                    let minStartAfter = Number.POSITIVE_INFINITY;
-
-                    for (const el of rendered) {
-                        const start = parseInt(el.dataset.apoloLineStart || '0', 10);
-                        const end = parseInt(el.dataset.apoloLineEnd || '0', 10);
-                        if (end < targetLine && end > maxStartBefore) {
-                            maxStartBefore = end;
-                            prevBlock = el;
-                        }
-                        if (start > targetLine && start < minStartAfter) {
-                            minStartAfter = start;
-                            nextBlock = el;
-                        }
-                    }
-
-                    const previewLh = this.getPreviewLineHeight();
-                    const previewFloor = this.getPreviewContentTop();
-                    if (prevBlock) {
-                        const rect = prevBlock.getBoundingClientRect();
-                        const prevBottom = (rect.bottom - scrollerRect.top + this.currentScrollTop) / this.zoom;
-                        const prevEnd = parseInt(prevBlock.dataset.apoloLineEnd || '0', 10);
-                        const deltaLines = targetLine - prevEnd;
-                        const estimatedTop = prevBottom + Math.max(0, deltaLines - 1) * previewLh;
-                        this.blockPositionCache.set(cacheKey, estimatedTop);
-                        return estimatedTop;
-                    } else if (nextBlock) {
-                        const rect = nextBlock.getBoundingClientRect();
-                        const nextTop = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
-                        const nextStart = parseInt(nextBlock.dataset.apoloLineStart || '0', 10);
-                        const deltaLines = nextStart - targetLine;
-                        const estimatedTop = Math.max(previewFloor, nextTop - deltaLines * previewLh);
-                        this.blockPositionCache.set(cacheKey, estimatedTop);
-                        return estimatedTop;
-                    }
-                }
-            }
-        } else if (this.editor) {
-            // 3. Edit mode: CodeMirror 6 exact layout coordinate lookup
-            const lineMatch = blockId.match(/^line:(\d+)$/);
-            if (lineMatch) {
-                let targetLine = parseInt(lineMatch[1], 10);
-                const cm = (this.editor as any)?.cm as EditorView | undefined;
-                if (cm && cm.state && cm.state.doc) {
-                    // Match by anchorText if line text shifted or changed
-                    if (anchorText) {
-                        const docLines: string[] = cm.state.doc.toJSON();
-                        const match = findBestMatchingLine(docLines, anchorText, targetLine, 60);
-                        if (match) {
-                            targetLine = match.line;
-                        }
-                    }
-
-                    const clampedLineNum = Math.min(cm.state.doc.lines, Math.max(1, targetLine + 1));
-                    const line = cm.state.doc.line(clampedLineNum);
-                    const top = this.editorLineTop(cm, line.from, scrollerRect.top);
-                    this.blockPositionCache.set(cacheKey, top);
-                    this.blockPositionCache.set(blockId, top);
-                    return top;
-                }
-            }
-        }
-
-        const cached = this.blockPositionCache.get(cacheKey) ?? this.blockPositionCache.get(blockId);
-        if (cached !== undefined) return cached;
-
-        const lineMatch = blockId.match(/^line:(\d+)$/);
-        if (lineMatch) {
-            const lineNum = parseInt(lineMatch[1], 10);
-            if (this.options.readonly) {
-                const firstContentLine = this.getFirstContentLine();
-                const previewTop = this.getPreviewContentTop();
-                return previewTop + Math.max(0, lineNum - firstContentLine) * this.getPreviewLineHeight();
-            }
-            const lineCount = Math.max(1, this.editor ? this.editor.lineCount() : 1);
-            const avgLineHeight = this.editor ? (this.scroller.scrollHeight / lineCount) : 26;
-            return lineNum * avgLineHeight;
-        }
-
-        return 0;
+        return this.editorAdapter.getBlockTop(blockId, anchorText, this.getEditorHost());
     }
 
     private getElementAnchorGeometry(blockId: string, anchorText?: string): { originX: number; scaleWidth: number; originY: number; boxHeight: number; isBox: boolean } {
@@ -5550,79 +5356,7 @@ export class CanvasController {
     }
 
     private reanchor(): void {
-        if (this.focusView) return;
-        if (this.options.readonly || !this.editor) return;
-        if (this.document.elements.length === 0) return;
-
-        let changed = false;
-        const snapshot = this.pendingText;
-        this.pendingText = undefined;
-        const allLines = snapshot?.toJSON() ?? Array.from({ length: this.editor.lineCount() }, (_, i) => this.editor!.getLine(i));
-        const boxes = scanApoloSpaceLines(allLines.join('\n'));
-        const current = (this.editor as any)?.cm as EditorView | undefined;
-        const detached = snapshot && snapshot !== current?.state.doc;
-        const cm = detached ? undefined : current;
-        const { width: contentWidth } = this.getContentGeometry();
-
-        for (const element of this.document.elements) {
-            // Case 1: Line anchor re-matching using SmartAnchor outward search
-            if (element.anchorText && element.blockId.startsWith('line:')) {
-                const match = element.blockId.match(/^line:(\d+)$/);
-                if (match) {
-                    const oldLine = parseInt(match[1], 10);
-                    const best = findBestMatchingLine(allLines, element.anchorText, oldLine, 80);
-                    if (best && best.line !== oldLine) {
-                        element.blockId = `line:${best.line}`;
-                        if (best.confidence > 0.8) {
-                            element.anchorText = allLines[best.line].trim();
-                        }
-                        changed = true;
-                    }
-                }
-            }
-
-            // Case 2: Space block anchor - handle deleted space block
-            else if (element.blockId.startsWith('space:')) {
-                const spaceId = element.blockId.slice(6);
-                if (!boxes.has(normalizeBoxId(spaceId))) {
-                    // Space block was deleted from markdown: reanchor to nearest line
-                    const cachedTop = this.blockPositionCache.get(element.blockId);
-                    if (cachedTop !== undefined && cm && cm.state && cm.state.doc) {
-                        const scrollerTop = this.scroller.getBoundingClientRect().top;
-                        const { top, scale } = this.editorMetrics(cm, scrollerTop);
-                        const lineBlock = cm.lineBlockAtHeight(Math.max(0, cachedTop - top) * scale);
-                        const line = cm.state.doc.lineAt(lineBlock.from);
-                        const newLine = line.number - 1;
-                        const newLineTop = this.editorLineTop(cm, line.from, scrollerTop);
-                        const deltaV = (cachedTop - newLineTop) / contentWidth;
-
-                        element.blockId = `line:${newLine}`;
-                        element.anchorText = line.text.trim();
-                        element.bounds.minY += deltaV;
-                        element.bounds.maxY += deltaV;
-                        if (element.type === 'stroke') {
-                            for (let i = 1; i < element.points.length; i += 4) {
-                                element.points[i] += deltaV;
-                            }
-                        } else {
-                            mapShapeElementPoints(element, (u, v) => ({ x: u, y: v + deltaV }));
-                        }
-                        changed = true;
-                    }
-                }
-            }
-        }
-
-        if (detached) {
-            if (changed) this.queueSave(this.file);
-            return;
-        }
-        this.blockPositionCache.clear();
-        this.rebuildIndex();
-        if (changed) {
-            this.persistSoon();
-        }
-        this.schedulePaint();
+        this.editorAdapter.reanchor(this.getEditorHost());
     }
 
     onPreviewSectionRendered(): void {
@@ -5632,314 +5366,35 @@ export class CanvasController {
 
     private schedulePreviewReanchor(): void {
         if (!this.options.readonly) return;
-        if (this.previewReanchorTimer !== null) {
-            window.clearTimeout(this.previewReanchorTimer);
-        }
-        this.previewReanchorTimer = window.setTimeout(() => {
-            this.previewReanchorTimer = null;
-            this.reanchorPreview();
-        }, 50);
+        this.editorAdapter.schedulePreviewReanchor(50, () => this.reanchorPreview());
     }
 
     reanchorPreview(): void {
-        if (!this.options.readonly) return;
-        this.syncPreviewSpacing();
-        if (this.document.elements.length === 0) return;
-        this.blockPositionCache.clear();
-        this.rebuildIndex();
-        this.renderDirty = true;
-        this.schedulePaint();
+        this.editorAdapter.reanchorPreview(this.getEditorHost());
     }
 
     private getFirstContentLine(lines?: string[]): number {
-        try {
-            const cache = this.options.app.metadataCache.getFileCache(this.file);
-            if (cache?.frontmatterPosition) {
-                return cache.frontmatterPosition.end.line + 1;
-            }
-        } catch {
-            // ignore
-        }
-        if (lines && lines.length > 1 && lines[0].trim() === '---') {
-            for (let i = 1; i < lines.length; i++) {
-                if (lines[i].trim() === '---') {
-                    return i + 1;
-                }
-            }
-        }
-        return 0;
+        return this.editorAdapter.getFirstContentLine(this.getEditorHost(), lines);
     }
 
     private getElementComputedStyle(el: HTMLElement): CSSStyleDeclaration | null {
-        const fn = typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
-            ? window.getComputedStyle.bind(window)
-            : (typeof getComputedStyle === 'function' ? getComputedStyle : null);
-        return fn ? fn(el) : null;
+        return this.editorAdapter.getElementComputedStyle(el);
     }
 
     private getPreviewContentTop(): number {
-        const scrollerRect = this.scroller.getBoundingClientRect();
-        let floorTop = 0;
-        const headerEls = Array.from(
-            this.scroller.querySelectorAll<HTMLElement>('.mod-header, .inline-title, .metadata-container')
-        );
-        for (const el of headerEls) {
-            const rect = el.getBoundingClientRect();
-            if (rect.height <= 0 && rect.width <= 0) continue;
-            const style = this.getElementComputedStyle(el);
-            const marginBottom = parseFloat(style?.marginBottom || '0') || 0;
-            const bottom = (rect.bottom - scrollerRect.top + this.currentScrollTop) / this.zoom + marginBottom / this.zoom;
-            if (bottom > floorTop) floorTop = bottom;
-        }
-        const sectionEl = this.scroller.querySelector<HTMLElement>('.markdown-preview-section')
-            ?? this.scroller.querySelector<HTMLElement>('.markdown-preview-sizer');
-        if (sectionEl) {
-            const rect = sectionEl.getBoundingClientRect();
-            const sectionTop = (rect.top - scrollerRect.top + this.currentScrollTop) / this.zoom;
-            if (sectionTop > floorTop) floorTop = sectionTop;
-        }
-        return floorTop;
+        return this.editorAdapter.getPreviewContentTop(this.getEditorHost());
     }
 
     private computeMinLineBelowFreehandInk(content: string, cursorLine?: number): number {
-        const nonBoxElements = this.document.elements.filter(el => !el.blockId.startsWith('space:'));
-        if (nonBoxElements.length === 0) return 0;
-
-        const targetLine = findCanvasInsertionLine(content, cursorLine);
-        const lines = content.split('\n');
-        const hasNonBlankAfterTarget = lines.slice(targetLine + 1).some(l => l.trim() !== '');
-        if (hasNonBlankAfterTarget) return 0;
-
-        let maxInkBottomDocY = Number.NEGATIVE_INFINITY;
-        for (const el of nonBoxElements) {
-            const b = this.getElementDocBounds(el);
-            if (b.maxY > maxInkBottomDocY) maxInkBottomDocY = b.maxY;
-        }
-        if (!Number.isFinite(maxInkBottomDocY)) return 0;
-
-        const firstContentLine = this.getFirstContentLine(lines);
-        let lastNonBlankLine = -1;
-        for (let i = Math.min(targetLine, lines.length - 1); i >= firstContentLine; i--) {
-            if (lines[i].trim() !== '') {
-                lastNonBlankLine = i;
-                break;
-            }
-        }
-
-        let lineHeight = 24;
-        let anchorDocY = 0;
-
-        if (!this.options.readonly && this.editor) {
-            const cm = (this.editor as any)?.cm as EditorView | undefined;
-            const scrollerRect = this.scroller.getBoundingClientRect();
-            const contentEl = this.scroller.querySelector<HTMLElement>('.cm-content');
-            const contentTop = contentEl
-                ? (contentEl.getBoundingClientRect().top - scrollerRect.top + this.currentScrollTop) / this.zoom
-                : this.getDocumentContentBounds().contentTop;
-            if (cm && cm.state && cm.state.doc) {
-                const cmLh = (cm as any).defaultLineHeight;
-                if (typeof cmLh === 'number' && cmLh > 0) {
-                    lineHeight = cmLh;
-                } else {
-                    const lineEl = this.scroller.querySelector<HTMLElement>('.cm-line');
-                    if (lineEl) {
-                        const lh = parseFloat(this.getElementComputedStyle(lineEl)?.lineHeight || '');
-                        if (!Number.isNaN(lh) && lh > 0) lineHeight = lh;
-                    }
-                }
-                if (lastNonBlankLine >= firstContentLine) {
-                    const lineNum = Math.min(cm.state.doc.lines, lastNonBlankLine + 1);
-                    const lb = cm.lineBlockAt(cm.state.doc.line(lineNum).from);
-                    anchorDocY = contentTop + lb.bottom;
-                } else {
-                    const lineNum = Math.min(cm.state.doc.lines, firstContentLine + 1);
-                    const lb = cm.lineBlockAt(cm.state.doc.line(lineNum).from);
-                    anchorDocY = contentTop + lb.top;
-                }
-            } else {
-                const bounds = this.getDocumentContentBounds();
-                anchorDocY = bounds.contentTop + (lastNonBlankLine >= firstContentLine
-                    ? (lastNonBlankLine - firstContentLine + 1) * lineHeight
-                    : 0);
-            }
-        } else {
-            lineHeight = this.getPreviewLineHeight();
-            const previewTop = this.getPreviewContentTop();
-            anchorDocY = previewTop + (lastNonBlankLine >= firstContentLine
-                ? (lastNonBlankLine - firstContentLine + 1) * lineHeight
-                : 0);
-        }
-
-        const clearancePx = 16;
-        if (maxInkBottomDocY + clearancePx <= anchorDocY) return 0;
-
-        const blankLinesNeeded = Math.max(
-            1,
-            Math.ceil((maxInkBottomDocY + clearancePx - anchorDocY) / Math.max(8, lineHeight)),
-        );
-        const baseBlankStartLine = lastNonBlankLine >= firstContentLine ? lastNonBlankLine + 1 : firstContentLine;
-        return baseBlankStartLine + blankLinesNeeded;
+        return this.editorAdapter.computeMinLineBelowFreehandInk(content, this.getEditorHost(), cursorLine);
     }
 
     private getPreviewLineHeight(): number {
-        const pEl = this.scroller.querySelector<HTMLElement>(
-            '.markdown-preview-section p, .markdown-preview-sizer p, .markdown-preview-section li'
-        );
-        const targetEl = pEl
-            ?? this.scroller.querySelector<HTMLElement>('.markdown-preview-section')
-            ?? this.scroller.querySelector<HTMLElement>('.markdown-preview-sizer');
-        if (targetEl) {
-            const style = this.getElementComputedStyle(targetEl);
-            const lh = parseFloat(style?.lineHeight || '');
-            if (!Number.isNaN(lh) && lh > 0) return lh;
-            const fs = parseFloat(style?.fontSize || '');
-            if (!Number.isNaN(fs) && fs > 0) return fs * 1.5;
-        }
-        return 24;
+        return this.editorAdapter.getPreviewLineHeight(this.scroller);
     }
 
     syncPreviewSpacing(): void {
-        if (!this.options.readonly) return;
-        const rendered = Array.from(
-            this.scroller.querySelectorAll<HTMLElement>('[data-apolo-line-start]')
-        );
-        if (rendered.length === 0) return;
-
-        // Keep only top-level blocks to avoid conflicting margins on child and parent
-        const topLevelBlocks = rendered.filter(el => {
-            return !rendered.some(other => other !== el && other.contains(el));
-        });
-
-        topLevelBlocks.sort((a, b) => {
-            const startA = parseInt(a.dataset.apoloLineStart || '0', 10);
-            const startB = parseInt(b.dataset.apoloLineStart || '0', 10);
-            return startA - startB;
-        });
-
-        const lineHeight = this.getPreviewLineHeight();
-
-        let cache: ReturnType<typeof this.options.app.metadataCache.getFileCache> | null = null;
-        try {
-            cache = this.options.app.metadataCache.getFileCache(this.file);
-        } catch {
-            // ignore
-        }
-        const firstContentLine = cache?.frontmatterPosition
-            ? cache.frontmatterPosition.end.line + 1
-            : 0;
-        const hasSectionBetween = (startInclusive: number, endExclusive: number): boolean => {
-            const sections = cache?.sections;
-            if (!sections || endExclusive <= startInclusive) return false;
-            return sections.some(
-                sec =>
-                    sec.type !== 'yaml'
-                    && sec.position.start.line >= startInclusive
-                    && sec.position.start.line < endExclusive,
-            );
-        };
-        const isElementVirtualizedPusher = (el: Element | null): boolean => {
-            if (!el || typeof el !== 'object') return false;
-            const htmlEl = el as HTMLElement;
-            if (!htmlEl.classList?.contains('markdown-preview-pusher')) return false;
-            const h = htmlEl.getBoundingClientRect().height || parseFloat(htmlEl.style?.height || '0') || 0;
-            return h > 0;
-        };
-        const hasUnannotatedSiblingBetween = (a: HTMLElement, b: HTMLElement): boolean => {
-            if (a.parentElement !== b.parentElement) return false;
-            let cursor = a.nextElementSibling;
-            while (cursor && cursor !== b) {
-                if (isElementVirtualizedPusher(cursor)) return true;
-                if ((cursor.textContent || '').trim().length > 0) {
-                    return true;
-                }
-                cursor = cursor.nextElementSibling;
-            }
-            return false;
-        };
-
-        for (let i = 0; i < topLevelBlocks.length; i++) {
-            const current = topLevelBlocks[i];
-            const currentStart = parseInt(current.dataset.apoloLineStart || '0', 10);
-
-            if (i === 0) {
-                // Apply leading blank lines whenever no real markdown section (nor virtualized pusher) precedes current.
-                const hasPrecedingSection = hasSectionBetween(firstContentLine, currentStart)
-                    || isElementVirtualizedPusher(current.previousElementSibling);
-                if (!hasPrecedingSection) {
-                    const leadingBlankLines = currentStart - firstContentLine;
-                    current.style.marginTop = leadingBlankLines > 0
-                        ? `${leadingBlankLines * lineHeight}px`
-                        : '';
-                }
-            } else {
-                const prev = topLevelBlocks[i - 1];
-                const prevEnd = parseInt(prev.dataset.apoloLineEnd || prev.dataset.apoloLineStart || '0', 10);
-                // Apply inter-block blank lines for direct siblings OR when no virtualized section/content sits in between
-                const isDirectSibling = current.previousElementSibling === prev;
-                const noInterveningSection = !hasSectionBetween(prevEnd + 1, currentStart)
-                    && !hasUnannotatedSiblingBetween(prev, current);
-                if (isDirectSibling || noInterveningSection) {
-                    const blankLines = currentStart - prevEnd - 1;
-                    current.style.marginTop = blankLines > 0
-                        ? `${blankLines * lineHeight}px`
-                        : '';
-                }
-            }
-        }
-
-        if (topLevelBlocks.length > 0 && typeof this.options.app?.vault?.cachedRead === 'function') {
-            const firstBlock = topLevelBlocks[0];
-            const firstStart = parseInt(firstBlock.dataset.apoloLineStart || '0', 10);
-            const lastBlock = topLevelBlocks[topLevelBlocks.length - 1];
-            const lastBlockEnd = parseInt(lastBlock.dataset.apoloLineEnd || lastBlock.dataset.apoloLineStart || '0', 10);
-            void this.options.app.vault.cachedRead(this.file).then(content => {
-                if (this.destroyed) return;
-                const lines = content.split('\n');
-                const effectiveFirstContentLine = this.getFirstContentLine(lines);
-                let layoutChanged = false;
-
-                if (firstStart > effectiveFirstContentLine) {
-                    const leadingSlice = lines.slice(effectiveFirstContentLine, firstStart);
-                    if (leadingSlice.length > 0 && leadingSlice.every(l => l.trim() === '')) {
-                        const expectedTop = `${leadingSlice.length * lineHeight}px`;
-                        if (firstBlock.style.marginTop !== expectedTop) {
-                            firstBlock.style.marginTop = expectedTop;
-                            layoutChanged = true;
-                        }
-                    }
-                }
-
-                for (let i = 1; i < topLevelBlocks.length; i++) {
-                    const prev = topLevelBlocks[i - 1];
-                    const current = topLevelBlocks[i];
-                    const prevEnd = parseInt(prev.dataset.apoloLineEnd || prev.dataset.apoloLineStart || '0', 10);
-                    const currentStart = parseInt(current.dataset.apoloLineStart || '0', 10);
-                    const betweenSlice = lines.slice(prevEnd + 1, currentStart);
-                    if (betweenSlice.length > 0 && betweenSlice.every(l => l.trim() === '')) {
-                        const expectedTop = `${betweenSlice.length * lineHeight}px`;
-                        if (current.style.marginTop !== expectedTop) {
-                            current.style.marginTop = expectedTop;
-                            layoutChanged = true;
-                        }
-                    }
-                }
-
-                const trailingSlice = lines.slice(lastBlockEnd + 1);
-                const areAllTrailingBlank = trailingSlice.length > 0 && trailingSlice.every(l => l.trim() === '');
-                const nextMarginBottom = areAllTrailingBlank ? `${trailingSlice.length * lineHeight}px` : '';
-                if (lastBlock.style.marginBottom !== nextMarginBottom) {
-                    lastBlock.style.marginBottom = nextMarginBottom;
-                    layoutChanged = true;
-                }
-
-                if (layoutChanged) {
-                    this.blockPositionCache.clear();
-                    this.rebuildIndex();
-                    this.renderDirty = true;
-                    this.schedulePaint();
-                }
-            }).catch(() => { /* ignore */ });
-        }
+        this.editorAdapter.syncPreviewSpacing(this.getEditorHost());
     }
 
     private get currentScrollTop(): number {
