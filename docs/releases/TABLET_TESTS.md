@@ -1,6 +1,21 @@
 # Galaxy Tab · Diagnóstico y escenas
 
-## Fase 3B · Pendiente en Galaxy Tab S10
+## Fase 3C · Validación pendiente en Galaxy Tab S10
+
+Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. El objetivo actual es **0.3.0 · 3.7.0 · 4467404ac803**. Usa copias de prueba y conserva el informe del HUD antes de cambiar de vista. Ejecuta también las escenas de 3B con esta build. El identificador anterior sirve para comparar si conservas aquella versión.
+
+| Estado | Acción | Resultado esperado |
+|---|---|---|
+| [ ] | Abre dos notas, dibuja en una, deshaz y cambia a lectura. Cierra la vista y vuelve a abrirla. | Cada barra conserva su propio historial. Un gesto genera una acción, incluso tras reabrir. |
+| [ ] | Alterna punta, palma, dos dedos, segmentos y botón lateral. Entra y sal de Focus con el HUD activo y después apagado. | Sin saltos, predicción residual ni desplazamientos dobles. El trazo y el historial sobreviven al cambio de cámara. |
+| [ ] | Inserta y redimensiona cajas entre texto y bloques de código. Con teclado mueve el cursor por arriba y por abajo. Alterna fuente, Live Preview y lectura. | Una caja por bloque, navegación sin atraparse, altura y texto externo conservados. Repetir tras cerrar y abrir la nota. |
+| [ ] | Abre ajustes con una nota activa y sin editor. Crea, cambia, renombra y elimina perfiles de prueba. Reinicia Obsidian. | Mismo estado en ajustes, barra y estuche, sin duplicados ni pérdida de favoritos. |
+| [ ] | Reabre cada panel diez veces. Cambia grosor, presión, opacidad, relleno, forma, borrador y lazo. Arrastra la barra a los cuatro bordes, rota y alterna el tema. | Sin controles huérfanos. Cada toque se procesa una vez. La barra queda visible y mantiene el anclaje. |
+| [ ] | En PC y tablet enlazados, cambia A → B → A antes de que termine la conexión. Interrumpe la red, reconecta y cambia el escritor. Desactiva el plugin durante un enlace y vuelve a cargarlo. | La sala sigue la nota activa. No se mezcla tinta ni Markdown. El guardado vuelve a funcionar al salir y no quedan sesiones duplicadas. |
+
+Anota por fila el resultado, nota, build, orientación, frecuencia, vídeo o captura si falla y p95 de penMove, penUp y paint. Para las migraciones utiliza únicamente un vault desechable con copia previa.
+
+## Fase 3B · Escenas de referencia
 
 Usa una copia de las notas de prueba. Recarga el plugin y ejecuta **Diagnóstico · Verificar build instalada**. Para esta pasada corresponde **0.3.0 · 3.7.0 · 7663c399470c**. Los identificadores en las secciones históricas pertenecen a pruebas anteriores. Copia el informe del HUD antes de cambiar de vista.
 

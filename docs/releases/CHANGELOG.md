@@ -1,5 +1,11 @@
 # Registro de cambios · Apolo Canvas
 
+## Sin publicar · Fase 3C
+
+- **0.3.0 · Build `4467404ac803`**. [Fase 3C](../architecture/PHASE_3C_PLAN.md) con historial por vista, contratos del motor acotados y módulos separados para espacios, paneles, favoritos, comandos, migraciones y conexión de Live Sync.
+- Se descartan respuestas tardías al cambiar de nota y se evitan guardados redundantes del perfil. Se conservaron los 28 identificadores de comandos.
+- 602 pruebas aprobadas. Pendientes las [pruebas en tablet y entre dispositivos](TABLET_TESTS.md).
+
 ## Sin publicar · Fase 3B
 
 - **0.3.0 · Build `7663c399470c`**. [Fase 3B](../architecture/PHASE_3B.md) con sesiones separadas de dibujo, herramientas, interfaz, cajas, navegación y manipulación de formas. DocumentSession aplica las mutaciones y EditorAdapter procesa la cola Markdown.

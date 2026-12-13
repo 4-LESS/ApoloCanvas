@@ -1,6 +1,6 @@
 # Fase 3C · Límites entre motor, editor, interfaz y plugin
 
-**Estado propuesto** · 13 de diciembre de 2026 · Base de código [3B](PHASE_3B.md) en `94f138e`. La implementación de 3C está pendiente. La [validación física de 3B](../releases/TABLET_TESTS.md) conserva su propio registro.
+**Implementada · Validación física pendiente** · 13 de diciembre de 2026 · Base [3B](PHASE_3B.md) en `94f138e`. Ver [pruebas de 3C y regresión de 3B](../releases/TABLET_TESTS.md).
 
 ## Decisión y prioridades
 
@@ -17,7 +17,7 @@ Los grados se verificaron en el grafo que incluye pruebas y scripts. Sobre `src`
 
 ## Secuencia de commits
 
-Cada fila es una unidad reversible. Las rutas nuevas son propuestas. Mantener cada fila pendiente hasta que su commit incluya código, pruebas y la actualización documental indicada al final.
+Las casillas registran implementación y verificación automatizada. Las comprobaciones en Obsidian y tablet siguen abiertas en el protocolo físico.
 
 ### A · Reducir los callbacks del controlador
 
@@ -55,7 +55,7 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
 | [x] 3C.10 · `refactor(phase-3c.10): isolate live sync lifecycle` | Extraer de main.ts la conexión global y el enlace por nota, con propietarios distintos para sus recursos. Conservar el protocolo y la autoridad del escritor. Proteger el cambio rápido de nota frente a enlaces asíncronos tardíos. | Simular A → B → A, fallo de conexión y descarga durante un enlace. Ejecutar LiveSync y el [ensayo entre dos dispositivos](LIVE_SYNC.md). Sin sesiones huérfanas ni tinta de otra nota. |
-| [ ] 3C.11 · `docs(phase-3c.11): record architecture and validation results` | Repetir auditoría, comparar los dos grafos con sus respectivas bases y registrar resultados y pendientes. | Revisar que el acoplamiento no se haya trasladado a otro módulo. Dos builds idénticos, cero ciclos estáticos de ejecución y resultados físicos identificados por build. |
+| [x] 3C.11 · `docs(phase-3c.11): record architecture and validation results` | Repetir auditoría, comparar los dos grafos con sus respectivas bases y registrar resultados y pendientes. | Revisar que el acoplamiento no se haya trasladado a otro módulo. Dos builds idénticos, cero ciclos estáticos de ejecución y resultados físicos identificados por build. |
 
 ## Comprobación adicional tras 493dde1
 
@@ -82,3 +82,31 @@ La prueba del coordinador ejecuta LiveSyncSession con un cliente local simulado.
 | 3C.8 | 2026-12-13 · tras 33ec21c | 598 aprobadas · b06f7abf1644 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
 | 3C.9 | 2026-12-13 · tras 48f062d | 598 aprobadas · def7fa23b833 | Grado CC 95 · 0 ciclos | Prueba física pendiente |
 | 3C.10 | 2026-12-13 · tras cbab58a | 600 aprobadas · b87d8f160818 | Grado CC 98 · 0 ciclos | Prueba física pendiente |
+| 3C.11 | 2026-12-13 · tras 71af9cb | 602 aprobadas · 4467404ac803 | Grado CC 93 · 0 ciclos · 655,0 ms | Prueba física pendiente |
+
+## Resultado de 3C
+
+Graphify sobre el repositorio con pruebas y scripts, excluyendo main.js, produjo 3.187 nodos y 9.849 aristas. La tabla cuenta aristas incidentes por símbolo en ese alcance. La última columna mide líneas del archivo o miembros declarados de la interfaz mediante TypeScript.
+
+| Símbolo | Grado 3B | Grado 3C | Tamaño 3B → 3C |
+|---|---:|---:|---|
+| CanvasController | 105 | 104 | 1.426 → 1.422 líneas |
+| ApoloCanvasPlugin | 70 | 36 | 2.264 → 1.519 líneas |
+| ToolEstuche | 97 | 71 | 2.528 → 1.521 líneas |
+| Toolbar | 73 | 65 | 1.517 → 1.291 líneas |
+| DocumentSessionHost | 54 | 53 | 37 → 36 miembros |
+| FocusSessionHost | 53 | 49 | 47 → 45 miembros |
+| InkRendererHost | 51 | 49 | 38 → 37 miembros |
+| InputControllerHost | 39 | 34 | 34 → 30 miembros |
+
+El grafo limitado a src tiene 2.589 nodos y 8.291 aristas. CanvasController vuelve a 93, igual que en 3B, después de acotar los tipos consumidos por comandos, migraciones y Live Sync. La auditoría TypeScript detectó cero ciclos estáticos de ejecución. Excluye tipos borrados e importaciones dinámicas. Graphify omite cuatro archivos de reexportación. No se recalcularon la intermediación ni la cohesión históricas.
+
+Los cuatro contratos suman 148 miembros frente a 156. Hay interfaces nuevas por función, por lo que esa diferencia mide solo esos cuatro contratos. Conviene revisar primero FocusSessionHost cuando cambie el ciclo de Focus. En el grafo ampliado ShapePanel tiene 26 aristas, FavoriteOperations 23, LiveSyncCoordinator 16 y ToolbarPositioning 13.
+
+- **Motor** · Historial local por vista, dependencias de Focus y entradas de navegación y predicción en `74d04cf`, `571dcd6` y `0c66beb`.
+- **Editor** · `36e9b50` y `ddd2cdc` reducen ApoloSpaceExtension de 1.011 a 61 líneas. SpaceMarkup procesa texto sin DOM ni CodeMirror. Widgets, decoraciones, navegación y sincronización quedan separados.
+- **Plugin** · `56b7943` y `33ec21c` separan favoritos, comandos y migraciones. Se conservaron los 28 identificadores de comandos y se probó repetir la migración V2 en un vault simulado.
+- **Interfaz** · `48f062d` y `cbab58a` separan formas, lazo, borrador y posicionamiento. Pluma y resaltador comparten StrokePanels porque reutilizan controles.
+- **Live Sync** · `493dde1` y `71af9cb` aíslan el ciclo de conexión, descartan respuestas obsoletas y evitan guardar perfiles redundantes. El transporte simulado cubre A → B → A, cierre durante el enlace y reintento.
+
+La build 0.3.0 · 3.7.0 · `4467404ac803` pasó la compilación y 602 pruebas en 107 suites. Dos compilaciones dieron SHA-256 idénticos por archivo para main.js, styles.css y manifest.json. La mediana local de bench-canvas fue de 655,0 ms en siete ejecuciones con 200 trazos y 50 movimientos. Falta medir la interacción táctil y verificar sincronización real entre dispositivos.

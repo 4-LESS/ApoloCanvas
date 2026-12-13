@@ -1,16 +1,20 @@
 import { type App, MarkdownView, Notice, type TFile } from 'obsidian';
-import type { CanvasController } from '../engine/CanvasController.ts';
 import { getV2ManifestPath, parseApoloManifestV2 } from '../io/ApnoteBundle.ts';
 import { EditorView } from '@codemirror/view';
 import { buildPairingUri, isValidHubUrl, loadLocalLiveSyncConfig, roleHintFromConfig } from './LiveSyncConfig.ts';
 import { LiveSyncClient } from './LiveSyncClient.ts';
-import { LiveSyncSession, type LiveSyncSessionStatus } from './LiveSyncSession.ts';
+import { LiveSyncSession, type LiveSyncSessionBridge, type LiveSyncSessionStatus } from './LiveSyncSession.ts';
 import { createCm6MarkdownAdapter } from './MarkdownLiveSync.ts';
 import { NoteBinding } from './NoteBinding.ts';
 
+interface NoteSessionOwner {
+    attachLiveSync(session: LiveSyncSession | null): void;
+    createLiveSyncBridge(onRoleChanged: (isWriter: boolean) => void): LiveSyncSessionBridge;
+}
+
 interface LiveSyncHost {
     app(): App;
-    controller(): CanvasController | null;
+    controller(): NoteSessionOwner | null;
     mountedMode(): string;
     mountedFilePath(): string;
     addStatusBarItem(): HTMLElement;
@@ -19,7 +23,7 @@ interface LiveSyncHost {
 export class LiveSyncCoordinator {
     private readonly host: LiveSyncHost;
     private readonly pending = new NoteBinding();
-    private owner: CanvasController | null = null;
+    private owner: NoteSessionOwner | null = null;
     private liveSyncStatusBarItem: HTMLElement | null = null;
     liveSyncClient: LiveSyncClient | null = null;
     liveSyncSession: LiveSyncSession | null = null;

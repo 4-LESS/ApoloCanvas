@@ -1,5 +1,4 @@
 import { App, Notice } from 'obsidian';
-import { CanvasController } from '../engine/CanvasController.ts';
 import { PersistenceQueue } from '../io/PersistenceQueue.ts';
 import { cleanOrphanAssets, migrateLegacyBundlesToV2 } from '../io/ApnoteBundle.ts';
 import { ApnoteWorkspaceCoordinator } from '../io/ApnoteWorkspace.ts';
@@ -7,8 +6,8 @@ import { ApnoteWorkspaceCoordinator } from '../io/ApnoteWorkspace.ts';
 export interface MigrationHost {
     app: App;
     persistence: PersistenceQueue;
-    readonly controller: CanvasController | null;
-    readonly apnoteWorkspace: ApnoteWorkspaceCoordinator | null;
+    readonly controller: { drawing: { commitActiveStroke(): void } } | null;
+    readonly apnoteWorkspace: Pick<ApnoteWorkspaceCoordinator, 'scheduleCloaking'> | null;
     readonly settings: { centralAssetsDir: string };
 }
 

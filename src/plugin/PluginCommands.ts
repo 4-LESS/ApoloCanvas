@@ -1,4 +1,4 @@
-import { FavoriteOperations } from '../plugin/FavoriteOperations.ts';
+import type { FavoriteOperations } from './FavoriteOperations.ts';
 import { BUILD, buildLabel } from '../diagnostics/BuildInfo.ts';
 import { createTabletScenes } from '../diagnostics/TabletScenes.ts';
 import { DiagnosticsModal } from '../ui/DiagnosticsModal.ts';
@@ -10,6 +10,21 @@ import type { ApoloCanvasSettings } from '../main.ts';
 import { runLegacyBundleMigration, runOrphanAssetCleanup, type MigrationHost } from './PluginMigrations.ts';
 
 interface CommandHost extends MigrationHost {
+    readonly controller: (NonNullable<MigrationHost['controller']> & {
+        readonly boxes: { insertCanvas(): Promise<string> };
+        readonly tools: {
+            setPenEnabled(enabled: boolean): void;
+            selectTool(tool: 'eraser' | 'lasso' | 'highlighter'): void;
+        };
+        readonly isBoxFocused: boolean;
+        diagnosticReport(): object | undefined;
+        setSpenDebugHud(enabled: boolean): void;
+        undo(): void;
+        redo(): void;
+    }) | null;
+    readonly apnoteWorkspace: (NonNullable<MigrationHost['apnoteWorkspace']> & {
+        exportNoteAsPortablePackage(): Promise<void>;
+    }) | null;
     addCommand: Plugin['addCommand'];
     manifest: Plugin['manifest'];
     readonly settings: ApoloCanvasSettings;
