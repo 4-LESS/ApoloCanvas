@@ -80,8 +80,7 @@ function createDocHost(overrides: Partial<DocumentSessionHost> = {}) {
         getBlockPositionTop: () => undefined,
         querySpaceBlocks: () => [],
         enqueuePersistence: () => { persistCalls++; },
-        setToolbarHistory: () => {},
-        emitHistoryChanged: () => {},
+        publishHistory: () => {},
         emitCanvasDirty: () => {},
         showToast: () => {},
         timeMetric: (_name, fn) => fn(),
@@ -239,7 +238,7 @@ describe('DocumentSession mutation boundaries', () => {
             emitLocalElementUpsert: (element: CanvasElement) => events.push(element.id),
         } as unknown as LiveSyncSession;
         const { host, getState } = createDocHost({
-            setToolbarHistory: (undo, redo) => events.push([undo, redo].join('/')),
+            publishHistory: (undo, redo) => events.push([undo, redo].join('/')),
         });
         session.addStroke(makeStroke('local'), true, host);
         assert.deepEqual(events, ['end', 'local', 'true/false']);

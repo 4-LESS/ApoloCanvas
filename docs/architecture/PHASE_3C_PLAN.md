@@ -23,7 +23,7 @@ Cada fila es una unidad reversible. Las rutas nuevas son propuestas. Mantener ca
 
 | Paso y commit propuesto | Cambio | Criterio de cierre |
 |---|---|---|
-| [ ] 3C.1 · `refactor(phase-3c.1): unify history notifications` | Inventariar los consumidores de [getDocHost](../../src/engine/CanvasController.ts). Empezar con la pareja setToolbarHistory y emitHistoryChanged. Unificar su publicación desde [DocumentSession](../../src/engine/document/DocumentSession.ts). | Un cambio visible por operación, incluido deshacer remoto. Probar dos vistas simultáneas, vista de lectura, ausencia de bus y destrucción. Evitar que una barra reciba el historial de otra nota. |
+| [x] 3C.1 · `refactor(phase-3c.1): unify history notifications` | Inventariar los consumidores de [getDocHost](../../src/engine/CanvasController.ts). Empezar con la pareja setToolbarHistory y emitHistoryChanged. Unificar su publicación desde [DocumentSession](../../src/engine/document/DocumentSession.ts). | Un cambio visible por operación, incluido deshacer remoto. Probar dos vistas simultáneas, vista de lectura, ausencia de bus y destrucción. Evitar que una barra reciba el historial de otra nota. |
 | [ ] 3C.2 · `refactor(phase-3c.2): narrow focus dependencies` | Separar las necesidades de apertura, cámara y cierre de [FocusSession](../../src/engine/focus/FocusSession.ts). Entregar acceso directo a las capacidades de superficie y límites de historial que ya existen. | Probar salida con Escape, cambio de nota, HUD y cierre durante animación. Restaurar cámara, historial, scroll y listeners. |
 | [ ] 3C.3 · `refactor(phase-3c.3): isolate paint and gesture inputs` | Distinguir la lectura de trazo activo, proyección y selección en [InkRenderer](../../src/engine/render/InkRenderer.ts). Conectar [InputController](../../src/engine/input/InputController.ts) a navegación y desplazamiento de segmentos mediante contratos pequeños. | Probar el pintado y los gestos con dobles mínimos. Mantener sincronía y evitar asignaciones adicionales por muestra. Repetir la carga de trazos y verificar cancelación, palma, pellizco y deshacer. |
 
@@ -68,3 +68,4 @@ Usar [EngineEventBus](../../src/core/events.ts) para notificaciones ya consumada
 | Paso | Fecha y revisión | Pruebas y build | Cambio medido | Pendiente |
 |---|---|---|---|---|
 | Base 3B | 2026-12-13 · `94f138e` | 596/596 · `7663c399470c` | 93 en src y 105 en grafo ampliado para CanvasController | Galaxy Tab S10 y ensayo de dos dispositivos |
+| 3C.1 | 2026-12-13 · tras e8acd92 | 597 aprobadas · 7d93c11011c1 | Grado CC 93 · 0 ciclos | Prueba física pendiente |

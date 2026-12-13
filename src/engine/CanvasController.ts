@@ -809,8 +809,11 @@ export class CanvasController {
                 this.scroller.querySelectorAll<HTMLElement>('.apolo-space-block, [data-apolo-space], [data-apolo-space-id]'),
             ),
             enqueuePersistence: () => this.persistence.enqueue(this.docSession.document, this.file, this.pageId),
-            setToolbarHistory: (canUndo, canRedo) => this.ui.toolbar?.setHistory(canUndo, canRedo),
-            emitHistoryChanged: (canUndo, canRedo) => this.options.eventBus?.emit('history:changed', canUndo, canRedo),
+            publishHistory: (undo, redo) => {
+                if (this.destroyed) return;
+                this.ui.toolbar?.setHistory(undo, redo);
+                this.options.eventBus?.emit('history:changed', undo, redo);
+            },
             emitCanvasDirty: () => this.options.eventBus?.emit('canvas:dirty', this.pageId),
             showToast: (msg) => this.ui.toast?.show(msg),
             timeMetric: (name, fn) => this.metrics ? this.metrics.profile.time(name, fn) : fn(),

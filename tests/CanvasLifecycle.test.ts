@@ -53,3 +53,22 @@ test('closing the view cancels the editor adapter timers', () => {
         dom.teardown();
     }
 });
+
+test('history stays local to each view and stops after destruction without a bus', () => {
+    const dom = setupMockDom();
+    const a = createTestController(), b = createTestController();
+    const hits: string[] = [];
+    try {
+        a.internals.ui.toolbar.setHistory = () => hits.push('a');
+        b.internals.ui.toolbar.setHistory = () => hits.push('b');
+        const host = a.internals.getDocHost();
+        host.publishHistory(true, false);
+        a.controller.destroy();
+        host.publishHistory(false, true);
+        assert.deepEqual(hits, ['a']);
+    } finally {
+        a.controller.destroy();
+        b.controller.destroy();
+        dom.teardown();
+    }
+});

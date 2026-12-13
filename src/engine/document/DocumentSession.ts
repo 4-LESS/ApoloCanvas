@@ -93,8 +93,7 @@ export interface DocumentSessionHost {
     getBlockPositionTop(key: string): number | undefined;
     querySpaceBlocks(): HTMLElement[];
     enqueuePersistence(): void;
-    setToolbarHistory(canUndo: boolean, canRedo: boolean): void;
-    emitHistoryChanged(canUndo: boolean, canRedo: boolean): void;
+    publishHistory(canUndo: boolean, canRedo: boolean): void;
     emitCanvasDirty(): void;
     showToast(msg: string): void;
     timeMetric<T>(name: 'history' | 'index', fn: () => T): T;
@@ -266,8 +265,7 @@ export class DocumentSession {
         }
         host.timeMetric('history', () => this.history.pushAdd(element));
         const undo = this.canUndo();
-        host.setToolbarHistory(undo, false);
-        host.emitHistoryChanged(undo, false);
+        host.publishHistory(undo, false);
         if (!host.isFocusMode() || element.blockId === 'space:' + host.getFocusedBoxId()) {
             this.indexElement(element, host);
         }
@@ -813,8 +811,7 @@ export class DocumentSession {
             host.paint();
         }
         this.persistSoon(host);
-        host.setToolbarHistory(this.canUndo(), this.canRedo());
-        host.emitHistoryChanged(this.canUndo(), this.canRedo());
+        host.publishHistory(this.canUndo(), this.canRedo());
         host.showToast('Deshecho');
     }
 
@@ -852,8 +849,7 @@ export class DocumentSession {
             host.paint();
         }
         this.persistSoon(host);
-        host.setToolbarHistory(this.canUndo(), this.canRedo());
-        host.emitHistoryChanged(this.canUndo(), this.canRedo());
+        host.publishHistory(this.canUndo(), this.canRedo());
         host.showToast('Rehecho');
     }
 
@@ -873,8 +869,7 @@ export class DocumentSession {
 
     commitHistorySnapshot(snapshot: HistorySnapshot, host: DocumentSessionHost): void {
         this.history.pushSnapshot(snapshot.elements, snapshot.boxHeights);
-        host.setToolbarHistory(this.canUndo(), false);
-        host.emitHistoryChanged(this.canUndo(), false);
+        host.publishHistory(this.canUndo(), false);
     }
 
     rebuildIndex(host: DocumentSessionHost): void {
@@ -949,7 +944,7 @@ export class DocumentSession {
         this.liveSync = session;
         this.activeLiveStrokeId = '';
         this.liveSyncBeforeElements = null;
-        host.setToolbarHistory(this.canUndo(), this.canRedo());
+        host.publishHistory(this.canUndo(), this.canRedo());
         host.schedulePaint();
     }
 
@@ -1004,8 +999,7 @@ export class DocumentSession {
         if (needsFullRepaint) host.markRenderDirty(true);
         if (touchedSurface) host.schedulePaint();
         if (shouldPersist) this.persistSoon(host);
-        host.setToolbarHistory(this.canUndo(), this.canRedo());
-        host.emitHistoryChanged(this.canUndo(), this.canRedo());
+        host.publishHistory(this.canUndo(), this.canRedo());
     }
 
     destroy(): void {
